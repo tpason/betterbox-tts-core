@@ -214,8 +214,8 @@ services:
     healthcheck: *db-healthcheck
     command: ["sh", "docker/scripts/run-story-discovery.sh"]
 
-  # Each replica independently claims stories from DB and crawls in parallel.
-  # The DB claim mechanism prevents double-crawling between replicas.
+  # Primary-source re-crawl + alternate-source merge in one loop.
+  # Re-checks catalogs for ongoing stories, downloads new free chapters, enqueues polish.
   # Scale up: CRAWLER_REPLICAS=3 in .env, then docker compose up -d
   story-crawler-scheduler:
     build:
@@ -228,7 +228,7 @@ services:
     environment:
       <<: *pipeline-env
       CRAWLER_INTERVAL_SECONDS: ${CRAWLER_INTERVAL_SECONDS:-300}
-      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today truyenyy docln sttruyen truyenchuhay truyenhoangdung wattpad_vn royalroad skydemonorder wetriedtls lightnovelpub novelbin freewebnovel novelhub fanmtl}
+      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today truyenyy docln sttruyen truyenchuhay truyenhoangdung wattpad_vn royalroad skydemonorder wetriedtls lightnovelpub novelbin freewebnovel novelhub fanmtl scribblehub hostednovel fenrirealm novelight}
       # Max threads per container; check_resources.py scales this down when system is busy.
       CRAWLER_WORKERS: ${CRAWLER_WORKERS:-4}
       CRAWLER_MIN_FREE_RAM_GB: ${CRAWLER_MIN_FREE_RAM_GB:-1.0}
@@ -245,18 +245,54 @@ services:
       CRAWLER_CHAPTER_WORKERS: ${CRAWLER_CHAPTER_WORKERS:-2}
       CRAWLER_MAX_CONSECUTIVE_CONTENT_MISSES: ${CRAWLER_MAX_CONSECUTIVE_CONTENT_MISSES:-1}
       CRAWLER_POST_TRANSLATE: ${CRAWLER_POST_TRANSLATE:-polish}
+      CHAPTER_UPDATE_ALTERNATE: ${CHAPTER_UPDATE_ALTERNATE:-1}
+      ALTERNATE_INTERVAL_SECONDS: ${ALTERNATE_INTERVAL_SECONDS:-21600}
+      ALTERNATE_TARGET_SOURCES: ${ALTERNATE_TARGET_SOURCES:-truyenfull_today truyenyy docln sttruyen truyenchuhay truyenhoangdung wattpad_vn}
+      ALTERNATE_PROVIDERS: ${ALTERNATE_PROVIDERS:-lightnovelpub royalroad}
+      ALTERNATE_ALIAS_JSON: ${ALTERNATE_ALIAS_JSON:-}
+      ALTERNATE_LIMIT_STORIES: ${ALTERNATE_LIMIT_STORIES:-20}
+      ALTERNATE_MIN_SCORE: ${ALTERNATE_MIN_SCORE:-0.72}
+      ALTERNATE_MAX_CANDIDATES: ${ALTERNATE_MAX_CANDIDATES:-5}
+      ALTERNATE_RESUME_FROM: ${ALTERNATE_RESUME_FROM:-polished}
+      ALTERNATE_APPLY: ${ALTERNATE_APPLY:-0}
+      ALTERNATE_POLISH_INLINE: ${ALTERNATE_POLISH_INLINE:-0}
+      ALTERNATE_POST_TRANSLATE: ${ALTERNATE_POST_TRANSLATE:-copy}
+      ALTERNATE_ALIAS_INFERENCE: ${ALTERNATE_ALIAS_INFERENCE:-heuristic}
+      ALTERNATE_ALIAS_MODEL: ${ALTERNATE_ALIAS_MODEL:-qwen3:14b}
+      ALTERNATE_ALIAS_TIMEOUT: ${ALTERNATE_ALIAS_TIMEOUT:-120}
+      ALTERNATE_CHAR_MAP_TEXT_SOURCE: ${ALTERNATE_CHAR_MAP_TEXT_SOURCE:-auto}
+      ALTERNATE_CHAR_MAP_MIN_FREQUENCY: ${ALTERNATE_CHAR_MAP_MIN_FREQUENCY:-1}
+      ALTERNATE_LOG_SKIPPED_QUERIES: ${ALTERNATE_LOG_SKIPPED_QUERIES:-0}
+      ALTERNATE_INCLUDE_COMPLETED: ${ALTERNATE_INCLUDE_COMPLETED:-0}
+      ALTERNATE_MAX_CHAPTERS: ${ALTERNATE_MAX_CHAPTERS:-0}
+      ALTERNATE_TIMEOUT: ${ALTERNATE_TIMEOUT:-30}
+      ALTERNATE_RETRIES: ${ALTERNATE_RETRIES:-3}
+      ALTERNATE_RETRY_SLEEP: ${ALTERNATE_RETRY_SLEEP:-2.0}
+      ALTERNATE_SEARCH_DELAY: ${ALTERNATE_SEARCH_DELAY:-0.5}
+      ALTERNATE_PROVIDER_FAILURE_LIMIT: ${ALTERNATE_PROVIDER_FAILURE_LIMIT:-1}
+      ALTERNATE_DIRECT_SLUG_CANDIDATES: ${ALTERNATE_DIRECT_SLUG_CANDIDATES:-0}
+      ALTERNATE_CHAPTER_DELAY: ${ALTERNATE_CHAPTER_DELAY:-1.5}
+      ALTERNATE_REQUEUE_DONE: ${ALTERNATE_REQUEUE_DONE:-0}
+      ALTERNATE_STORY_MEMORY_DIR: ${ALTERNATE_STORY_MEMORY_DIR:-}
+      ALTERNATE_FAIL_ON_STORY_MEMORY_ISSUES: ${ALTERNATE_FAIL_ON_STORY_MEMORY_ISSUES:-0}
+      ALTERNATE_ONLY_NEEDS_ALTERNATE: ${ALTERNATE_ONLY_NEEDS_ALTERNATE:-0}
+      ALTERNATE_TRANSLATE_FOR_SEARCH: ${ALTERNATE_TRANSLATE_FOR_SEARCH:-1}
+      ALTERNATE_TRANSLATE_CHECK_TIMEOUT: ${ALTERNATE_TRANSLATE_CHECK_TIMEOUT:-3}
+      ALTERNATE_NO_STORY_SKIP: ${ALTERNATE_NO_STORY_SKIP:-0}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
     extra_hosts: *host-gateway
     volumes:
       - .:/app
     logging: *default-logging
     healthcheck: *db-healthcheck
-    command: ["sh", "docker/scripts/run-crawler-scheduler.sh"]
+    command: ["sh", "docker/scripts/run-chapter-update-scheduler.sh"]
     deploy:
       replicas: ${CRAWLER_REPLICAS:-1}
 
-  # Finds a source B for incomplete source-A stories, then merges new chapters
-  # into the same story_id. Defaults to dry-run; set ALTERNATE_APPLY=1 to import.
+  # Legacy standalone alternate scheduler — superseded by story-crawler-scheduler
+  # (run-chapter-update-scheduler.sh). Enable only if CHAPTER_UPDATE_ALTERNATE=0.
   story-alternate-scheduler:
+    profiles: ["legacy"]
     build:
       context: .
       dockerfile: docker/story-pipeline.Dockerfile
