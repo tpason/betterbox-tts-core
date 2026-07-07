@@ -22,6 +22,60 @@ SEED_GLOSSARIES_ROOT = ROOT / "story_data" / "seed_glossaries"
 
 _seed_glossary_cache: dict[str, list[dict[str, Any]]] = {}
 
+# ponytail: common VI phrases that must not be glossary forbidden surfaces (false term drift)
+_OVERBROAD_GLOSSARY_SURFACES = frozenset({
+    "quay trở lại",
+    "quay lại",
+    "hồi phục",
+    "khôi phục",
+    "phục hồi",
+    "hồi sinh",
+    "tái sinh",
+    "rebirth",
+    "regression",
+    "return",
+})
+# Everyday VI words — Title-Case glossary wrong forms must not block chapters.
+_COMMON_VI_GLOSSARY_WORDS = frozenset({
+    "thầy", "cảm nhận", "ông già", "rơi xuống", "hang động",
+    "chất lượng", "phẩm chất", "thú linh", "bị cuốn vào",
+    "thuật ẩn", "ý định giết", "kỹ thuật bí mật", "cậu chủ",
+})
+
+
+def is_overbroad_glossary_surface(surface: str, canonical: str = "") -> bool:
+    """True when a glossary wrong/forbidden surface is too generic for QA gate enforcement."""
+    norm = _normalize_key(surface)
+    if not norm:
+        return True
+    if norm in _OVERBROAD_GLOSSARY_SURFACES:
+        return True
+    if norm in _COMMON_VI_GLOSSARY_WORDS:
+        return True
+    # EN source token duplicated as wrong_translation — gate should not flag VI prose.
+    if surface.strip().isascii() and canonical and not canonical.strip().isascii():
+        if re.match(r"^[a-z][a-z0-9\s'-]*$", surface.strip(), flags=re.IGNORECASE):
+            return True
+    # Lowercase/common VI phrase vs Title-Case canonical → everyday words, not wrong terms.
+    canon = canonical.strip()
+    if canon and canon[0].isupper():
+        words = surface.strip().split()
+        if len(words) <= 2 and surface == surface.lower():
+            if not re.search(
+                r"[A-ZÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ]",
+                surface,
+            ):
+                return True
+    return False
+
+
+def _filtered_glossary_surfaces(
+    values: list[str],
+    *,
+    canonical: str,
+) -> list[str]:
+    return [v for v in values if not is_overbroad_glossary_surface(v, canonical)]
+
 
 DEFAULT_ROLE_POLICIES: dict[str, list[str]] = {
     "default": [
@@ -223,6 +277,7 @@ def find_story_memory_dir(
             "roles.json",
             "glossary.json",
             "aliases.json",
+            "quality_catchup.json",
         )
         if any((p / marker).exists() for marker in marker_files):
             return str(p)
@@ -278,6 +333,8 @@ def _collect_character_replacements(characters: list[dict[str, Any]]) -> dict[st
 def _collect_glossary_replacements(glossary: list[dict[str, Any]]) -> dict[str, str]:
     replacements: dict[str, str] = {}
     for item in glossary:
+        if item.get("qa_gate") is False:
+            continue
         if item.get("auto_replace") is False:
             continue
         canonical = str(
@@ -290,10 +347,16 @@ def _collect_glossary_replacements(glossary: list[dict[str, Any]]) -> dict[str, 
         if not canonical:
             continue
         for key in ("wrong_translations", "wrong_terms", "normalize_variants", "forbidden_literal"):
-            for surface in _string_list(item.get(key)):
+            for surface in _filtered_glossary_surfaces(
+                _string_list(item.get(key)),
+                canonical=canonical,
+            ):
                 replacements[surface] = canonical
         if item.get("auto_replace_forbidden", True):
-            for surface in _string_list(item.get("forbidden")):
+            for surface in _filtered_glossary_surfaces(
+                _string_list(item.get("forbidden")),
+                canonical=canonical,
+            ):
                 replacements[surface] = canonical
     return replacements
 
@@ -313,7 +376,10 @@ def seed_glossary_replacements(genre: str) -> dict[str, str]:
         if not canonical:
             continue
         for key in ("wrong_translations", "forbidden_literal"):
-            for surface in _string_list(item.get(key)):
+            for surface in _filtered_glossary_surfaces(
+                _string_list(item.get(key)),
+                canonical=canonical,
+            ):
                 if surface and surface not in replacements:
                     replacements[surface] = canonical
     return replacements
@@ -328,6 +394,78 @@ def apply_seed_glossary_replacements(memory: StoryMemory, genre: str) -> StoryMe
     merged.update(memory.replacements)
     memory.replacements = merged
     return memory
+
+
+def _glossary_key(item: dict[str, Any]) -> str:
+    return _normalize_key(str(item.get("canonical_vi") or item.get("vi") or item.get("canonical") or ""))
+
+
+def merge_priority_seed_glossary(memory: StoryMemory, genre: str) -> tuple[StoryMemory, int]:
+    """Upsert priority seed glossary entries into memory.glossary (in-memory)."""
+    seed_items = [i for i in load_seed_glossary(genre) if i.get("priority")]
+    if not seed_items:
+        return memory, 0
+    by_key: dict[str, dict[str, Any]] = {}
+    for item in memory.glossary:
+        key = _glossary_key(item)
+        if key:
+            by_key[key] = item
+    merged = 0
+    for seed in seed_items:
+        key = _glossary_key(seed)
+        if not key:
+            continue
+        existing = by_key.get(key)
+        if existing:
+            wrong = set(_string_list(existing.get("wrong_translations")))
+            wrong.update(_string_list(seed.get("wrong_translations")))
+            existing["wrong_translations"] = sorted(wrong)
+            for field in ("source_terms", "variants", "meaning", "priority", "kind"):
+                if seed.get(field) and not existing.get(field):
+                    existing[field] = seed[field]
+        else:
+            by_key[key] = dict(seed)
+            memory.glossary.append(by_key[key])
+            merged += 1
+    memory.replacements.update(_collect_glossary_replacements(memory.glossary))
+    return memory, merged
+
+
+def persist_story_glossary(memory: StoryMemory) -> bool:
+    """Write glossary.json back to story memory directory."""
+    if not memory.directory:
+        return False
+    path = memory.directory / "glossary.json"
+    try:
+        path.write_text(
+            json.dumps(memory.glossary, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return True
+    except OSError:
+        return False
+
+
+def reconcile_story_glossary_on_disk(
+    *,
+    story_id: str = "",
+    slug: str = "",
+    genre: str = "korean_cultivation",
+) -> dict[str, Any]:
+    """Merge seed priority terms into on-disk glossary for one story."""
+    memory = load_story_memory(story_id=story_id, slug=slug)
+    if not memory.directory:
+        return {"ok": False, "error": "no_story_memory_dir"}
+    before = len(memory.glossary)
+    memory, added = merge_priority_seed_glossary(memory, genre)
+    ok = persist_story_glossary(memory)
+    return {
+        "ok": ok,
+        "directory": str(memory.directory),
+        "glossary_before": before,
+        "glossary_after": len(memory.glossary),
+        "seed_entries_added": added,
+    }
 
 
 def load_story_memory(
@@ -396,6 +534,12 @@ def load_story_memory(
     memory.replacements.update(memory.aliases)
     memory.replacements.update(_collect_character_replacements(memory.characters))
     memory.replacements.update(_collect_glossary_replacements(memory.glossary))
+    try:
+        from quality_catchup import apply_catchup_to_memory
+
+        apply_catchup_to_memory(memory)
+    except ImportError:
+        pass
     return memory
 
 
@@ -899,7 +1043,7 @@ def build_story_memory_prompt(
     text: str,
     *,
     genre: str = "",
-    max_chars: int = 6000,
+    max_chars: int = 2800,
     current_chapter: int = 0,
 ) -> str:
     """Build compact story-specific prompt context for the current chunk.
@@ -929,6 +1073,29 @@ def build_story_memory_prompt(
             "NORMALIZATION BẮT BUỘC:\n"
             + "\n".join(f"- {wrong} -> {correct}" for wrong, correct in relevant_repl)
         )
+
+    try:
+        from quality_catchup import build_catchup_prompt_block
+
+        catchup_block = build_catchup_prompt_block(
+            story_id=memory.story_id,
+            slug=memory.slug,
+            story_memory_dir=str(memory.directory) if memory.directory else "",
+            genre=genre,
+        )
+        if catchup_block:
+            sections.append(catchup_block)
+    except ImportError:
+        pass
+
+    try:
+        from pipeline_gotchas import build_gotchas_prompt_block
+
+        gotcha_block = build_gotchas_prompt_block(genre=genre)
+        if gotcha_block:
+            sections.append(gotcha_block)
+    except ImportError:
+        pass
 
     # --- Block 2: Glossary thuật ngữ truyện + thuật ngữ thể loại ---
     glossary = _relevant_glossary(memory, text)
@@ -990,6 +1157,8 @@ def _forbidden_surfaces(memory: StoryMemory) -> list[tuple[str, str]]:
         # *correct* form too, causing false positives that block every chapter.
         if _normalize_key(wrong) == _normalize_key(correct):
             continue
+        if is_overbroad_glossary_surface(wrong, correct):
+            continue
         surfaces.append((wrong, f"nên là {correct}"))
     for char in memory.characters:
         name = str(char.get("canonical_name") or char.get("name") or char.get("id") or "nhân vật")
@@ -998,10 +1167,15 @@ def _forbidden_surfaces(memory: StoryMemory) -> list[tuple[str, str]]:
         for value in _string_list(char.get("forbidden_pronouns")):
             surfaces.append((value, f"xưng hô cấm với {name}"))
     for item in memory.glossary:
+        if item.get("qa_gate") is False:
+            continue
         canonical = str(item.get("canonical_vi") or item.get("vi") or item.get("canonical") or "").strip()
         reason = f"thuật ngữ nên là {canonical}" if canonical else "thuật ngữ bị cấm"
         for key in ("wrong_translations", "wrong_terms", "forbidden", "forbidden_literal"):
-            for value in _string_list(item.get(key)):
+            for value in _filtered_glossary_surfaces(
+                _string_list(item.get(key)),
+                canonical=canonical,
+            ):
                 if canonical and _normalize_key(value) == _normalize_key(canonical):
                     continue  # case-only diff — silently corrected, not a quality failure
                 surfaces.append((value, reason))

@@ -1,0 +1,32 @@
+---
+description: Search pipeline gotchas and ai-devkit memory before story pipeline changes; record lessons at session end
+alwaysApply: false
+globs:
+  - scripts/story_pipeline/**
+  - story_db/**
+  - docker/scripts/run-polish*.sh
+  - docker/scripts/run-quality*.sh
+---
+
+# Pipeline Gotchas (Hermes-lite)
+
+Before changing translate/polish/workers/QA code or running pipeline fixes:
+
+1. **Search gotchas:**
+   ```bash
+   viterbox/venv/bin/python scripts/story_pipeline/pipeline_gotchas.py search --query "<error, script, symptom>"
+   ```
+2. **Search ai-devkit memory** (skill `memory`):
+   ```bash
+   npx ai-devkit@latest memory search --query "<same>" --limit 5
+   ```
+
+After non-trivial pipeline work:
+
+- Update `.agent/STATUS.md`
+- Append reusable lessons to `story_data/pipeline_gotchas.md` via `pipeline_gotchas.py append` or ai-devkit `memory store`
+- Optional: `viterbox/venv/bin/python scripts/story_pipeline/consolidate_agent_memory.py --write`
+
+Full workflow: skill `pipeline-gotchas`.
+
+**Do not** auto-create skills in `.agents/skills/` — propose in `.agent/skill-proposals/` for user approval.

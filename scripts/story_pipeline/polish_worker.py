@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import socket
 import subprocess
@@ -12,6 +13,7 @@ from argparse import Namespace
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 import re
+from typing import Any
 
 import requests
 
@@ -27,6 +29,7 @@ from genre_prompts import (
     detect_genre,
     find_char_map_file,
     load_char_map,
+    normalize_char_map_for_genre,
     resolve_genre_from_context,
     validate_char_map,
 )
@@ -39,10 +42,14 @@ from check_translation_quality import (
     _WRONG_PRONOUN_GENRES,
     _fix_pronouns_in_text,
     check_polished_quality,
+    fix_western_register_in_text,
+    is_strict_quality_gate,
     issue_to_repair_hint,
     run_full_quality_check,
 )
 from story_memory import (
+    apply_seed_glossary_replacements,
+    apply_story_memory_replacements,
     find_story_memory_quality_issues,
     load_story_memory,
     save_chapter_recap,
@@ -50,11 +57,16 @@ from story_memory import (
 from extract_term_glossary import glossary_path_for, update_term_glossary
 from llm_quality_judge import judge_chapter_quality
 from chapter_save_guard import SaveGateError, commit_guarded_chapter_outputs
+from pilot_soft_save import pilot_soft_save_enabled
+from novel_translation.pipeline import collect_pipeline_blocking_issues
 from novel_translation_adapter import (
     load_char_map_raw,
     resolve_translation_engine,
     run_novel_translation_for_job,
 )
+from pipeline_io import setup_pipeline_io
+from ollama_context import OllamaContextTracker, cap_repair_hints, resolve_num_ctx
+from quality_remediation import build_repair_hints
 
 
 def story_slug_for_job(job: dict, input_path: Path) -> str:
@@ -120,39 +132,51 @@ def build_args(
         story_memory_dir=getattr(args, "story_memory_dir", ""),
         fail_on_story_memory_issues=getattr(args, "fail_on_story_memory_issues", False),
         no_chunk_glossary=getattr(args, "no_chunk_glossary", False),
+        story_memory_max_chars=int(getattr(args, "story_memory_max_chars", 2800) or 2800),
+        current_chapter=int(getattr(args, "current_chapter", 0) or 0),
+        vi_model=getattr(args, "vi_model", ""),
+        max_quality_retries=int(getattr(args, "max_quality_retries", 2) or 2),
+        term_fix_max_chars=int(getattr(args, "term_fix_max_chars", 3200) or 3200),
+        term_fix_story_memory_max_chars=int(
+            getattr(args, "term_fix_story_memory_max_chars", 1200) or 1200
+        ),
     )
 
 
 def resolve_genre(job: dict, char_map_file: str = "") -> str:
     """Detect genre from job payload or story category in DB (language-aware)."""
     payload = job.get("payload") or {}
-    # Allow genre to be pinned explicitly in the job payload.
+    story_id = job.get("story_id")
+    if story_id:
+        try:
+            story = repo.get_story_by_id(story_id)
+            metadata = story.get("metadata") or {}
+            if metadata.get("genre"):
+                return str(metadata["genre"])
+            category = str(story.get("category") or "")
+            raw_language = str(payload.get("raw_language") or story.get("language") or "")
+            source_code = str(job.get("source_code") or "")
+            resolved = resolve_genre_from_context(
+                category,
+                raw_language=raw_language,
+                source_code=source_code,
+                char_map_file=char_map_file,
+                title=str(story.get("original_title") or story.get("title") or ""),
+                description=str(
+                    metadata.get("source_description")
+                    or metadata.get("original_description_before_vi_translate")
+                    or story.get("description")
+                    or ""
+                ),
+            )
+            if resolved:
+                return resolved
+        except Exception:
+            pass
+    # Legacy: genre pinned in job payload (may be stale after glossary fixes).
     if payload.get("genre"):
         return str(payload["genre"])
-    story_id = job.get("story_id")
-    if not story_id:
-        return ""
-    try:
-        story = repo.get_story_by_id(story_id)
-        category = str(story.get("category") or "")
-        raw_language = str(payload.get("raw_language") or story.get("language") or "")
-        source_code = str(job.get("source_code") or "")
-        metadata = story.get("metadata") or {}
-        return resolve_genre_from_context(
-            category,
-            raw_language=raw_language,
-            source_code=source_code,
-            char_map_file=char_map_file,
-            title=str(story.get("original_title") or story.get("title") or ""),
-            description=str(
-                metadata.get("source_description")
-                or metadata.get("original_description_before_vi_translate")
-                or story.get("description")
-                or ""
-            ),
-        )
-    except Exception:
-        return ""
+    return ""
 
 
 def post_translate_mode(job: dict, args: argparse.Namespace) -> str:
@@ -271,12 +295,11 @@ def maybe_auto_update_char_map(
             cmd.extend(["--genre", genre])
         try:
             result = subprocess.run(
-                cmd, cwd=ROOT, text=True, capture_output=True,
+                cmd, cwd=ROOT, text=True,
                 timeout=char_map_timeout * 3,
             )
             if result.returncode != 0:
-                tail = (result.stderr or result.stdout or "").strip()[-800:]
-                log(f"[CHAR_MAP WARN] seed extract failed rc={result.returncode}: {tail}")
+                log(f"[CHAR_MAP WARN] seed extract failed rc={result.returncode}")
                 _record_char_map_create_failure(story_id, current_chapter)
             else:
                 # Mark raw coverage so lookahead knows seed already scanned ch1-seed_end
@@ -316,12 +339,11 @@ def maybe_auto_update_char_map(
     log(f"[CHAR_MAP] batch {reason} story_id={story_id} slug={slug} text_source={text_source}")
     try:
         result = subprocess.run(
-            cmd, cwd=ROOT, text=True, capture_output=True,
+            cmd, cwd=ROOT, text=True,
             timeout=max(180, char_map_timeout * 4),
         )
         if result.returncode != 0:
-            tail = (result.stderr or result.stdout or "").strip()[-1000:]
-            log(f"[CHAR_MAP WARN] batch extract failed rc={result.returncode}: {tail}")
+            log(f"[CHAR_MAP WARN] batch extract failed rc={result.returncode}")
             if should_create:
                 _record_char_map_create_failure(story_id, current_chapter)
             return existing_char_map
@@ -469,12 +491,11 @@ def _run_lookahead_char_map(
         cmd.extend(["--genre", genre])
     try:
         result = subprocess.run(
-            cmd, cwd=ROOT, text=True, capture_output=True,
+            cmd, cwd=ROOT, text=True,
             timeout=char_map_timeout * (n_new + 2),
         )
         if result.returncode != 0:
-            tail = (result.stderr or result.stdout or "").strip()[-500:]
-            log(f"[CHAR_MAP LOOKAHEAD WARN] failed rc={result.returncode}: {tail}")
+            log(f"[CHAR_MAP LOOKAHEAD WARN] failed rc={result.returncode}")
             return
         repo.update_story_metadata(story_id, {coverage_key: scan_end})
         log(f"[CHAR_MAP LOOKAHEAD] done — {story_label} {coverage_key}={scan_end}")
@@ -779,13 +800,15 @@ def maybe_update_chapter_recap(
         text = polished_text.strip()
         if len(text) > 4000:
             text = text[:2800] + "\n[...]\n" + text[-1200:]
+        recap_model = str(getattr(args, "judge_model", "") or args.translate_model or "qwen3:14b")
         payload = {
-            "model": str(getattr(args, "judge_model", "") or args.translate_model or "qwen3:14b"),
+            "model": recap_model,
             "messages": [{"role": "user", "content": _RECAP_PROMPT.format(chapter_text=text)}],
             "stream": False,
             "options": {"temperature": 0, "num_ctx": 4096},
             "keep_alive": args.keep_alive,
         }
+        log(f"[RECAP] ch{chapter_number}: calling Ollama ({recap_model}, timeout={args.timeout}s)")
         response = requests.post(
             f"{args.ollama_url.rstrip('/')}/api/chat", json=payload, timeout=args.timeout,
         )
@@ -809,8 +832,12 @@ def maybe_update_chapter_recap(
 class QualityGateError(RuntimeError):
     """Raised when output still has blocking quality issues after all retries.
 
-    run_one() catches this and fails the job — content is NOT written to DB.
+    run_one() may auto-enqueue repair (when --auto-quality-repair) instead of blind retry.
     """
+
+    def __init__(self, message: str, *, issues: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.issues: list[str] = list(issues or [])
 
 
 def _save_chapter_to_db(
@@ -882,6 +909,277 @@ def _fix_pronouns_for_genre(text: str, genre: str, output_path: Path | None) -> 
     return fixed
 
 
+def _apply_story_memory_replacements_to_text(
+    text: str,
+    args: argparse.Namespace,
+    *,
+    genre: str,
+    story_id: str,
+    slug: str,
+    char_map_file: str,
+    output_path: Path | None,
+    chapter_number: int = 0,
+) -> str:
+    if not (text or "").strip():
+        return text
+    try:
+        from story_memory import (
+            apply_seed_glossary_replacements,
+            apply_story_memory_replacements_tracked,
+            auto_update_wrong_translations,
+            load_story_memory,
+        )
+
+        memory = load_story_memory(
+            story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+            story_id=story_id,
+            slug=slug,
+            char_map_file=char_map_file,
+        )
+        memory = apply_seed_glossary_replacements(memory, genre)
+        fixed, corrections = apply_story_memory_replacements_tracked(text, memory)
+        if corrections:
+            n_gloss = auto_update_wrong_translations(memory, corrections)
+            if n_gloss:
+                log(f"[GLOSSARY_LEARN] {n_gloss} new wrong_translation(s) from post-fix")
+            try:
+                from quality_catchup import persist_quality_learnings
+
+                n_catch = persist_quality_learnings(
+                    story_id=story_id,
+                    slug=slug,
+                    story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                    genre=genre,
+                    chapter_number=chapter_number,
+                    corrections=corrections,
+                )
+                if n_catch:
+                    log(f"[QUALITY_CATCHUP] recorded {n_catch} glossary correction(s)")
+            except ImportError:
+                pass
+    except Exception as exc:  # noqa: BLE001
+        log(f"[STORY_MEMORY_FIX WARN] {exc}")
+        return text
+    if fixed == text:
+        return text
+    log("[STORY_MEMORY_FIX] applied glossary/name replacements")
+    if output_path is not None:
+        try:
+            output_path.write_text(fixed.strip() + "\n", encoding="utf-8")
+        except OSError as exc:
+            log(f"[STORY_MEMORY_FIX WARN] cannot write back {output_path}: {exc}")
+    return fixed
+
+
+def _fix_register_for_genre(text: str, genre: str, output_path: Path | None) -> str:
+    if not text or genre != "western_fantasy":
+        return text
+    try:
+        fixed, n_fixed = fix_western_register_in_text(text)
+    except Exception as exc:  # noqa: BLE001
+        log(f"[REGISTER_FIX WARN] {exc}")
+        return text
+    if n_fixed <= 0:
+        return text
+    log(f"[REGISTER_FIX] fixed {n_fixed} western register surface(s)")
+    if output_path is not None:
+        try:
+            output_path.write_text(fixed.strip() + "\n", encoding="utf-8")
+        except OSError as exc:
+            log(f"[REGISTER_FIX WARN] cannot write back {output_path}: {exc}")
+    return fixed
+
+
+def _maybe_term_fix_pass(
+    text: str,
+    output_path: Path | None,
+    args: argparse.Namespace,
+    *,
+    genre: str,
+    char_map_file: str,
+    story_id: str,
+    slug: str,
+    current_chapter: int,
+    ctx_tracker: OllamaContextTracker | None = None,
+) -> str:
+    mode = str(getattr(args, "term_fix_pass", "auto") or "auto").lower()
+    if mode == "off" or not (text or "").strip():
+        return text
+    if mode == "auto":
+        try:
+            from term_fix_pass import needs_term_fix_pass
+            from story_memory import apply_seed_glossary_replacements
+
+            story_memory = load_story_memory(
+                story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                story_id=story_id,
+                slug=slug,
+                char_map_file=char_map_file,
+            )
+            story_memory = apply_seed_glossary_replacements(story_memory, genre)
+            if not needs_term_fix_pass(text, story_memory=story_memory, genre=genre):
+                return text
+        except Exception as exc:  # noqa: BLE001
+            log(f"[TERM_FIX WARN] auto check failed: {exc}")
+            return text
+    try:
+        from term_fix_pass import run_term_fix_pass
+
+        fixed = run_term_fix_pass(
+            text,
+            args,
+            genre=genre,
+            char_map_file=char_map_file,
+            story_id=story_id,
+            story_slug=slug,
+            current_chapter=current_chapter,
+            log=log,
+            ctx_tracker=ctx_tracker,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log(f"[TERM_FIX WARN] {exc}")
+        return text
+    if fixed != text and output_path is not None:
+        try:
+            output_path.write_text(fixed.strip() + "\n", encoding="utf-8")
+        except OSError as exc:
+            log(f"[TERM_FIX WARN] cannot write back {output_path}: {exc}")
+    return fixed
+
+
+def _maybe_record_quality_catchup(
+    *,
+    story_id: str,
+    slug: str,
+    args: argparse.Namespace,
+    genre: str,
+    chapter_number: int,
+    issues: list[str],
+) -> None:
+    if not story_id or not issues:
+        return
+    if not getattr(args, "auto_quality_loop", True):
+        try:
+            from quality_catchup import persist_quality_learnings
+
+            n = persist_quality_learnings(
+                story_id=story_id,
+                slug=slug,
+                story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                genre=genre,
+                chapter_number=chapter_number,
+                issues=issues,
+            )
+            if n:
+                log(f"[QUALITY_CATCHUP] recorded {n} learning(s) from ch{chapter_number}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"[QUALITY_CATCHUP WARN] {exc}")
+        return
+    try:
+        from quality_improvement_flow import apply_chapter_quality_learning
+
+        stats = apply_chapter_quality_learning(
+            story_id=story_id,
+            slug=slug,
+            story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+            genre=genre,
+            chapter_number=chapter_number,
+            issues=issues,
+        )
+        if any(stats.values()):
+            log(
+                f"[QUALITY_LEARN] ch{chapter_number}: recorded={stats.get('recorded', 0)} "
+                f"cm_rules+={stats.get('char_map_rules', 0)}"
+            )
+    except Exception as exc:  # noqa: BLE001
+        log(f"[QUALITY_LEARN WARN] {exc}")
+
+
+def _maybe_record_pipeline_gotchas(
+    issues: list[str],
+    *,
+    source: str = "polish_worker",
+    context: str = "",
+) -> None:
+    if not issues:
+        return
+    try:
+        from pipeline_gotchas import maybe_record_pipeline_gotchas
+
+        maybe_record_pipeline_gotchas(
+            issues,
+            source=source,
+            context=context,
+            log_fn=log,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log(f"[GOTCHA WARN] {exc}")
+
+
+def _polish_output_with_postfix(
+    output_path: Path,
+    job: dict,
+    args: argparse.Namespace,
+    *,
+    genre: str,
+    char_map_file: str,
+    story_id: str,
+    slug: str,
+    current_chapter: int,
+    ctx_tracker: OllamaContextTracker | None = None,
+) -> str:
+    text = read_formatted_polished_output(output_path, job, write_back=True)
+    pre_issues: list[str] = []
+    if story_id and text.strip():
+        try:
+            b, w = run_full_quality_check(
+                text,
+                genre=genre,
+                char_map=char_map_file,
+                story_id=story_id,
+                slug=slug,
+                story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                strict=False,
+            )
+            pre_issues = list(b) + list(w)
+        except Exception:  # noqa: BLE001
+            pre_issues = []
+
+    text = _fix_pronouns_for_genre(text, genre, output_path)
+    text = _apply_story_memory_replacements_to_text(
+        text,
+        args,
+        genre=genre,
+        story_id=story_id,
+        slug=slug,
+        char_map_file=char_map_file,
+        output_path=output_path,
+        chapter_number=current_chapter,
+    )
+    text = _fix_register_for_genre(text, genre, output_path)
+    text = _maybe_term_fix_pass(
+        text,
+        output_path,
+        args,
+        genre=genre,
+        char_map_file=char_map_file,
+        story_id=story_id,
+        slug=slug,
+        current_chapter=current_chapter,
+        ctx_tracker=ctx_tracker,
+    )
+    if pre_issues:
+        _maybe_record_quality_catchup(
+            story_id=story_id,
+            slug=slug,
+            args=args,
+            genre=genre,
+            chapter_number=current_chapter,
+            issues=pre_issues,
+        )
+    return text
+
+
 def _quality_check(
     text: str,
     genre: str,
@@ -893,6 +1191,7 @@ def _quality_check(
     story_memory_dir: str = "",
     source_text: str = "",
     source_language: str = "",
+    args: argparse.Namespace | None = None,
 ) -> tuple[list[str], list[str]]:
     """Check quality and log. Returns (blocking, warnings).
 
@@ -909,6 +1208,7 @@ def _quality_check(
         source_text=source_text,
         source_language=source_language,
         log=lambda msg: log(f"{msg} ({label})"),
+        strict=is_strict_quality_gate(args),
     )
     if source_text:
         try:
@@ -937,6 +1237,7 @@ def _gated_pass(
     slug: str = "",
     source_text: str = "",
     source_language: str = "",
+    chapter_number: int = 0,
     cleanup_on_fail: tuple[Path, ...] = (),
 ) -> str:
     """Run an LLM pass with a chapter-level quality gate.
@@ -958,19 +1259,21 @@ def _gated_pass(
     mode = str(getattr(args, "quality_gate", "block") or "block").lower()
     judge_mode = str(getattr(args, "llm_judge", "warn") or "warn").lower()
     retries = max(0, int(getattr(args, "chapter_quality_retries", 1)))
-    attempts = (retries + 1) if mode == "block" else 1
+    attempts = (retries + 1) if mode in {"block", "strict"} else 1
     text = ""
-    blocking: list[str] = []
+    gate_issues: list[str] = []
     repair_hints = ""
     for attempt in range(1, attempts + 1):
+        if attempt == 1:
+            log(f"[PASS] {label}: starting LLM pass (gate={mode}, judge={judge_mode})")
         run_pass(repair_hints)
         text = read_output()
         if mode == "off" and judge_mode == "off":
             return text
         if mode == "off":
-            blocking = []
+            gate_issues = []
         else:
-            blocking, _ = _quality_check(
+            blocking, warnings = _quality_check(
                 text,
                 genre,
                 char_map,
@@ -980,10 +1283,14 @@ def _gated_pass(
                 story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
                 source_text=source_text,
                 source_language=source_language,
+                args=args,
             )
+            gate_issues = list(blocking)
+            if mode == "strict":
+                gate_issues.extend(warnings)
 
         # Stage 2: LLM judge — chỉ khi deterministic pass, tránh tốn call vô ích.
-        if not blocking and judge_mode != "off" and source_text:
+        if not gate_issues and judge_mode != "off" and source_text:
             judge = judge_chapter_quality(
                 source_text,
                 text,
@@ -998,17 +1305,32 @@ def _gated_pass(
             if judge.warnings:
                 log(f"[JUDGE_WARN] {label}: {', '.join(judge.warnings)}")
             if judge.issues:
-                if judge_mode == "block":
-                    blocking = list(judge.issues)
+                if judge_mode == "block" or mode == "strict":
+                    gate_issues = list(judge.issues)
                     log(f"[JUDGE_FAIL] {label}: {', '.join(judge.issues)}")
                 else:
                     log(f"[JUDGE_WARN] {label} (major, warn-only): {', '.join(judge.issues)}")
+            if mode == "strict":
+                gate_issues.extend(judge.warnings)
 
-        if not blocking or mode != "block":
+        if not gate_issues or mode not in {"block", "strict"}:
             return text
-        repair_hints = "\n".join(f"- {issue_to_repair_hint(i)}" for i in blocking)
+        if (
+            attempt < attempts
+            and story_id
+            and getattr(args, "auto_quality_loop", True)
+        ):
+            _maybe_record_quality_catchup(
+                story_id=story_id,
+                slug=slug,
+                args=args,
+                genre=genre,
+                chapter_number=chapter_number,
+                issues=gate_issues,
+            )
+        repair_hints = cap_repair_hints("\n".join(f"- {issue_to_repair_hint(i)}" for i in gate_issues))
         if attempt < attempts:
-            log(f"[QUALITY_GATE] {label}: re-run {attempt}/{retries} — {', '.join(blocking)}")
+            log(f"[QUALITY_GATE] {label}: re-run {attempt}/{retries} — {', '.join(gate_issues)}")
     # Xóa output hỏng trên disk — nếu để lại, lần retry job sau sẽ dính nhánh
     # skip-exists và ghi thẳng output hỏng vào DB, bypass toàn bộ gate.
     for p in cleanup_on_fail:
@@ -1017,7 +1339,152 @@ def _gated_pass(
             log(f"[QUALITY_GATE] {label}: removed failed output {p}")
         except OSError as exc:
             log(f"[QUALITY_GATE] {label}: cannot remove {p}: {exc}")
-    raise QualityGateError(f"quality_gate {label}: {', '.join(blocking)}")
+    raise QualityGateError(f"quality_gate {label}: {', '.join(gate_issues)}", issues=gate_issues)
+
+
+def _maybe_editor_pass(
+    text: str,
+    *,
+    output_path: Path,
+    source_text: str,
+    args: argparse.Namespace,
+    genre: str,
+    char_map: str,
+    story_id: str,
+    slug: str,
+    current_chapter: int,
+    job: dict,
+    ctx_tracker: OllamaContextTracker | None,
+    build_args_fn,
+    model: str,
+    max_chars: int,
+    postfix_fn,
+    had_warnings: bool = False,
+    label: str = "",
+) -> str:
+    """Stage 3 — structured editor review + optional polish-only fix (ainovel editor loop)."""
+    mode = str(
+        getattr(args, "editor_pass", None)
+        or os.environ.get("POLISH_EDITOR_PASS", "off")
+        or "off"
+    ).lower()
+    try:
+        from editor_review import run_editor_review, should_run_editor_pass
+        from editor_polish_pass import run_editor_polish_pass
+        from genre_prompts import load_char_map
+    except ImportError:
+        return text
+
+    if not should_run_editor_pass(
+        current_chapter, mode, seed=story_id, had_warnings=had_warnings,
+    ):
+        return text
+    if not source_text.strip() or not text.strip():
+        return text
+
+    char_excerpt = (load_char_map(char_map, story_id) or "")[:4000]
+    editor_model = str(
+        getattr(args, "editor_model", "")
+        or getattr(args, "judge_model", "")
+        or args.translate_model
+        or "qwen3:14b"
+    )
+    review = run_editor_review(
+        source_text,
+        text,
+        genre=genre,
+        char_map_excerpt=char_excerpt,
+        ollama_url=args.ollama_url,
+        model=editor_model,
+        num_ctx=int(args.num_ctx or 16384),
+        timeout=int(args.timeout or 600),
+    )
+    log(
+        f"[EDITOR] {label} verdict={review.final_verdict} "
+        f"reason={review.escalation_reason or '-'} err={review.error or '-'}"
+    )
+    if review.error:
+        if mode == "strict":
+            raise QualityGateError(f"editor review: {review.error}", issues=["editor:error"])
+        return text
+
+    try:
+        from quality_catchup import persist_editor_review_learnings
+
+        persist_editor_review_learnings(
+            story_id=story_id,
+            slug=slug,
+            chapter_number=current_chapter,
+            review=review.to_dict(),
+        )
+    except Exception as exc:  # noqa: BLE001
+        log(f"[EDITOR_CATCHUP WARN] {exc}")
+
+    if review.final_verdict == "accept":
+        return text
+    if review.final_verdict == "retranslate":
+        raise QualityGateError(
+            f"editor retranslate: {review.escalation_reason or review.summary[:100]}",
+            issues=["editor:retranslate"],
+        )
+
+    run_editor_polish_pass(
+        text,
+        output_path=output_path,
+        polish_fn=polish_file,
+        build_polish_args=lambda hints: build_args_fn(model, max_chars, genre, hints),
+        existing_hints=str(getattr(args, "chapter_repair_hints", "") or ""),
+        review=review,
+    )
+    return postfix_fn()
+
+
+def _apply_editor_pass_after_gate(
+    text: str,
+    *,
+    output_path: Path,
+    gate_source_text: str,
+    args: argparse.Namespace,
+    genre: str,
+    char_map: str,
+    story_id: str,
+    slug: str,
+    current_chapter: int,
+    job: dict,
+    ctx_tracker: OllamaContextTracker | None,
+    build_args_fn,
+    model: str,
+    max_chars: int,
+    label: str,
+) -> str:
+    return _maybe_editor_pass(
+        text,
+        output_path=output_path,
+        source_text=gate_source_text,
+        args=args,
+        genre=genre,
+        char_map=char_map,
+        story_id=story_id,
+        slug=slug,
+        current_chapter=current_chapter,
+        job=job,
+        ctx_tracker=ctx_tracker,
+        build_args_fn=build_args_fn,
+        model=model,
+        max_chars=max_chars,
+        postfix_fn=lambda: _polish_output_with_postfix(
+            output_path,
+            job,
+            args,
+            genre=genre,
+            char_map_file=char_map,
+            story_id=story_id,
+            slug=slug,
+            current_chapter=current_chapter,
+            ctx_tracker=ctx_tracker,
+        ),
+        label=label,
+    )
 
 
 def story_metadata_args(args: argparse.Namespace) -> Namespace:
@@ -1176,11 +1643,18 @@ def _resolve_input_for_polish(job: dict) -> tuple[Path, bool]:
 
 
 def process_job(job: dict, args: argparse.Namespace) -> None:
+    args.chapter_repair_hints = ""
     payload = job.get("payload") or {}
+    ctx_tracker = OllamaContextTracker(num_ctx=int(args.num_ctx or 16384))
     repair_action = str(payload.get("repair_action") or "").strip().lower()
-    repair_hints = str(payload.get("repair_hints") or "").strip()
+    repair_hints = cap_repair_hints(str(payload.get("repair_hints") or "").strip())
     if repair_hints:
         args.chapter_repair_hints = repair_hints
+    if repair_action == "repolish" and not repo.get_chapter_translated_content(job["chapter_id"]):
+        log("[REPAIR] repolish skipped — no translated_text_content; forcing retranslate from raw")
+        repair_action = "retranslate"
+        payload = {**payload, "repair_action": "retranslate"}
+        job = {**job, "payload": payload}
     if repair_action:
         log(f"[REPAIR] action={repair_action} quality_repair={bool(payload.get('quality_repair'))}")
     raw_language = (payload.get("raw_language") or "vi").lower()
@@ -1237,7 +1711,17 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
     if effective_char_map:
         log(f"[CHAR_MAP] {effective_char_map} (story_id={story_id})")
         try:
-            cm_issues = validate_char_map(load_char_map(effective_char_map, story_id))
+            raw_cm = load_char_map(effective_char_map, story_id, normalize=False)
+            fixed_cm, cm_changes = normalize_char_map_for_genre(raw_cm, pre_genre)
+            if cm_changes and story_id:
+                try:
+                    repo.update_story_metadata(story_id, {"char_map_content": fixed_cm})
+                    shown = ", ".join(cm_changes[:4])
+                    more = f" (+{len(cm_changes) - 4} more)" if len(cm_changes) > 4 else ""
+                    log(f"[CHARMAP_FIX] persisted {len(cm_changes)} pronoun fix(es): {shown}{more}")
+                except Exception as exc:  # noqa: BLE001
+                    log(f"[CHARMAP_WARN] persist normalize failed: {exc}")
+            cm_issues = validate_char_map(fixed_cm)
             if cm_issues:
                 shown = ", ".join(cm_issues[:8])
                 more = f" (+{len(cm_issues) - 8} more)" if len(cm_issues) > 8 else ""
@@ -1276,8 +1760,9 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
         # (từ run cũ hoặc trước khi có gate) sẽ rơi xuống re-run thay vì skip.
         existing_polished = read_formatted_polished_output(output_path, job, write_back=True)
         existing_blocking: list[str] = []
-        if str(getattr(args, "quality_gate", "block") or "block").lower() == "block":
-            existing_blocking, _ = _quality_check(
+        gate_mode = str(getattr(args, "quality_gate", "block") or "block").lower()
+        if gate_mode in {"block", "strict"}:
+            existing_blocking, existing_warnings = _quality_check(
                 existing_polished,
                 genre,
                 effective_char_map or "",
@@ -1287,7 +1772,10 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
                 story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
                 source_text=gate_source_text,
                 source_language=raw_language,
+                args=args,
             )
+            if gate_mode == "strict":
+                existing_blocking = list(existing_blocking) + list(existing_warnings)
         if existing_blocking:
             log(f"[QUALITY_GATE] existing output failed check → re-running pass: {output_path}")
             output_path.unlink(missing_ok=True)
@@ -1342,11 +1830,13 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
         # Cho story memory chọn recap các chương < current (continuity qua chương).
         # --no-chapter-recap tắt cả inject (current_chapter=0 → bỏ recap block).
         ns.current_chapter = 0 if getattr(args, "no_chapter_recap", False) else current_chapter
+        ns.ctx_tracker = ctx_tracker
         return ns
 
     translation_engine = resolve_translation_engine(args, raw_language)
 
     if translation_engine == "novel" and raw_language == "en" and repair_action != "repolish":
+        log(f"[NOVEL] 7-pass pipeline ch{current_chapter} engine=novel slug={job_slug}")
         _check_resources(args, label="novel-translate")
         pipeline_result = run_novel_translation_for_job(
             job,
@@ -1357,11 +1847,28 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             char_map_raw=load_char_map_raw(story_id),
             chapter_number=current_chapter,
         )
-        if not pipeline_result.success:
-            detail = pipeline_result.error or ", ".join(pipeline_result.final_quality_blocking[:5])
-            raise QualityGateError(f"novel pipeline: {detail}")
+        if not (
+            pipeline_result.save_eligible
+            if pilot_soft_save_enabled(args)
+            else pipeline_result.success
+        ):
+            gate_issues = collect_pipeline_blocking_issues(pipeline_result)
+            detail = pipeline_result.error or ", ".join(gate_issues[:5]) or "unknown"
+            raise QualityGateError(f"novel pipeline: {detail}", issues=gate_issues)
         polished_text_content = clean_for_audiobook_tts(pipeline_result.polished_text).strip()
         translated_text_content = clean_for_audiobook_tts(pipeline_result.translated_text).strip()
+        output_path.write_text(polished_text_content + "\n", encoding="utf-8")
+        polished_text_content = _polish_output_with_postfix(
+            output_path,
+            job,
+            args,
+            genre=genre,
+            char_map_file=effective_char_map or "",
+            story_id=story_id,
+            slug=job_slug,
+            current_chapter=current_chapter,
+            ctx_tracker=ctx_tracker,
+        ).strip()
         _save_chapter_to_db(
             job,
             args,
@@ -1391,8 +1898,16 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
                 output_path,
                 _build_args_with_char_map(model, max_chars, genre, hints),
             ),
-            lambda: _fix_pronouns_for_genre(
-                read_formatted_polished_output(output_path, job, write_back=True), genre, output_path,
+            lambda: _polish_output_with_postfix(
+                output_path,
+                job,
+                args,
+                genre=genre,
+                char_map_file=effective_char_map or "",
+                story_id=story_id,
+                slug=job_slug,
+                current_chapter=current_chapter,
+                ctx_tracker=ctx_tracker,
             ),
             args=args,
             genre=genre,
@@ -1400,9 +1915,29 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             label=f"vi ch{current_chapter}",
             story_id=story_id,
             slug=job_slug,
+            chapter_number=current_chapter,
             source_text=gate_source_text,
-            source_language="vi",
+            # ponytail: repolish EN reads translated_text_content (VI) but paragraph
+            # density still follows EN source — use raw_language for structure_drift floor.
+            source_language=raw_language,
             cleanup_on_fail=(output_path,),
+        )
+        polished_text_content = _apply_editor_pass_after_gate(
+            polished_text_content,
+            output_path=output_path,
+            gate_source_text=gate_source_text,
+            args=args,
+            genre=genre,
+            char_map=effective_char_map or "",
+            story_id=story_id,
+            slug=job_slug,
+            current_chapter=current_chapter,
+            job=job,
+            ctx_tracker=ctx_tracker,
+            build_args_fn=_build_args_with_char_map,
+            model=model,
+            max_chars=max_chars,
+            label=f"vi ch{current_chapter}",
         )
         _save_chapter_to_db(
             job,
@@ -1430,8 +1965,16 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
 
         polished_text_content = _gated_pass(
             _single_pass_run,
-            lambda: _fix_pronouns_for_genre(
-                read_formatted_polished_output(output_path, job, write_back=True), genre, output_path,
+            lambda: _polish_output_with_postfix(
+                output_path,
+                job,
+                args,
+                genre=genre,
+                char_map_file=effective_char_map or "",
+                story_id=story_id,
+                slug=job_slug,
+                current_chapter=current_chapter,
+                ctx_tracker=ctx_tracker,
             ),
             args=args,
             genre=genre,
@@ -1439,9 +1982,27 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             label=f"single-pass ch{current_chapter}",
             story_id=story_id,
             slug=job_slug,
+            chapter_number=current_chapter,
             source_text=gate_source_text,
             source_language=raw_language,
             cleanup_on_fail=(output_path,),
+        )
+        polished_text_content = _apply_editor_pass_after_gate(
+            polished_text_content,
+            output_path=output_path,
+            gate_source_text=gate_source_text,
+            args=args,
+            genre=genre,
+            char_map=effective_char_map or "",
+            story_id=story_id,
+            slug=job_slug,
+            current_chapter=current_chapter,
+            job=job,
+            ctx_tracker=ctx_tracker,
+            build_args_fn=_build_args_with_char_map,
+            model=translate_model,
+            max_chars=single_pass_max_chars,
+            label=f"single-pass ch{current_chapter}",
         )
         _save_chapter_to_db(
             job,
@@ -1504,6 +2065,7 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             label=f"translate ch{current_chapter}",
             story_id=story_id,
             slug=job_slug,
+            chapter_number=current_chapter,
             source_text=gate_source_text,
             source_language=raw_language,
             cleanup_on_fail=(translated_path,),
@@ -1532,8 +2094,16 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             _copy_args.chapter_quality_retries = 0
             polished_text_content = _gated_pass(
                 _copy_pass,
-                lambda: _fix_pronouns_for_genre(
-                    read_formatted_polished_output(output_path, job, write_back=True), genre, output_path,
+                lambda: _polish_output_with_postfix(
+                    output_path,
+                    job,
+                    args,
+                    genre=genre,
+                    char_map_file=effective_char_map or "",
+                    story_id=story_id,
+                    slug=job_slug,
+                    current_chapter=current_chapter,
+                    ctx_tracker=ctx_tracker,
                 ),
                 args=_copy_args,
                 genre=genre,
@@ -1556,8 +2126,16 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
                     output_path,
                     _build_args_with_char_map(args.vi_model, polish_max_chars, genre, hints),
                 ),
-                lambda: _fix_pronouns_for_genre(
-                    read_formatted_polished_output(output_path, job, write_back=True), genre, output_path,
+                lambda: _polish_output_with_postfix(
+                    output_path,
+                    job,
+                    args,
+                    genre=genre,
+                    char_map_file=effective_char_map or "",
+                    story_id=story_id,
+                    slug=job_slug,
+                    current_chapter=current_chapter,
+                    ctx_tracker=ctx_tracker,
                 ),
                 args=args,
                 genre=genre,
@@ -1565,9 +2143,27 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
                 label=f"two-pass ch{current_chapter}",
                 story_id=story_id,
                 slug=job_slug,
+                chapter_number=current_chapter,
                 source_text=gate_source_text,
                 source_language=raw_language,
                 cleanup_on_fail=(output_path, translated_path) if no_save else (output_path,),
+            )
+            polished_text_content = _apply_editor_pass_after_gate(
+                polished_text_content,
+                output_path=output_path,
+                gate_source_text=gate_source_text,
+                args=args,
+                genre=genre,
+                char_map=effective_char_map or "",
+                story_id=story_id,
+                slug=job_slug,
+                current_chapter=current_chapter,
+                job=job,
+                ctx_tracker=ctx_tracker,
+                build_args_fn=_build_args_with_char_map,
+                model=args.vi_model,
+                max_chars=polish_max_chars,
+                label=f"two-pass ch{current_chapter}",
             )
         # Discard temp translated file only after polish finishes reading it.
         if no_save:
@@ -1619,8 +2215,20 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             "raw_language": raw_language,
             "translated_chapter_title": locals().get("translated_chapter_title") or None,
             **({"single_pass": True} if args.single_pass and raw_language == "en" else {}),
+            "ctx_metrics": ctx_tracker.to_payload(),
         },
     )
+    cm = ctx_tracker.to_payload()
+    log(
+        f"[CTX_SUMMARY] ch{current_chapter} prompt_eval_max={cm['prompt_eval_max']} "
+        f"ctx_pct_max={cm['ctx_pct_max']}% compact_retries={cm['compact_retries']} "
+        f"ollama_calls={cm['ollama_calls']} term_fix_calls={cm['term_fix_calls']}"
+    )
+    if cm.get("ctx_alert"):
+        log(
+            f"[CTX_ALERT] ch{current_chapter} ctx_pct_max={cm['ctx_pct_max']}% "
+            f">= threshold {cm.get('ctx_alert_threshold', 70)}% — review prompt size or raise num_ctx"
+        )
     polished_text_content = locals().get("polished_text_content") or ""
     if polished_text_content and story_id and current_chapter > 0:
         broadcast_chapter_update(story_id=story_id, chapter_number=current_chapter)
@@ -1632,14 +2240,84 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
         _tmp_out_dir.cleanup()
 
 
+def _auto_enqueue_pending_polish_jobs(args: argparse.Namespace) -> int:
+    """Enqueue polish_chapter for downloaded-but-unpolished chapters."""
+    if not getattr(args, "auto_enqueue_pending", True):
+        return 0
+    from polish_job_enqueue import enqueue_pending_polish_jobs
+
+    return enqueue_pending_polish_jobs(
+        args,
+        reason="auto_enqueue_pending",
+        log_fn=log,
+    )
+
+
 def run_one(job: dict, args: argparse.Namespace) -> None:
     label = job_progress_label(job)
+    payload = job.get("payload") or {}
+    story_id = str(job.get("story_id") or "")
+    slug = str(payload.get("story_slug") or "")
+    genre = str(payload.get("genre") or "")
+    chapter_number = int(payload.get("chapter_number") or 0)
+    inline_retries = max(0, int(getattr(args, "quality_inline_retries", 1)))
+
+    def _on_quality_gate_fail(exc: QualityGateError) -> list[str]:
+        issues = list(exc.issues) or [str(exc)]
+        _maybe_record_quality_catchup(
+            story_id=story_id,
+            slug=slug,
+            args=args,
+            genre=genre or resolve_genre(job, str(payload.get("char_map_file") or "")),
+            chapter_number=chapter_number,
+            issues=issues,
+        )
+        _maybe_record_pipeline_gotchas(
+            issues,
+            source="polish_worker",
+            context=f"story={story_id} ch={chapter_number}",
+        )
+        return issues
+
     try:
         log(
             f"[START] {label} | job={job.get('id')} | "
             f"raw_language={(job.get('payload') or {}).get('raw_language', 'vi')}"
         )
         process_job(job, args)
+    except QualityGateError as exc:
+        log(f"[ERROR] {label} | job={job.get('id')}: {exc}")
+        issues = _on_quality_gate_fail(exc)
+
+        for inline_i in range(inline_retries):
+            log(f"[QUALITY_LOOP] inline retry {inline_i + 1}/{inline_retries} (context updated)")
+            args.overwrite = True
+            args.chapter_repair_hints = build_repair_hints(issues)
+            try:
+                process_job(job, args)
+                log(f"[QUALITY_LOOP] ch{chapter_number} passed after inline retry")
+                return
+            except QualityGateError as exc2:
+                log(f"[ERROR] {label} inline retry failed: {exc2}")
+                issues = _on_quality_gate_fail(exc2)
+
+        chapter_id = str(job.get("chapter_id") or "")
+        if getattr(args, "auto_quality_repair", True) and chapter_id:
+            try:
+                from quality_remediation import request_chapter_repair
+
+                repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=0)
+                rep = request_chapter_repair(chapter_id, issues)
+                if rep.get("ok"):
+                    log(
+                        f"[AUTO_REPAIR] ch{chapter_number}: enqueued {rep.get('action', 'repolish')} "
+                        f"(attempt {rep.get('attempts', '?')}/{rep.get('max_attempts', '?')})"
+                    )
+                    return
+                log(f"[AUTO_REPAIR] ch{chapter_number}: {rep.get('error', 'skipped')}")
+            except Exception as repair_exc:  # noqa: BLE001
+                log(f"[AUTO_REPAIR WARN] {repair_exc}")
+        repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=args.retry_delay)
     except Exception as exc:
         log(f"[ERROR] {label} | job={job.get('id')}: {exc}")
         repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=args.retry_delay)
@@ -1685,16 +2363,68 @@ def main() -> None:
     parser.add_argument("--story-model", default="", help="Model riêng cho story title/author/description; mặc định dùng --translate-model.")
     parser.add_argument("--translated-output-root", default="story_data/translated")
     parser.add_argument("--temperature", type=float, default=0.25)
-    parser.add_argument("--num-ctx", type=int, default=8192)
+    parser.add_argument("--num-ctx", type=int, default=16384,
+                        help="Ollama num_ctx per request (default 16384; also respects OLLAMA_CONTEXT_LENGTH env).")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--retries", type=int, default=3)
     parser.add_argument("--keep-alive", default="30m")
     parser.add_argument("--max-quality-retries", type=int, default=2,
                         help="Số lần retry khi chunk polish fail quality check (CJK/EN còn sót, sai đại từ...). Default: 2.")
-    parser.add_argument("--quality-gate", choices=("block", "warn", "off"), default="block",
-                        help="Chapter-level quality gate trước khi ghi DB. block: còn blocking issues sau retries → fail job, KHÔNG ghi DB (default). warn: chỉ log, vẫn ghi (hành vi cũ). off: không check.")
-    parser.add_argument("--chapter-quality-retries", type=int, default=1,
-                        help="Số lần re-run TOÀN BỘ pass (translate/polish) khi chapter fail quality gate. Default: 1.")
+    parser.add_argument(
+        "--auto-quality-repair",
+        action=argparse.BooleanOptionalAction,
+        default=os.environ.get("POLISH_AUTO_QUALITY_REPAIR", "1").lower() not in {"0", "false", "no"},
+        help="Khi quality gate fail: ghi catchup + auto enqueue repolish/retranslate (default: on).",
+    )
+    parser.add_argument(
+        "--auto-quality-loop",
+        action=argparse.BooleanOptionalAction,
+        default=os.environ.get("POLISH_AUTO_QUALITY_LOOP", "1").lower() not in {"0", "false", "no"},
+        help="Học glossary/char-map giữa các lần retry quality gate (default: on).",
+    )
+    parser.add_argument(
+        "--quality-inline-retries",
+        type=int,
+        default=int(os.environ.get("POLISH_QUALITY_INLINE_RETRIES", "1")),
+        help="Số lần retry toàn job trong run_one sau gate fail + học context (default: 1).",
+    )
+    parser.add_argument(
+        "--auto-enqueue-pending",
+        action=argparse.BooleanOptionalAction,
+        default=os.environ.get("POLISH_AUTO_ENQUEUE", "1").lower() not in {"0", "false", "no"},
+        help="Khi idle: tự enqueue polish_chapter cho chapter chưa polished. "
+        "Có --story-id: scope theo story; không có: ưu tiên non-VI theo reader_rank/rank_position (default: on).",
+    )
+    parser.add_argument(
+        "--enqueue-from-chapter",
+        type=int,
+        default=int(os.environ.get("POLISH_ENQUEUE_FROM", "0") or "0"),
+        help="Giới hạn auto-enqueue từ chapter (0 = dùng quality_pilot_from trong metadata nếu có).",
+    )
+    parser.add_argument(
+        "--enqueue-to-chapter",
+        type=int,
+        default=int(os.environ.get("POLISH_ENQUEUE_TO", "0") or "0"),
+        help="Giới hạn auto-enqueue đến chapter (0 = dùng quality_pilot_to trong metadata nếu có).",
+    )
+    parser.add_argument(
+        "--auto-enqueue-limit",
+        type=int,
+        default=int(os.environ.get("POLISH_AUTO_ENQUEUE_LIMIT", "20") or "20"),
+        help="Số chapter tối đa enqueue mỗi lần idle (default: 20).",
+    )
+    parser.add_argument(
+        "--quality-gate",
+        choices=("strict", "block", "warn", "off"),
+        default=os.environ.get("POLISH_QUALITY_GATE", "strict"),
+        help="strict: block+retry cả warnings (default). block: chỉ blocking. warn/off: legacy.",
+    )
+    parser.add_argument(
+        "--chapter-quality-retries",
+        type=int,
+        default=int(os.environ.get("POLISH_CHAPTER_QUALITY_RETRIES", "2")),
+        help="Số lần re-run TOÀN BỘ pass khi chapter fail quality gate. Default: 2.",
+    )
     parser.add_argument("--llm-judge", choices=("off", "warn", "block"), default="warn",
                         help="LLM judge (sampled semantic QA) sau khi deterministic checks pass. "
                              "warn: log major issues, vẫn ghi DB (default — đang calibrate). "
@@ -1711,6 +2441,18 @@ def main() -> None:
     parser.add_argument("--novel-skip-polish", action="store_true", help="Debug: skip novel polish pass")
     parser.add_argument("--judge-model", default="",
                         help="Model cho LLM judge. Mặc định dùng --translate-model.")
+    parser.add_argument(
+        "--editor-pass",
+        choices=("off", "sample", "failed", "polish", "strict", "always"),
+        default=os.environ.get("POLISH_EDITOR_PASS", "off"),
+        help="Sau quality gate: editor review + polish-only fix (ainovel editor loop). "
+             "sample=1/5 ch, polish=1/3 ch, failed=chapters with warnings.",
+    )
+    parser.add_argument(
+        "--editor-model",
+        default=os.environ.get("QUALITY_EDITOR_MODEL", ""),
+        help="Model cho editor review / editor polish pass (mặc định judge/translate model).",
+    )
     parser.add_argument("--no-auto-glossary", action="store_true",
                         help="Tắt auto seed/update terminology glossary (story memory).")
     parser.add_argument(
@@ -1735,8 +2477,14 @@ def main() -> None:
         default="polish",
         help="Sau khi dịch raw khác tiếng Việt: polish bằng LLM, hoặc copy bản dịch sang polished output.",
     )
-    parser.add_argument("--polish-max-chars-per-chunk", type=int, default=4000)
-    parser.add_argument("--translate-max-chars-per-chunk", type=int, default=2500)
+    parser.add_argument("--polish-max-chars-per-chunk", type=int, default=2800)
+    parser.add_argument("--translate-max-chars-per-chunk", type=int, default=2000)
+    parser.add_argument(
+        "--story-memory-max-chars",
+        type=int,
+        default=2800,
+        help="Cap story memory/glossary block injected per chunk (default 2800 — tránh tràn num_ctx).",
+    )
     parser.add_argument(
         "--single-pass",
         action="store_true",
@@ -1750,8 +2498,8 @@ def main() -> None:
     parser.add_argument(
         "--single-pass-num-ctx",
         type=int,
-        default=8192,
-        help="num_ctx cho single-pass mode (default 8192; single-pass có prompt lớn nhất — translate+polish+story memory).",
+        default=16384,
+        help="num_ctx cho single-pass mode (default 16384; aligned with --num-ctx / OLLAMA_CONTEXT_LENGTH).",
     )
     parser.add_argument(
         "--single-pass-max-chars-per-chunk",
@@ -1897,7 +2645,31 @@ def main() -> None:
         action="store_true",
         help="Bỏ qua toàn bộ kiểm tra tài nguyên GPU/CPU/RAM.",
     )
+    parser.add_argument(
+        "--term-fix-pass",
+        choices=("auto", "on", "off"),
+        default=os.environ.get("POLISH_TERM_FIX_PASS", "auto"),
+        help="Post-polish LLM pass for glossary/pronoun only (auto=when story-memory QA fails).",
+    )
+    parser.add_argument(
+        "--term-fix-max-chars",
+        type=int,
+        default=3200,
+        help="Max chars per chunk in term-fix pass (default 3200).",
+    )
+    parser.add_argument(
+        "--term-fix-story-memory-max-chars",
+        type=int,
+        default=1200,
+        help="Glossary cap in term-fix pass (default 1200).",
+    )
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument(
+        "--log-level",
+        default=os.environ.get("POLISH_LOG_LEVEL", "INFO"),
+        choices=("DEBUG", "INFO", "WARNING"),
+        help="Logging level for novel pipeline and subprocess modules. Default: INFO (env POLISH_LOG_LEVEL).",
+    )
     parser.add_argument(
         "--no-save-files",
         action="store_true",
@@ -1905,6 +2677,11 @@ def main() -> None:
         help="DB-only mode: write translated/polished output to temp, save content to DB, discard files. Default: ON.",
     )
     args = parser.parse_args()
+
+    args.num_ctx = resolve_num_ctx(args.num_ctx, default=16384)
+    args.single_pass_num_ctx = resolve_num_ctx(args.single_pass_num_ctx, default=args.num_ctx)
+
+    setup_pipeline_io(log_level=getattr(logging, str(args.log_level).upper(), logging.INFO))
 
     if args.workers < 1:
         raise SystemExit("--workers must be >= 1")
@@ -1924,8 +2701,15 @@ def main() -> None:
     }[args.claim_order]
     log(
         f"worker={args.worker_id}, workers={args.workers}, batch_size={batch_size}, "
-        f"source={source_label}, story={story_label}, claim_order={args.claim_order}"
+        f"source={source_label}, story={story_label}, claim_order={args.claim_order}, "
+        f"num_ctx={args.num_ctx}, term_fix={args.term_fix_pass}, "
+        f"quality_loop={getattr(args, 'auto_quality_loop', True)}, "
+        f"inline_retries={getattr(args, 'quality_inline_retries', 1)}, "
+        f"auto_enqueue={getattr(args, 'auto_enqueue_pending', True)}"
     )
+
+    if getattr(args, "auto_enqueue_pending", True):
+        _auto_enqueue_pending_polish_jobs(args)
 
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         in_flight: dict[Future[None], str] = {}
@@ -1960,6 +2744,8 @@ def main() -> None:
                 if args.once:
                     log("No pending jobs.")
                     return
+                if getattr(args, "auto_enqueue_pending", True):
+                    _auto_enqueue_pending_polish_jobs(args)
                 now = time.monotonic()
                 if args.idle_log_interval > 0 and now - last_idle_log >= args.idle_log_interval:
                     log(

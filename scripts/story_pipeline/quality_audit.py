@@ -46,6 +46,36 @@ DEFAULT_PRIORITY_STORY_IDS = [
 ]
 
 
+def resolve_editor_review_mode(
+    cli_value: str = "",
+    *,
+    no_judge: bool = False,
+    env_default: str = "failed",
+) -> str:
+    """Resolve Tier 3 editor mode. ``--no-judge`` disables LLM editor unless CLI override."""
+    mode = (cli_value or "").strip()
+    if mode:
+        return mode
+    if no_judge:
+        return "off"
+    return os.environ.get("QUALITY_EDITOR_REVIEW", env_default)
+
+
+def resolve_arc_review_mode(
+    cli_value: str = "",
+    *,
+    no_judge: bool = False,
+    env_default: str = "off",
+) -> str:
+    """Resolve arc window review. ``--no-judge`` disables arc unless CLI override."""
+    mode = (cli_value or "").strip()
+    if mode:
+        return mode
+    if no_judge:
+        return "off"
+    return os.environ.get("QUALITY_ARC_REVIEW", env_default)
+
+
 @dataclass
 class ChapterAuditResult:
     chapter_id: str
@@ -55,6 +85,7 @@ class ChapterAuditResult:
     warnings: list[str] = field(default_factory=list)
     issues_detail: list[dict[str, Any]] = field(default_factory=list)
     tiers_run: list[int] = field(default_factory=list)
+    editor_review: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -77,6 +108,27 @@ def _should_run_judge(chapter_number: int, judge_sample: int, seed: str = "") ->
     return (h % judge_sample) == 0
 
 
+def _should_run_editor_review(
+    chapter_number: int,
+    *,
+    mode: str,
+    failed_so_far: bool,
+    seed: str = "",
+) -> bool:
+    mode = (mode or "off").lower()
+    if mode == "off":
+        return False
+    if mode == "failed":
+        return failed_so_far
+    if mode == "always":
+        return True
+    # sample: 1/10 chapters (deterministic)
+    if mode == "sample":
+        h = int(hashlib.sha256(f"editor:{seed}:{chapter_number}".encode()).hexdigest()[:8], 16)
+        return (h % 10) == 0
+    return False
+
+
 def audit_chapter_row(
     row: dict[str, Any],
     *,
@@ -85,8 +137,12 @@ def audit_chapter_row(
     golden_profile: str = "",
     tiers: tuple[int, ...] = (0, 1, 2),
     judge_sample: int = 0,
+    editor_review_mode: str = "off",
+    recent_polished: list[str] | None = None,
+    char_map_excerpt: str = "",
     ollama_url: str = "http://127.0.0.1:11434",
     judge_model: str = "qwen3:14b",
+    editor_model: str = "",
     log: Callable[[str], None] | None = None,
 ) -> ChapterAuditResult:
     chapter_id = str(row["chapter_id"])
@@ -123,6 +179,7 @@ def audit_chapter_row(
             slug=slug,
             source_text=source,
             source_language=source_language,
+            recent_polished_chapters=recent_polished,
             log=log,
         )
         blocking.extend(b0)
@@ -180,6 +237,56 @@ def audit_chapter_row(
             if judge.error and log:
                 log(f"[AUDIT] judge error ch{chapter_number}: {judge.error}")
 
+    editor_payload: dict[str, Any] | None = None
+    run_editor = (
+        3 in tiers
+        and source
+        and _should_run_editor_review(
+            chapter_number,
+            mode=editor_review_mode,
+            failed_so_far=bool(blocking),
+            seed=str(row.get("story_id") or ""),
+        )
+    )
+    if run_editor:
+        tiers_run.append(3)
+        from editor_review import run_editor_review, verdict_to_repair_action
+        from style_stats import compute_style_stats
+
+        style_json = ""
+        if recent_polished:
+            st = compute_style_stats(list(recent_polished) + [polished])
+            if st:
+                style_json = json.dumps(st.to_dict(), ensure_ascii=False)
+
+        review = run_editor_review(
+            source,
+            polished,
+            genre=genre,
+            char_map_excerpt=char_map_excerpt,
+            style_stats_json=style_json,
+            ollama_url=ollama_url,
+            model=editor_model or judge_model,
+        )
+        editor_payload = review.to_dict()
+        if review.error and log:
+            log(f"[AUDIT] editor_review error ch{chapter_number}: {review.error}")
+        elif review.final_verdict != "accept":
+            action = verdict_to_repair_action(review.final_verdict)
+            code = f"editor:{review.final_verdict}"
+            if code not in blocking:
+                blocking.append(code)
+            detail.append({
+                "code": code,
+                "severity": "blocking",
+                "tier": 3,
+                "action": action,
+                "escalation": review.escalation_reason,
+                "editor": editor_payload,
+            })
+        else:
+            detail.append({"code": "editor:accept", "severity": "info", "tier": 3, "editor": editor_payload})
+
     passed = not blocking
     return ChapterAuditResult(
         chapter_id=chapter_id,
@@ -189,6 +296,7 @@ def audit_chapter_row(
         warnings=warnings,
         issues_detail=detail,
         tiers_run=tiers_run,
+        editor_review=editor_payload,
     )
 
 
@@ -201,6 +309,33 @@ def persist_audit_result(result: ChapterAuditResult) -> None:
         issues=result.issues_detail,
         blocking_count=len(result.blocking),
     )
+
+
+def list_stories_needing_audit(*, limit: int = 50) -> list[str]:
+    """Story IDs with chapters pending audit or failed QA (for auto worker)."""
+    max_attempts = int(os.environ.get("QUALITY_MAX_REPAIR_ATTEMPTS", "3"))
+    query = """
+        SELECT c.story_id::text AS story_id, count(*) AS n
+        FROM chapters c
+        WHERE c.is_polished = TRUE
+          AND c.polished_text_content IS NOT NULL
+          AND length(trim(c.polished_text_content)) > 100
+          AND (
+            c.quality_status IS NULL
+            OR c.quality_status IN ('pending_audit', 'failed')
+            OR COALESCE(c.quality_audit_version, 0) < %(audit_version)s
+          )
+          AND COALESCE(c.quality_repair_attempts, 0) < %(max_attempts)s
+        GROUP BY c.story_id
+        ORDER BY n DESC, c.story_id
+        LIMIT %(limit)s
+    """
+    with connect() as conn:
+        rows = conn.execute(
+            query,
+            {"audit_version": AUDIT_VERSION, "max_attempts": max_attempts, "limit": limit},
+        ).fetchall()
+    return [str(r["story_id"]) for r in rows]
 
 
 def fetch_audit_chapter_rows(
@@ -268,10 +403,14 @@ def audit_story_range(
     limit: int = 0,
     tiers: tuple[int, ...] = (0, 1, 2),
     judge_sample: int = 5,
+    editor_review_mode: str = "",
+    arc_review_mode: str = "",
+    arc_window_size: int = 0,
     repair: bool = False,
     dry_run: bool = False,
     ollama_url: str = "http://127.0.0.1:11434",
     judge_model: str = "qwen3:14b",
+    editor_model: str = "",
 ) -> dict[str, Any]:
     story = repo.get_story_by_id(story_id)
     slug = str((story.get("metadata") or {}).get("slug") or story.get("source_story_id") or "")
@@ -284,6 +423,18 @@ def audit_story_range(
         title=str(story.get("original_title") or story.get("title") or ""),
     )
     profile = resolve_golden_profile(story, genre=genre)
+    editor_mode = editor_review_mode or os.environ.get("QUALITY_EDITOR_REVIEW", "off")
+    arc_mode = arc_review_mode or os.environ.get("QUALITY_ARC_REVIEW", "off")
+    arc_size = arc_window_size or int(os.environ.get("QUALITY_ARC_WINDOW", "5"))
+    active_tiers = sorted(set(tiers) | ({3} if editor_mode != "off" else set()))
+    tiers = tuple(active_tiers)
+
+    char_map_excerpt = ""
+    try:
+        from genre_prompts import load_char_map
+        char_map_excerpt = (load_char_map(char_map, story_id=story_id) or "")[:4000]
+    except Exception:
+        pass
 
     rows = fetch_audit_chapter_rows(
         story_id,
@@ -295,8 +446,49 @@ def audit_story_range(
 
     results: list[ChapterAuditResult] = []
     repaired: list[dict[str, Any]] = []
+    recent_window: list[str] = []
+    arc_buffer: list[dict[str, Any]] = []
+    arc_summaries: list[dict[str, Any]] = []
+
+    def _run_arc_on_buffer() -> None:
+        if arc_mode == "off" or len(arc_buffer) < max(2, arc_size):
+            return
+        from arc_review import run_arc_review
+
+        arc = run_arc_review(
+            arc_buffer,
+            genre=genre,
+            char_map_excerpt=char_map_excerpt,
+            ollama_url=ollama_url,
+            model=editor_model or judge_model,
+            use_llm=(arc_mode != "deterministic"),
+        )
+        arc_summaries.append(arc.to_dict())
+        blocking_codes = list(arc.blocking_codes)
+        warn_codes = [f"arc:warn:{w}" for w in arc.deterministic_warnings[:5]]
+        if not blocking_codes and not warn_codes:
+            arc_buffer.clear()
+            return
+        for entry in arc_buffer:
+            ch_result: ChapterAuditResult = entry["result"]
+            for code in blocking_codes:
+                if code not in ch_result.blocking:
+                    ch_result.blocking.append(code)
+            for code in warn_codes:
+                if code not in ch_result.warnings:
+                    ch_result.warnings.append(code)
+            ch_result.issues_detail.append({
+                "code": blocking_codes[0] if blocking_codes else warn_codes[0],
+                "severity": "blocking" if blocking_codes else "warning",
+                "tier": 4,
+                "arc": arc.to_dict(),
+            })
+            ch_result.passed = not ch_result.blocking
+            persist_audit_result(ch_result)
+        arc_buffer.clear()
 
     for row in rows:
+        polished = _read_polished_text(row) or ""
         result = audit_chapter_row(
             row,
             genre=genre,
@@ -304,20 +496,74 @@ def audit_story_range(
             golden_profile=profile,
             tiers=tiers,
             judge_sample=judge_sample,
+            editor_review_mode=editor_mode,
+            recent_polished=recent_window[-20:],
+            char_map_excerpt=char_map_excerpt,
             ollama_url=ollama_url,
             judge_model=judge_model,
+            editor_model=editor_model,
             log=print,
         )
+        if polished:
+            recent_window.append(polished)
+            if len(recent_window) > 25:
+                recent_window = recent_window[-25:]
         persist_audit_result(result)
         results.append(result)
 
-        if not result.passed and repair:
-            rep = request_chapter_repair(
-                result.chapter_id,
-                result.blocking,
-                dry_run=dry_run,
-            )
-            repaired.append({"chapter_number": result.chapter_number, **rep})
+        if result.blocking or result.warnings:
+            try:
+                from quality_catchup import persist_editor_review_learnings, persist_quality_learnings
+
+                persist_quality_learnings(
+                    story_id=story_id,
+                    slug=slug,
+                    genre=genre,
+                    chapter_number=result.chapter_number,
+                    issues=result.blocking + result.warnings,
+                )
+                if result.editor_review:
+                    persist_editor_review_learnings(
+                        story_id=story_id,
+                        slug=slug,
+                        chapter_number=result.chapter_number,
+                        review=result.editor_review,
+                    )
+            except ImportError:
+                pass
+            try:
+                from pipeline_gotchas import maybe_record_pipeline_gotchas
+
+                maybe_record_pipeline_gotchas(
+                    result.blocking,
+                    source="quality_audit",
+                    context=f"story={story_id} ch={result.chapter_number}",
+                    log_fn=print,
+                )
+            except Exception:
+                pass
+
+        arc_buffer.append({
+            "chapter_number": result.chapter_number,
+            "chapter_id": result.chapter_id,
+            "polished": polished,
+            "result": result,
+        })
+        if len(arc_buffer) >= arc_size:
+            _run_arc_on_buffer()
+
+    if arc_buffer:
+        _run_arc_on_buffer()
+
+    if repair:
+        for result in results:
+            if not result.passed:
+                rep = request_chapter_repair(
+                    result.chapter_id,
+                    result.blocking,
+                    dry_run=dry_run,
+                )
+                repaired.append({"chapter_number": result.chapter_number, **rep})
 
     failed = [r for r in results if not r.passed]
     summary = {
@@ -330,6 +576,7 @@ def audit_story_range(
         "audit_version": AUDIT_VERSION,
         "failed_chapters": [r.to_dict() for r in failed[:50]],
         "repair_actions": repaired,
+        "arc_reviews": arc_summaries,
         "at": datetime.now(timezone.utc).isoformat(),
     }
     return summary
@@ -338,12 +585,19 @@ def audit_story_range(
 def backfill_priority_stories(
     *,
     judge_sample: int = 5,
+    no_judge: bool = False,
     repair: bool = True,
     dry_run: bool = False,
     limit_per_story: int = 0,
     story_ids: list[str] | None = None,
+    editor_review_mode: str = "",
+    arc_review_mode: str = "",
 ) -> list[dict[str, Any]]:
     ids = story_ids or DEFAULT_PRIORITY_STORY_IDS
+    tiers = (0, 1) if no_judge else (0, 1, 2)
+    sample = 0 if no_judge else judge_sample
+    editor_mode = resolve_editor_review_mode(editor_review_mode, no_judge=no_judge)
+    arc_mode = resolve_arc_review_mode(arc_review_mode, no_judge=no_judge)
     out: list[dict[str, Any]] = []
     for sid in ids:
         print(f"\n[BACKFILL] story={sid}")
@@ -351,8 +605,10 @@ def backfill_priority_stories(
             sid,
             only_needing_audit=True,
             limit=limit_per_story,
-            tiers=(0, 1, 2),
-            judge_sample=judge_sample,
+            tiers=tiers,
+            judge_sample=sample,
+            editor_review_mode=editor_mode,
+            arc_review_mode=arc_mode,
             repair=repair,
             dry_run=dry_run,
         )
@@ -379,6 +635,20 @@ def main() -> None:
     parser.add_argument("--backfill-priority", action="store_true", help="Audit+repair priority EN stories")
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     parser.add_argument("--judge-model", default="qwen3:14b")
+    parser.add_argument(
+        "--editor-review",
+        choices=("off", "failed", "sample", "always"),
+        default=os.environ.get("QUALITY_EDITOR_REVIEW", "off"),
+        help="Tier 3 structured editor review (ainovel-style scorecard)",
+    )
+    parser.add_argument("--editor-model", default=os.environ.get("QUALITY_EDITOR_MODEL", ""))
+    parser.add_argument(
+        "--arc-review",
+        choices=("off", "deterministic", "llm"),
+        default=os.environ.get("QUALITY_ARC_REVIEW", "off"),
+        help="Arc-level review every N chapters (tier 4)",
+    )
+    parser.add_argument("--arc-window", type=int, default=int(os.environ.get("QUALITY_ARC_WINDOW", "5")))
     args = parser.parse_args()
 
     tier_ids = tuple(int(x) for x in args.tiers.split(",") if x.strip().isdigit())
@@ -407,10 +677,14 @@ def main() -> None:
             limit=args.limit,
             tiers=tier_ids,
             judge_sample=args.judge_sample,
+            editor_review_mode=args.editor_review,
+            arc_review_mode=args.arc_review,
+            arc_window_size=args.arc_window,
             repair=args.repair,
             dry_run=args.dry_run,
             ollama_url=args.ollama_url,
             judge_model=args.judge_model,
+            editor_model=args.editor_model,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
 

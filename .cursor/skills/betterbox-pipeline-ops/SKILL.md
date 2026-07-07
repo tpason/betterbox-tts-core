@@ -89,4 +89,22 @@ Polish/translate + CUDA audio: prefer **local terminal**, not Docker (see `.agen
 | Default voice | `preset_binh_an` |
 | Auto audio enqueue | Off |
 
+## Pipeline gotchas (Hermes-lite)
+
+Before debugging pipeline issues:
+
+```bash
+viterbox/venv/bin/python scripts/story_pipeline/pipeline_gotchas.py search --query "<symptom>"
+bash scripts/consolidate_agent_memory.sh --write   # end of agent session
+```
+
+Auto-record hooks: `polish_worker`, `quality_audit`, `regressor_auto_verify`, `pipeline_watchdog`.
+**Auto-apply:** gotchas inject into translate/polish prompts via `build_gotchas_prompt_block()` (default on).
+Disable record: `PIPELINE_GOTCHAS_RECORD=0`. Disable prompt inject: `PIPELINE_GOTCHAS_APPLY=0`.
+Threshold: `PIPELINE_GOTCHAS_THRESHOLD=3`. Max prompt lines: `PIPELINE_GOTCHAS_PROMPT_MAX=8`.
+
+Debug: `pipeline_gotchas.py prompt-block --genre western_fantasy`
+
+Skill: `pipeline-gotchas`.
+
 More commands: [reference.md](reference.md)

@@ -70,6 +70,9 @@ class StoryContext:
     genre: str
     style_profile: str = ""    # voice/tone description from story_bible
     char_map_raw: str = ""     # raw char_map text (legacy format, for genre_prompts compat)
+    story_voice_block: str = ""       # DB char-map voice/rules section
+    catchup_prompt_block: str = ""    # recurring quality rules from quality_catchup.json
+    gotchas_prompt_block: str = ""    # cross-story pipeline gotchas (Hermes-lite)
 
     characters: list[CharacterProfile] = field(default_factory=list)
     relationships: list[Relationship] = field(default_factory=list)
@@ -162,6 +165,17 @@ class StoryContext:
                 f"narrator_ref={r.third_reference}, tone={r.tone}"
             )
         return "\n".join(lines)
+
+    def learning_prompt_block(self) -> str:
+        """Catchup rules + DB char-map voice — injected into every novel pass."""
+        parts: list[str] = []
+        if self.story_voice_block.strip():
+            parts.append(f"STORY_VOICE_RULES (bắt buộc):\n{self.story_voice_block.strip()[:3500]}")
+        if self.catchup_prompt_block.strip():
+            parts.append(self.catchup_prompt_block.strip())
+        if self.gotchas_prompt_block.strip():
+            parts.append(self.gotchas_prompt_block.strip())
+        return "\n\n".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -392,10 +406,15 @@ def load_story_context(
     )
 
     if memory_dir is None:
+        if char_map_raw.strip():
+            ctx.char_map_raw = char_map_raw
+            _enrich_voice_from_char_map(ctx)
         return ctx
 
     mem_path = Path(memory_dir)
     if not mem_path.exists():
+        if char_map_raw.strip():
+            _enrich_voice_from_char_map(ctx)
         return ctx
 
     # Load story bible / style guide
@@ -429,11 +448,71 @@ def load_story_context(
         except Exception:
             pass
 
+    _enrich_context_from_learnings(ctx, memory_dir=mem_path)
+
     return ctx
 
 
-def build_recap_context(ctx: StoryContext, current_chapter: int, max_prev: int = 3) -> str:
+def _enrich_voice_from_char_map(ctx: StoryContext) -> None:
+    raw = (ctx.char_map_raw or "").strip()
+    if not raw:
+        return
+    try:
+        from genre_prompts import _extract_story_voice_section
+
+        voice = _extract_story_voice_section(raw).strip()
+        if voice:
+            ctx.story_voice_block = voice[:4000]
+    except ImportError:
+        pass
+
+
+def _enrich_context_from_learnings(ctx: StoryContext, *, memory_dir: Path) -> None:
+    """Merge DB char-map voice + quality_catchup into StoryContext for novel prompts."""
+    _enrich_voice_from_char_map(ctx)
+    try:
+        from quality_catchup import build_catchup_prompt_block, load_catchup
+
+        ctx.catchup_prompt_block = build_catchup_prompt_block(
+            story_id=ctx.story_id,
+            slug=ctx.slug,
+            story_memory_dir=str(memory_dir),
+            genre=ctx.genre,
+        )
+        store = load_catchup(
+            story_id=ctx.story_id,
+            slug=ctx.slug,
+            story_memory_dir=str(memory_dir),
+        )
+        existing_sources = {e.source.lower() for e in ctx.glossary}
+        for wrong, correct in store.replacements.items():
+            if not wrong or not correct or wrong.lower() in existing_sources:
+                continue
+            ctx.glossary.append(
+                GlossaryEntry(
+                    source=wrong,
+                    target_vi=correct,
+                    term_type="catchup",
+                    priority=True,
+                    notes="quality_catchup",
+                ),
+            )
+            existing_sources.add(wrong.lower())
+    except ImportError:
+        pass
+    try:
+        from pipeline_gotchas import build_gotchas_prompt_block
+
+        ctx.gotchas_prompt_block = build_gotchas_prompt_block(genre=ctx.genre)
+    except ImportError:
+        pass
+
+
+def build_recap_context(ctx: StoryContext, current_chapter: int, max_prev: int | None = None) -> str:
     """Return last N chapter recaps as a context block."""
+    if max_prev is None:
+        import os
+        max_prev = int(os.environ.get("NOVEL_RECAP_MAX_PREVIOUS", "5") or "5")
     if not ctx.recaps:
         return ""
     chapters = sorted(int(k) for k in ctx.recaps if k.isdigit())

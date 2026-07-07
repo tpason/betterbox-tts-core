@@ -72,6 +72,7 @@ out/
 
 # Generated or runtime data folders
 /story_data/*
+!/story_data/pipeline_gotchas.md
 !/story_data/seed_glossaries/
 !/story_data/seed_glossaries/*.json
 /story_audio/

@@ -22,6 +22,12 @@ This repo uses local handoff files in `.agent/` (gitignored). Git commits are th
 5. Implement review: `bash scripts/request_codex_review.sh`
 6. Fix `critical`/`major` findings in `.agent/CODEX_REVIEW.md`; update `.agent/STATUS.md`
 
+## Session end (pipeline or multi-file work)
+
+1. Update `.agent/STATUS.md` (done / open items)
+2. Reusable lesson → `pipeline_gotchas.py append` or ai-devkit `memory store` (skill `pipeline-gotchas`)
+3. Optional: `viterbox/venv/bin/python scripts/story_pipeline/consolidate_agent_memory.py --write`
+
 ## Review format (`.agent/CODEX_REVIEW.md`)
 
 Use severity: `critical` | `major` | `minor`. Verdict: `approved` | `fix-required`.
