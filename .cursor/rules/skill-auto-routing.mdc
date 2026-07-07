@@ -15,14 +15,24 @@ Skills live in `.agents/skills/` and `.cursor/skills/`. **Do not wait for the us
 
 Skip skills with `disable-model-invocation: true` unless user explicitly invokes them.
 
-## BetterBox (project)
+## BetterBox (project) — domain agents
+
+Cherry-picked from [agency-agents](https://github.com/msitarzewski/agency-agents) pattern; **domain skills only** — do not install full 140-agent roster.
 
 | Task signal | Skill |
 |---|---|
-| crawl, polish, translate, TTS, enqueue, worker, pipeline | `betterbox-pipeline-ops` |
+| crawl, polish worker, repolish, translate queue, char map build, Docker base | `betterbox-pipeline-ops` |
+| translation QA, quality audit, golden terms, wrong pronoun, char map alignment, verify before TTS | `betterbox-translate-qa` |
+| VieNeu TTS, audio enqueue, voice profile, segment worker, stitch, audio quality | `betterbox-audio-ops` |
+| regressor pilot, next-stage, quality loop, regressor_auto, A Regressor's Tale | `betterbox-regressor` |
+| full pipeline, orchestrate, polish→QA→audio, run until pass, multi-phase delivery | `betterbox-agency-orchestrator` |
+| Docker compose, profiles, CI, container workers, scale crawler, env vars, deploy | `betterbox-devops` |
+| pipeline bug, worker error, gotcha, lesson learned | `pipeline-gotchas` → search `pipeline_gotchas.py` first |
 | multi-file feature, PLAN, Codex handoff | `betterbox-implementation` → then **run** `request_codex_review.sh` |
 | review, CODEX_REVIEW, before merge | `betterbox-code-review` (fallback if Codex down) |
 | Codex/Claude handoff, ai-devkit | `multi-agent-handoff`, `agent-communication`, `agent-orchestration` |
+
+**Routing priority:** Domain skills (`translate-qa`, `audio-ops`, `regressor`, `devops`) beat `betterbox-pipeline-ops` when the task clearly matches. Use `betterbox-agency-orchestrator` when the user wants **end-to-end** multi-phase flow; orchestrator delegates to specialists — does not replace them.
 
 ## Engineering lifecycle ([addyosmani/agent-skills](https://github.com/addyosmani/agent-skills))
 
@@ -49,6 +59,7 @@ Skip skills with `disable-model-invocation: true` unless user explicitly invokes
 | New landing / portfolio / marketing UI | `design-taste-frontend` |
 | Redesign existing UI | `redesign-existing-projects` |
 | story_reader pages | `design-taste-frontend` + rule `story-reader-nextjs` |
+| Three.js mist/cloud/particles/aura in story_reader | `threejs-local-examples` → read `/home/yuki/Desktop/three.js/examples/` |
 | Image → implement | `image-to-code` |
 
 ## Ponytail ([ponytail](https://github.com/DietrichGebert/ponytail))
