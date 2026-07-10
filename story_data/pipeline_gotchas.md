@@ -74,12 +74,22 @@ Evidence: `regressor_office_context.TERM_REPLACEMENTS`.
 
 ---
 
-## [qa,repair] Failed verify → retranslate, not repolish-only
+## [qa,repair] Failed verify → retranslate (pilot/staged only)
 Added: 2026-07-07 | Source: seed | Hits: 0
 
-Context: `regressor_auto_verify` / quality_improvement_flow after blocking QA.
-Guidance: On fail, learn glossary/char-map then enqueue retranslate. Do not repolish without fixing translation layer when blocking issues are term/register/pronoun drift.
-Evidence: `regressor_auto_verify.py` docstring, `quality_remediation.route_repair_action`.
+Context: `regressor_auto_verify` / quality_improvement_flow after blocking QA **in staged pilot** (small chapter window).
+Guidance: On fail in **pilot**, learn glossary/char-map then enqueue retranslate. Do not repolish without fixing translation layer when blocking issues are term/register/pronoun drift.
+**Bulk exception:** When `BULK_MODE=1` or `quality_pilot_status=bulk`, do **not** auto-retranslate — monitor only (`VERIFY_REPAIR=0`, `POLISH_AUTO_QUALITY_REPAIR=0`). Override only with explicit `FORCE_QUALITY_REPAIR=1` / `VERIFY_FORCE_REPAIR=1`.
+Evidence: `regressor_auto_verify.py`, `quality_remediation._bulk_mode_blocks_repair()`, `.agent/INVESTIGATE_BULK_WIPE_LOOPS.md`.
+
+---
+
+## [polish,qa,bulk] Regressor bulk: never auto-retranslate / wipe polished text
+Added: 2026-07-09 | Source: cursor | Hits: 0
+
+Context: Bulk polish ch11–835; `request_chapter_repair(retranslate)` NULLs `polished_text_content` and caused ch13↔ch15 wipe loop when watch/verify auto-repaired.
+Guidance: Use `bash scripts/run_regressor_bulk_auto.sh` with `SKIP_METADATA=1` to restart. Required env: `BULK_MODE=1`, `VERIFY_REPAIR=0`, `POLISH_AUTO_QUALITY_REPAIR=0`. Never run `improve --repair`, `verify --apply`, or pilot `prepare` during bulk unless user forces repair env vars. Job FIFO: `priority = chapter_number`.
+Evidence: `run_regressor_watch.sh`, `run_regressor_bulk_auto.sh`, `tests/story_pipeline/test_bulk_repair_guards.py`.
 
 ---
 
@@ -89,3 +99,75 @@ Added: 2026-07-07 | Source: seed | Hits: 0
 Context: Ollama pipeline.
 Guidance: Use `qwen3:14b` for translate and polish unless user explicitly requests another model. Ollama at `http://127.0.0.1:11434`.
 Evidence: `CLAUDE.md` Models section.
+
+---
+
+## [qa,auto] golden:forbidden
+Added: 2026-07-07 | Source: polish_worker | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (polish_worker).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=story-uuid-1 ch=3
+
+---
+
+## [qa,auto] chunk_qa:length_ratio:Translation is too short (1% of source)
+Added: 2026-07-07 | Source: polish_worker | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (polish_worker).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=9
+
+---
+
+## [qa,auto] no_polished_text
+Added: 2026-07-07 | Source: polish_worker | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (polish_worker).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=9
+
+---
+
+## [qa,auto] term_alignment:h_i_quy:'quay lại'
+Added: 2026-07-08 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=15
+
+---
+
+## [qa,auto] judge:mistranslation
+Added: 2026-07-08 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=13
+
+---
+
+## [qa,auto] chunk_qa:cjk_leakage:CJK characters found in Vietnamese output
+Added: 2026-07-08 | Source: polish_worker | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (polish_worker).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=14
+
+---
+
+## [qa,auto] chunk_qa:length_ratio:Translation is too short (2% of source)
+Added: 2026-07-09 | Source: polish_worker | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (polish_worker).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=25
+
+---
+
+## [qa,auto] pipeline_error:HTTPConnectionPool(host='127.0.0.1', port=11434): Max retries exceeded with url: /api…
+Added: 2026-07-09 | Source: polish_worker | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (polish_worker).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=28

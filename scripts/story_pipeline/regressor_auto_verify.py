@@ -285,6 +285,33 @@ def run_verify_pass(
     return verified
 
 
+def _bulk_mode_blocks_auto_repair() -> bool:
+    """Bulk progress must not be wiped by verify→retranslate loops."""
+    import os
+
+    if os.environ.get("VERIFY_FORCE_REPAIR", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    if os.environ.get("BULK_MODE", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    if os.environ.get("VERIFY_REPAIR", "0").strip() == "0":
+        # Default for host watch scripts: monitor-only unless VERIFY_REPAIR=1.
+        # Still allow explicit repair when caller omits --no-repair AND VERIFY_REPAIR=1.
+        pass
+    try:
+        from story_db.story_pipeline_db import repository as repo
+
+        meta = (repo.get_story_by_id(STORY_ID) or {}).get("metadata") or {}
+        if str(meta.get("quality_pilot_status") or "").lower() == "bulk":
+            return True
+        from_ch = int(meta.get("quality_pilot_from") or 0)
+        to_ch = int(meta.get("quality_pilot_to") or 0)
+        if to_ch - from_ch + 1 > int(os.environ.get("STAGE_WIDEN_MAX", "4")):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Auto-verify polished Regressor pilot chapters")
     parser.add_argument("--from-chapter", type=int, default=1)
@@ -297,11 +324,22 @@ def main() -> int:
         help="Pilot gate: tiers 0–1 only, no LLM judge (matches soft-save criteria)",
     )
     parser.add_argument("--no-repair", action="store_true")
+    parser.add_argument(
+        "--force-repair",
+        action="store_true",
+        help="Allow auto-repair even in bulk mode (dangerous: wipes polished text).",
+    )
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--interval", type=int, default=90)
     args = parser.parse_args()
 
     auto_repair = not args.no_repair
+    if auto_repair and not args.force_repair and _bulk_mode_blocks_auto_repair():
+        print(
+            "[VERIFY] bulk mode — auto-repair disabled (use --force-repair to override)",
+            flush=True,
+        )
+        auto_repair = False
 
     def _once() -> int:
         records = run_verify_pass(

@@ -10,6 +10,7 @@ import argparse
 from typing import TYPE_CHECKING, Any
 
 from llm_quality_judge import judge_chapter_quality
+from pilot_soft_save import pilot_soft_save_enabled
 from term_alignment_check import check_term_alignment
 
 if TYPE_CHECKING:
@@ -25,6 +26,8 @@ class SaveGateError(Exception):
 
 
 def _effective_judge_mode(args: argparse.Namespace, *, novel_engine: bool) -> str:
+    if pilot_soft_save_enabled(args):
+        return "warn"
     mode = str(getattr(args, "llm_judge", "warn") or "warn").lower()
     if novel_engine:
         return "block"
@@ -47,7 +50,7 @@ def verify_chapter_save_allowed(
     translated_text: str = "",
 ) -> tuple[list[str], list[str]]:
     """Return (blocking, warnings). Raises SaveGateError if blocking non-empty."""
-    from check_translation_quality import is_probably_vietnamese, run_full_quality_check
+    from check_translation_quality import is_probably_vietnamese, is_strict_quality_gate, run_full_quality_check
 
     args = args or argparse.Namespace()
     blocking: list[str] = []
@@ -64,7 +67,11 @@ def verify_chapter_save_allowed(
             blocking.append("pipeline_partial")
         if pipeline_result.error:
             blocking.append(f"pipeline_error:{pipeline_result.error[:120]}")
-        if not pipeline_result.success:
+        eligible = getattr(pipeline_result, "save_eligible", pipeline_result.success)
+        if pilot_soft_save_enabled(args):
+            if not eligible:
+                blocking.append("pipeline_not_success")
+        elif not pipeline_result.success:
             blocking.append("pipeline_not_success")
         if novel_engine:
             tr = (translated_text or getattr(pipeline_result, "translated_text", "") or "").strip()
@@ -83,12 +90,37 @@ def verify_chapter_save_allowed(
         story_memory_dir=story_memory_dir,
         source_text=source_text,
         source_language=source_language,
+        strict=is_strict_quality_gate(args),
     )
     blocking.extend(b0)
-    warnings.extend(w0)
+    if is_strict_quality_gate(args):
+        blocking.extend(w0)
+    else:
+        warnings.extend(w0)
 
     if source_text:
         blocking.extend(check_term_alignment(source_text, polished_text, genre=genre))
+
+    if novel_engine or genre in ("korean_cultivation", "western_fantasy", "tien_hiep", "huyen_huyen"):
+        from golden_term_checklist import run_golden_checklist
+        from story_quality_common import resolve_golden_profile
+
+        profile = resolve_golden_profile(
+            {
+                "id": story_id,
+                "language": source_language,
+                "title": slug,
+            },
+            genre=genre,
+        )
+        golden = run_golden_checklist(
+            {"chapter": polished_text},
+            profile=profile,
+            check_encouraged=False,
+        )
+        for finding in golden:
+            if finding.severity == "blocking":
+                blocking.append(f"golden:{finding.kind}:{finding.matched!r}")
 
     judge_mode = _effective_judge_mode(args, novel_engine=novel_engine)
     if judge_mode != "off" and source_text:
@@ -107,16 +139,20 @@ def verify_chapter_save_allowed(
         )
         if judge.error:
             err_code = f"judge_error:{judge.error}"
-            if judge_mode == "block" or novel_engine:
+            if judge_mode == "block":
                 blocking.append(err_code)
             else:
                 warnings.append(err_code)
         for issue in judge.issues:
-            if judge_mode == "block" or novel_engine:
+            if judge_mode == "block":
                 blocking.append(issue)
             else:
                 warnings.append(issue)
         warnings.extend(judge.warnings)
+
+    if is_strict_quality_gate(args):
+        blocking.extend(warnings)
+        warnings = []
 
     if blocking:
         raise SaveGateError(blocking)
@@ -134,7 +170,24 @@ def commit_guarded_chapter_outputs(
     verify_kwargs: dict[str, Any],
 ) -> None:
     """Verify quality then persist chapter text columns + pending_audit status."""
+    from golden_term_checklist import apply_golden_auto_fixes
     from story_db.story_pipeline_db import repository as repo
+    from story_quality_common import resolve_golden_profile
+
+    genre = str(verify_kwargs.get("genre") or "")
+    golden_profile = resolve_golden_profile(
+        {
+            "id": verify_kwargs.get("story_id") or "",
+            "language": verify_kwargs.get("source_language") or "",
+            "title": verify_kwargs.get("slug") or "",
+        },
+        genre=genre,
+    )
+    polished_text, n_golden = apply_golden_auto_fixes(polished_text, profile=golden_profile)
+    if n_golden:
+        import logging
+
+        logging.getLogger(__name__).info("[SAVE_GATE] golden auto-fix %d surfaces", n_golden)
 
     verify_chapter_save_allowed(polished_text, **verify_kwargs)
     repo.update_chapter_text_outputs(

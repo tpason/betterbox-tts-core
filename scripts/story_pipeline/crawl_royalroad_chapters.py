@@ -61,6 +61,30 @@ def parse_chapter_id(url: str, fallback: int) -> str:
     return match.group(1) if match else str(fallback)
 
 
+_CHAPTER_TITLE_RE = re.compile(r"^chapter\s+(\d+)\s*:", re.I)
+
+
+def parse_chapter_number_from_title(title: str, fallback: int) -> int:
+    match = _CHAPTER_TITLE_RE.match(clean_text(title))
+    if match:
+        return int(match.group(1))
+    return fallback
+
+
+def normalize_chapter_url(story_url: str, href: str) -> str:
+    """Resolve a chapter href against the story page."""
+    return urljoin(story_url, href).split("#", 1)[0]
+
+
+def is_forbidden_page(html: str) -> bool:
+    lowered = (html or "").casefold()
+    if "<title>forbidden | royal road</title>" in lowered:
+        return True
+    if "<title>not found | royal road</title>" in lowered:
+        return True
+    return False
+
+
 def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0) -> dict:
     soup = BeautifulSoup(fetch_html(story_url, timeout, retries, retry_sleep), "html.parser")
 
@@ -86,11 +110,14 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
     if status_match:
         status = clean_text(status_match.group(1))
 
+    # Do not include `.label` — Royal Road uses it for "N Chapters" / status chips,
+    # which polluted categories as browse tags (see PLAN_CATEGORY_REDESIGN Phase 0).
     tags = [
         clean_text(node.get_text(" ", strip=True))
-        for node in soup.select("a[href*='/fictions/search?tagsAdd='], .tags a, .label")
+        for node in soup.select("a[href*='/fictions/search?tagsAdd='], .tags a")
         if clean_text(node.get_text(" ", strip=True))
     ]
+    tags = [tag for tag in tags if not re.fullmatch(r"\d+\s+chapters?", tag, flags=re.IGNORECASE)]
 
     cover_node = soup.select_one("img.thumbnail") or soup.select_one(".fiction-info img") or soup.select_one("img[src]")
     cover_image_url = ""
@@ -99,26 +126,35 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
         cover_image_url = urljoin(story_url, cover_image_url) if cover_image_url else ""
 
     chapter_links: list[tuple[str, str]] = []
-    for anchor in soup.select("table#chapters a[href*='/chapter/'], a[href*='/chapter/']"):
+    rows = soup.select("#chapters .chapter-row")
+    if not rows:
+        table = soup.select_one("table#chapters")
+        rows = table.select("tr") if table is not None else []
+    for row in rows:
+        anchor = row.select_one("td:first-child a[href*='/chapter/']") or row.select_one(
+            "a[href*='/chapter/']"
+        )
+        if anchor is None:
+            continue
         href = anchor.get("href") or ""
         text = clean_text(anchor.get_text(" ", strip=True))
-        if not href or not text:
+        if not href or not text or not _CHAPTER_TITLE_RE.match(text):
             continue
-        chapter_url = urljoin(story_url, href).split("#", 1)[0]
-        chapter_links.append((text, chapter_url))
+        chapter_links.append((text, normalize_chapter_url(story_url, href)))
 
-    seen: set[str] = set()
+    seen_ids: set[str] = set()
     chapters: list[RoyalRoadChapter] = []
     for index, (chapter_title, chapter_url) in enumerate(chapter_links, start=1):
-        if chapter_url in seen:
+        chapter_id = parse_chapter_id(chapter_url, index)
+        if chapter_id in seen_ids:
             continue
-        seen.add(chapter_url)
+        seen_ids.add(chapter_id)
         chapters.append(
             RoyalRoadChapter(
                 number=len(chapters) + 1,
                 title=chapter_title,
                 url=chapter_url,
-                source_chapter_id=parse_chapter_id(chapter_url, index),
+                source_chapter_id=chapter_id,
             )
         )
 
@@ -139,10 +175,15 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
 
 
 def extract_chapter_text(html: str) -> str:
+    if is_forbidden_page(html):
+        raise ValueError("Royal Road chapter is forbidden or unavailable.")
     soup = BeautifulSoup(html, "html.parser")
-    node = soup.select_one(".chapter-content")
-    if node is None:
-        node = soup.select_one("div[id*='chapter']")
+    node = (
+        soup.select_one(".chapter-content")
+        or soup.select_one(".chapter-inner")
+        or soup.select_one("div.chapter")
+        or soup.select_one("div[id*='chapter']")
+    )
     if node is None:
         raise ValueError("Cannot find Royal Road chapter content.")
 
@@ -152,7 +193,10 @@ def extract_chapter_text(html: str) -> str:
 
 
 def fetch_chapter_text(url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0) -> str:
-    return extract_chapter_text(fetch_html(url, timeout, retries, retry_sleep))
+    html = fetch_html(url, timeout, retries, retry_sleep)
+    if is_forbidden_page(html):
+        raise ValueError("Royal Road chapter is forbidden or unavailable.")
+    return extract_chapter_text(html)
 
 
 def main() -> None:

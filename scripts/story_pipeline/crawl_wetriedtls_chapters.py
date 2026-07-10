@@ -127,7 +127,8 @@ def extract_chapter_content(html: str) -> str:
     content_html = ""
     for m in re.finditer(pattern, html, re.DOTALL):
         decoded = _decode_next_script(m.group(1))
-        if decoded.strip().startswith("<p") and len(decoded) > 300:
+        # Some chapters wrap body in <div class="chp_raw"> instead of leading <p>.
+        if len(decoded) > 300 and ("<p" in decoded or "chp_raw" in decoded):
             content_html = decoded
             break
     if not content_html:
