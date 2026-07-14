@@ -214,6 +214,53 @@ services:
     healthcheck: *db-healthcheck
     command: ["sh", "docker/scripts/run-story-discovery.sh"]
 
+  story-analytics-refresh:
+    build:
+      context: .
+      dockerfile: docker/story-pipeline.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      story-db-migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *pipeline-env
+      ANALYTICS_REFRESH_INTERVAL_SECONDS: ${ANALYTICS_REFRESH_INTERVAL_SECONDS:-3600}
+      ANALYTICS_REFRESH_DAYS: ${ANALYTICS_REFRESH_DAYS:-30}
+    extra_hosts: *host-gateway
+    volumes:
+      - .:/app
+    logging: *default-logging
+    healthcheck: *db-healthcheck
+    command: ["sh", "docker/scripts/run-analytics-refresh.sh"]
+
+  # Lightweight: fill polish_chapter queue by reader/crawl rank (no Ollama).
+  # Heavy translate/polish: polish-worker (profile ai, manual).
+  story-polish-enqueuer:
+    build:
+      context: .
+      dockerfile: docker/story-pipeline.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      story-db-migrate:
+        condition: service_completed_successfully
+      story-analytics-refresh:
+        condition: service_started
+    environment:
+      <<: *pipeline-env
+      POLISH_ENQUEUE_INTERVAL_SECONDS: ${POLISH_ENQUEUE_INTERVAL_SECONDS:-300}
+      POLISH_ENQUEUE_LIMIT: ${POLISH_ENQUEUE_LIMIT:-50}
+      POLISH_ENQUEUE_NON_VI_ONLY: ${POLISH_ENQUEUE_NON_VI_ONLY:-1}
+      POLISH_ENQUEUE_FROM: ${POLISH_ENQUEUE_FROM:-0}
+      POLISH_ENQUEUE_TO: ${POLISH_ENQUEUE_TO:-0}
+      POLISH_TRANSLATE_MODEL: ${POLISH_TRANSLATE_MODEL:-qwen3:14b}
+      POLISH_POST_TRANSLATE: ${POLISH_POST_TRANSLATE:-polish}
+    extra_hosts: *host-gateway
+    volumes:
+      - .:/app
+    logging: *default-logging
+    healthcheck: *db-healthcheck
+    command: ["sh", "docker/scripts/run-polish-enqueuer.sh"]
+
   # Primary-source re-crawl + alternate-source merge in one loop.
   # Re-checks catalogs for ongoing stories, downloads new free chapters, enqueues polish.
   # Scale up: CRAWLER_REPLICAS=3 in .env, then docker compose up -d
@@ -228,14 +275,16 @@ services:
     environment:
       <<: *pipeline-env
       CRAWLER_INTERVAL_SECONDS: ${CRAWLER_INTERVAL_SECONDS:-300}
-      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today truyenyy docln sttruyen truyenchuhay truyenhoangdung wattpad_vn royalroad skydemonorder wetriedtls lightnovelpub novelbin freewebnovel novelhub fanmtl scribblehub hostednovel fenrirealm novelight}
+      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-royalroad fanqie truyenfull_today}
       # Max threads per container; check_resources.py scales this down when system is busy.
       CRAWLER_WORKERS: ${CRAWLER_WORKERS:-4}
       CRAWLER_MIN_FREE_RAM_GB: ${CRAWLER_MIN_FREE_RAM_GB:-1.0}
       CRAWLER_MAX_CPU_PERCENT: ${CRAWLER_MAX_CPU_PERCENT:-85}
       CRAWLER_ONLY_INCOMPLETE: ${CRAWLER_ONLY_INCOMPLETE:-1}
-      CRAWLER_MIN_CATALOG_CHECK_HOURS: ${CRAWLER_MIN_CATALOG_CHECK_HOURS:-1}
+      CRAWLER_MIN_CATALOG_CHECK_HOURS: ${CRAWLER_MIN_CATALOG_CHECK_HOURS:-6}
       CRAWLER_CLAIM_COOLDOWN_MINUTES: ${CRAWLER_CLAIM_COOLDOWN_MINUTES:-60}
+      CRAWLER_HOST_UNAVAILABLE_REPROBE_HOURS: ${CRAWLER_HOST_UNAVAILABLE_REPROBE_HOURS:-12}
+      CRAWLER_EMPTY_BACKOFF_HOURS: ${CRAWLER_EMPTY_BACKOFF_HOURS:-12}
       CRAWLER_LIMIT_STORIES: ${CRAWLER_LIMIT_STORIES:-0}
       CRAWLER_MAX_CHAPTERS: ${CRAWLER_MAX_CHAPTERS:-0}
       CRAWLER_TIMEOUT: ${CRAWLER_TIMEOUT:-30}
@@ -245,6 +294,8 @@ services:
       CRAWLER_CHAPTER_WORKERS: ${CRAWLER_CHAPTER_WORKERS:-2}
       CRAWLER_MAX_CONSECUTIVE_CONTENT_MISSES: ${CRAWLER_MAX_CONSECUTIVE_CONTENT_MISSES:-1}
       CRAWLER_POST_TRANSLATE: ${CRAWLER_POST_TRANSLATE:-polish}
+      # 1 = crawl raw only (no polish_chapter jobs). Prefer for crawl-first / polish offline later.
+      CRAWLER_NO_ENQUEUE_POLISH: ${CRAWLER_NO_ENQUEUE_POLISH:-1}
       CHAPTER_UPDATE_ALTERNATE: ${CHAPTER_UPDATE_ALTERNATE:-1}
       ALTERNATE_INTERVAL_SECONDS: ${ALTERNATE_INTERVAL_SECONDS:-21600}
       ALTERNATE_TARGET_SOURCES: ${ALTERNATE_TARGET_SOURCES:-truyenfull_today truyenyy docln sttruyen truyenchuhay truyenhoangdung wattpad_vn}
@@ -395,9 +446,13 @@ services:
     command: ["sh", "docker/scripts/run-audio-enqueuer.sh"]
 
   ollama:
-    profiles: ["ai"]
+    # Optional: only if you want Ollama inside Docker with NVIDIA GPU.
+    # Default setup: run `ollama serve` on the host; workers use OLLAMA_URL=host.docker.internal:11434
+    profiles: ["ai-gpu"]
     image: ollama/ollama:latest
     restart: unless-stopped
+    environment:
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
     volumes:
       - betterbox_ollama_data:/root/.ollama
     logging: *default-logging
@@ -430,12 +485,25 @@ services:
       POLISH_POST_TRANSLATE: ${POLISH_POST_TRANSLATE:-polish}
       POLISH_CHAR_MAP_TEXT_SOURCE: ${POLISH_CHAR_MAP_TEXT_SOURCE:-auto}
       POLISH_CHAR_MAP_MIN_FREQUENCY: ${POLISH_CHAR_MAP_MIN_FREQUENCY:-1}
+      POLISH_CHAR_MAP_CREATE_COOLDOWN: ${POLISH_CHAR_MAP_CREATE_COOLDOWN:-30}
       POLISH_STORY_MEMORY_DIR: ${POLISH_STORY_MEMORY_DIR:-}
       POLISH_FAIL_ON_STORY_MEMORY_ISSUES: ${POLISH_FAIL_ON_STORY_MEMORY_ISSUES:-0}
       POLISH_INTERVAL_SECONDS: ${POLISH_INTERVAL_SECONDS:-30}
       POLISH_MIN_FREE_RAM_GB: ${POLISH_MIN_FREE_RAM_GB:-2.0}
       POLISH_MAX_CPU_PERCENT: ${POLISH_MAX_CPU_PERCENT:-80}
       POLISH_NO_SAVE_FILES: ${POLISH_NO_SAVE_FILES:-1}
+      POLISH_AUTO_ENQUEUE: ${POLISH_AUTO_ENQUEUE:-1}
+      POLISH_AUTO_ENQUEUE_LIMIT: ${POLISH_AUTO_ENQUEUE_LIMIT:-20}
+      POLISH_ENQUEUE_FROM: ${POLISH_ENQUEUE_FROM:-0}
+      POLISH_ENQUEUE_TO: ${POLISH_ENQUEUE_TO:-0}
+      POLISH_TERM_FIX_PASS: ${POLISH_TERM_FIX_PASS:-auto}
+      POLISH_QUALITY_GATE: ${POLISH_QUALITY_GATE:-strict}
+      POLISH_AUTO_QUALITY_REPAIR: ${POLISH_AUTO_QUALITY_REPAIR:-1}
+      POLISH_AUTO_QUALITY_LOOP: ${POLISH_AUTO_QUALITY_LOOP:-1}
+      POLISH_QUALITY_INLINE_RETRIES: ${POLISH_QUALITY_INLINE_RETRIES:-1}
+      POLISH_CHAPTER_QUALITY_RETRIES: ${POLISH_CHAPTER_QUALITY_RETRIES:-2}
+      POLISH_LLM_JUDGE: ${POLISH_LLM_JUDGE:-off}
+      POLISH_NUM_CTX: ${POLISH_NUM_CTX:-}
     extra_hosts: *host-gateway
     volumes:
       - .:/app
@@ -450,6 +518,35 @@ services:
       retries: 3
       start_period: 60s
     command: ["sh", "docker/scripts/run-polish-worker.sh"]
+
+  quality-audit-worker:
+    profiles: ["ai"]
+    build:
+      context: .
+      dockerfile: docker/story-pipeline.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      story-db-migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *pipeline-env
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      QUALITY_AUDIT_IDLE_SECONDS: ${QUALITY_AUDIT_IDLE_SECONDS:-120}
+      QUALITY_AUDIT_CHAPTER_LIMIT: ${QUALITY_AUDIT_CHAPTER_LIMIT:-30}
+      QUALITY_AUDIT_STORY_LIMIT: ${QUALITY_AUDIT_STORY_LIMIT:-20}
+      QUALITY_JUDGE_SAMPLE: ${QUALITY_JUDGE_SAMPLE:-2}
+      QUALITY_JUDGE_MODEL: ${QUALITY_JUDGE_MODEL:-qwen3:14b}
+      QUALITY_AUDIT_NO_REPAIR: ${QUALITY_AUDIT_NO_REPAIR:-0}
+      QUALITY_AUDIT_NO_JUDGE: ${QUALITY_AUDIT_NO_JUDGE:-0}
+      QUALITY_EDITOR_REVIEW: ${QUALITY_EDITOR_REVIEW:-failed}
+      QUALITY_EDITOR_MODEL: ${QUALITY_EDITOR_MODEL:-}
+      QUALITY_ARC_REVIEW: ${QUALITY_ARC_REVIEW:-deterministic}
+      QUALITY_ARC_WINDOW: ${QUALITY_ARC_WINDOW:-5}
+    extra_hosts: *host-gateway
+    volumes:
+      - .:/app
+    logging: *default-logging
+    command: ["sh", "docker/scripts/run-quality-audit-worker.sh"]
 
   audio-worker:
     profiles: ["gpu"]

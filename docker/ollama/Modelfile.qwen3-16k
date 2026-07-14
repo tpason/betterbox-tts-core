@@ -1,0 +1,6 @@
+# qwen3:14b with 16k context for BetterBox translate/polish pipeline.
+# Build: ollama create qwen3-16k -f docker/ollama/Modelfile.qwen3-16k
+# Use:   POLISH_VI_MODEL=qwen3-16k POLISH_TRANSLATE_MODEL=qwen3-16k
+FROM qwen3:14b
+PARAMETER num_ctx 16384
+PARAMETER temperature 0.25

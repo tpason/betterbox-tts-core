@@ -45,6 +45,54 @@ while true; do
     done
   fi
 
+  if [ -n "${POLISH_NUM_CTX:-}" ]; then
+    set -- "$@" --num-ctx "${POLISH_NUM_CTX}"
+  fi
+
+  if [ -n "${POLISH_TERM_FIX_PASS:-}" ]; then
+    set -- "$@" --term-fix-pass "${POLISH_TERM_FIX_PASS}"
+  fi
+
+  if [ -n "${POLISH_QUALITY_GATE:-}" ]; then
+    set -- "$@" --quality-gate "${POLISH_QUALITY_GATE}"
+  fi
+
+  if [ "${POLISH_AUTO_QUALITY_REPAIR:-1}" = "0" ]; then
+    set -- "$@" --no-auto-quality-repair
+  fi
+
+  if [ "${POLISH_AUTO_QUALITY_LOOP:-1}" = "0" ]; then
+    set -- "$@" --no-auto-quality-loop
+  fi
+
+  if [ -n "${POLISH_QUALITY_INLINE_RETRIES:-}" ]; then
+    set -- "$@" --quality-inline-retries "${POLISH_QUALITY_INLINE_RETRIES}"
+  fi
+
+  if [ -n "${POLISH_CHAPTER_QUALITY_RETRIES:-}" ]; then
+    set -- "$@" --chapter-quality-retries "${POLISH_CHAPTER_QUALITY_RETRIES}"
+  fi
+
+  if [ "${POLISH_AUTO_ENQUEUE:-1}" = "0" ]; then
+    set -- "$@" --no-auto-enqueue-pending
+  fi
+
+  if [ -n "${POLISH_ENQUEUE_FROM:-}" ] && [ "${POLISH_ENQUEUE_FROM}" != "0" ]; then
+    set -- "$@" --enqueue-from-chapter "${POLISH_ENQUEUE_FROM}"
+  fi
+
+  if [ -n "${POLISH_ENQUEUE_TO:-}" ] && [ "${POLISH_ENQUEUE_TO}" != "0" ]; then
+    set -- "$@" --enqueue-to-chapter "${POLISH_ENQUEUE_TO}"
+  fi
+
+  if [ -n "${POLISH_AUTO_ENQUEUE_LIMIT:-}" ]; then
+    set -- "$@" --auto-enqueue-limit "${POLISH_AUTO_ENQUEUE_LIMIT}"
+  fi
+
+  if [ -n "${POLISH_LLM_JUDGE:-}" ]; then
+    set -- "$@" --llm-judge "${POLISH_LLM_JUDGE}"
+  fi
+
   if [ "${POLISH_NO_SAVE_FILES:-1}" = "1" ]; then
     set -- "$@" --no-save-files
   fi

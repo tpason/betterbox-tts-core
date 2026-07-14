@@ -25,6 +25,7 @@ while true; do
     --workers "${WORKERS}" \
     --min-catalog-check-hours "${CRAWLER_MIN_CATALOG_CHECK_HOURS:-1}" \
     --claim-finished-cooldown-minutes "${CRAWLER_CLAIM_COOLDOWN_MINUTES:-60}" \
+    --empty-backoff-hours "${CRAWLER_EMPTY_BACKOFF_HOURS:-12}" \
     --timeout "${CRAWLER_TIMEOUT:-30}" \
     --retries "${CRAWLER_RETRIES:-5}" \
     --retry-sleep "${CRAWLER_RETRY_SLEEP:-2.0}" \
@@ -35,6 +36,10 @@ while true; do
 
   if [ "${CRAWLER_ONLY_INCOMPLETE:-1}" = "1" ]; then
     set -- "$@" --only-incomplete
+  fi
+
+  if [ "${CRAWLER_NO_ENQUEUE_POLISH:-0}" = "1" ]; then
+    set -- "$@" --no-enqueue-polish
   fi
 
   if [ -n "${CRAWLER_SOURCES:-}" ]; then
