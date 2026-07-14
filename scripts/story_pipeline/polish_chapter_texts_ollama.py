@@ -36,6 +36,15 @@ except ImportError:
     _QUALITY_RETRY_AVAILABLE = False
     def _ext_check_quality(*args, **kwargs): return []  # type: ignore[misc]
     def issue_to_repair_hint(issue: str) -> str: return issue  # type: ignore[misc]
+from ollama_context import (
+    OllamaContextMetrics,
+    OllamaContextTracker,
+    log_prompt_eval,
+    pre_call_over_budget,
+    should_retry_compact_context,
+    warn_pre_call_budget,
+    with_think,
+)
 from story_memory import (
     apply_seed_glossary_replacements,
     apply_story_memory_replacements,
@@ -73,6 +82,10 @@ Nguyên tắc bất di bất dịch:
 
 Văn phong — mục tiêu chính:
 - Viết thành văn kể, văn tả tự nhiên: câu có nhịp điệu, rõ ý, dễ nghe khi TTS.
+- Giọng mềm, mượt: tránh chuỗi "một cách + tính từ" khi có thể viết ngắn hơn; tránh câu dịch máy khô cứng.
+- Lời thoại thù địch số nhiều: "bọn mày" (KHÔNG "các mày").
+- Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — KHÔNG để nguyên tiếng Anh trong bản Việt.
+- Tránh calque cứng: "hỗn loạn âm thanh"→"tiếng ồn hỗn độn"; "gò má lại"→"nhíu mày"; "quốc gia nhân thế"→"quốc gia phàm nhân"; "mua lòng"→"lấy lòng".
 - Câu dịch máy cứng nhắc hoặc gượng: viết lại thành câu tiếng Việt tự nhiên giữ đúng nghĩa gốc.
 - Tách câu dính liền (nhiều mệnh đề ghép lại) thành 2–3 câu ngắn dễ nghe.
 - Gom câu quá vụn thành câu mạch lạc, miễn không mất ý.
@@ -382,6 +395,7 @@ def build_messages(
     preceding_context: str = "",
     story_memory_context: str = "",
     repair_hints: str = "",
+    author_voice_block: str = "",
 ) -> list[dict[str, str]]:
     addendum = get_polish_genre_addendum(genre)
     focused_char_map = filter_char_map_for_text(
@@ -390,6 +404,20 @@ def build_messages(
     ) if char_map else ""
     if prompt_profile == "fast":
         system = inject_genre_into_system(FAST_SYSTEM_PROMPT, addendum)
+        try:
+            from soft_voice import genre_uses_soft_voice, soft_prompt_rules_block
+
+            if genre_uses_soft_voice(genre):
+                soft_block = soft_prompt_rules_block(genre)
+                if soft_block:
+                    system = f"{system}\n\n{soft_block}"
+        except Exception:  # noqa: BLE001
+            pass
+        if (author_voice_block or "").strip():
+            system = (
+                f"{system}\n\nAUTHOR_VOICE (bám giọng raw của truyện này):\n"
+                f"{author_voice_block.strip()[:700]}"
+            )
         system = inject_char_map_into_system(system, focused_char_map)
         if story_memory_context:
             system += (
@@ -420,6 +448,11 @@ def build_messages(
         ]
     system = inject_genre_into_system(SYSTEM_PROMPT, addendum)
     system = inject_char_map_into_system(system, focused_char_map)
+    if (author_voice_block or "").strip():
+        system = (
+            f"{system}\n\nAUTHOR_VOICE (bám giọng raw của truyện này):\n"
+            f"{author_voice_block.strip()[:700]}"
+        )
     if story_memory_context:
         system += (
             "\n\n"
@@ -760,20 +793,34 @@ def call_ollama(
     session: requests.Session | None = None,
     no_think: bool = True,
     repair_hints: str = "",
-) -> str:
+    label: str = "polish",
+    author_voice_block: str = "",
+) -> tuple[str, OllamaContextMetrics]:
     url = base_url.rstrip("/") + "/api/chat"
-    messages = build_messages(text, prompt_profile, genre, char_map, preceding_context, story_memory_context, repair_hints)
+    messages = build_messages(
+        text,
+        prompt_profile,
+        genre,
+        char_map,
+        preceding_context,
+        story_memory_context,
+        repair_hints,
+        author_voice_block=author_voice_block,
+    )
+    est_chars = sum(len(m.get("content", "")) for m in messages)
+    warn_pre_call_budget(messages, num_ctx, label)
+    send_messages = list(messages)
     # Disable Qwen3 thinking mode for polish: rewriting doesn't need deep reasoning,
     # and thinking tokens eat into context window leaving less room for content.
     if no_think and "qwen3" in model.lower():
-        for msg in messages:
-            if msg["role"] == "user":
-                msg["content"] = "/no_think\n\n" + msg["content"]
+        for i, msg in enumerate(send_messages):
+            if msg.get("role") == "user":
+                send_messages[i] = {**msg, "content": "/no_think\n\n" + msg["content"]}
                 break
     payload: dict[str, Any] = {
         "model": model,
         "stream": False,
-        "messages": messages,
+        "messages": send_messages,
         "options": {
             "temperature": temperature,
             "num_ctx": num_ctx,
@@ -781,21 +828,28 @@ def call_ollama(
         },
         "keep_alive": keep_alive,
     }
+    if no_think:
+        payload = with_think(payload, False)
 
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
             client = session or requests
+            print(
+                f"[OLLAMA] polish → {model} ({len(text)} chars, timeout={timeout}s, attempt {attempt}/{retries})",
+                flush=True,
+            )
             response = client.post(url, json=payload, timeout=timeout)
             if response.status_code >= 400:
                 raise RuntimeError(
                     f"HTTP {response.status_code} from Ollama {url}: {response.text[:1000]}"
                 )
             data = response.json()
+            metrics = log_prompt_eval(data, num_ctx, label, estimated_chars=est_chars)
             content = data.get("message", {}).get("content", "")
             if not content.strip():
                 raise ValueError(f"Ollama trả về rỗng: {json.dumps(data, ensure_ascii=False)[:500]}")
-            return clean_model_output(content)
+            return clean_model_output(content), metrics
         except Exception as exc:
             last_error = exc
             print(f"[WARN] Ollama error attempt {attempt}/{retries}: {exc}")
@@ -838,6 +892,20 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
         char_map_file=char_map_file,
     )
     story_memory = apply_seed_glossary_replacements(story_memory, genre)
+
+    author_voice_block = str(getattr(args, "author_voice_block", "") or "").strip()
+    if not author_voice_block and story_id:
+        try:
+            from author_voice import author_voice_prompt_block
+            from story_pipeline_db import repository as repo
+
+            story_row = repo.get_story_by_id(story_id)
+            author_voice_block = author_voice_prompt_block(
+                (story_row or {}).get("metadata") or {},
+                max_chars=700,
+            )
+        except Exception:  # noqa: BLE001
+            author_voice_block = ""
 
     # Alias normalization: chuẩn hóa tên sai trước khi gửi Ollama hoặc clean-only.
     aliases = parse_aliases(char_map) if char_map else {}
@@ -882,8 +950,45 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
 
     min_ratio = getattr(args, "min_output_ratio", 0.70)
 
-    def _call_polish(text: str, preceding: str, smc: str, repair_hints: str = "") -> str:
-        result = call_ollama(
+    def _call_polish(
+        text: str,
+        preceding: str,
+        smc: str,
+        repair_hints: str = "",
+        *,
+        profile_override: str = "",
+        smc_max_override: int = 0,
+    ) -> str:
+        active_profile = profile_override or prompt_profile
+        if smc_max_override > 0 and not profile_override:
+            smc = build_story_memory_prompt(
+                story_memory,
+                f"{preceding}\n\n{text}".strip(),
+                genre=genre,
+                current_chapter=int(getattr(args, "current_chapter", 0) or 0),
+                max_chars=smc_max_override,
+            )
+        probe_messages = build_messages(
+            text, active_profile, genre, char_map, preceding, smc, repair_hints,
+            author_voice_block=author_voice_block,
+        )
+        if pre_call_over_budget(probe_messages, args.num_ctx) and active_profile != "fast":
+            print(f"[CTX_COMPACT] pre-call over budget → prompt-profile=fast")
+            _tracker = getattr(args, "ctx_tracker", None)
+            if _tracker is not None:
+                _tracker.record_compact()
+            active_profile = "fast"
+            smc_compact = build_story_memory_prompt(
+                story_memory,
+                f"{preceding}\n\n{text}".strip(),
+                genre=genre,
+                current_chapter=int(getattr(args, "current_chapter", 0) or 0),
+                max_chars=min(1800, int(getattr(args, "story_memory_max_chars", 2800) or 2800)),
+            )
+            smc = smc_compact
+
+        chunk_label = f"polish ch{getattr(args, 'current_chapter', 0) or '?'}"
+        result, metrics = call_ollama(
             base_url=args.ollama_url,
             model=args.model,
             text=text,
@@ -892,7 +997,7 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
             timeout=args.timeout,
             retries=args.retries,
             keep_alive=getattr(args, "keep_alive", "30m"),
-            prompt_profile=prompt_profile,
+            prompt_profile=active_profile,
             genre=genre,
             char_map=char_map,
             preceding_context=preceding,
@@ -900,7 +1005,28 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
             session=session,
             no_think=True,
             repair_hints=repair_hints,
+            label=chunk_label,
+            author_voice_block=author_voice_block,
         )
+        _tracker = getattr(args, "ctx_tracker", None)
+        if _tracker is not None:
+            _tracker.record(metrics)
+        if (
+            should_retry_compact_context(metrics)
+            and active_profile != "fast"
+            and not profile_override
+        ):
+            print(f"[CTX_RETRY] prompt_eval {metrics.eval_pct}% → retry compact (fast + smaller glossary)")
+            if _tracker is not None:
+                _tracker.record_compact()
+            return _call_polish(
+                text,
+                preceding,
+                smc,
+                repair_hints,
+                profile_override="fast",
+                smc_max_override=min(1800, int(getattr(args, "story_memory_max_chars", 2800) or 2800)),
+            )
         result = apply_story_memory_replacements(result, story_memory)
         result = clean_for_audiobook_tts(result)
         return format_reader_polished_content(result, {})
@@ -923,6 +1049,7 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
                 f"{sub_preceding}\n\n{sub}".strip(),
                 genre=genre,
                 current_chapter=int(getattr(args, "current_chapter", 0) or 0),
+                max_chars=int(getattr(args, "story_memory_max_chars", 2800) or 2800),
             )
             sub_polished = _call_polish(sub, sub_preceding, sub_smc)
             if has_editorial_noise(sub_polished) or output_too_short(sub, sub_polished, min_ratio):
@@ -948,6 +1075,7 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
                 f"{preceding_context}\n\n{chunk}".strip(),
                 genre=genre,
                 current_chapter=int(getattr(args, "current_chapter", 0) or 0),
+                max_chars=int(getattr(args, "story_memory_max_chars", 2800) or 2800),
             )
 
             polished: str | None = None
@@ -1005,6 +1133,23 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
                 print(f"[QUALITY_FAIL] {input_path.name} final: {', '.join(blocking_final)}")
             if warn_only:
                 print(f"[QUALITY_WARN] {input_path.name} final: {', '.join(warn_only)}")
+            sid = str(getattr(args, "story_id", "") or "")
+            if sid and final_q_issues:
+                try:
+                    from quality_catchup import persist_quality_learnings
+
+                    ch = int(getattr(args, "current_chapter", 0) or 0)
+                    persist_quality_learnings(
+                        story_id=sid,
+                        slug=str(getattr(args, "story_slug", "") or ""),
+                        story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                        genre=genre,
+                        chapter_number=ch,
+                        issues=final_q_issues,
+                        corrections=polish_corrections,
+                    )
+                except ImportError:
+                    pass
 
     issues = validate_tts_text(final_text)
     if issues:

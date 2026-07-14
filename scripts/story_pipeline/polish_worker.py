@@ -641,26 +641,45 @@ def _check_resources(args: argparse.Namespace, *, label: str = "", unloaded_mode
 
 
 def _dedupe_repeated_paragraphs(text: str, *, min_block: int = 120) -> tuple[str, int]:
-    """Remove exact duplicate long paragraphs produced by model loops.
+    """Remove exact/near-duplicate long paragraphs produced by model loops.
 
-    This is intentionally narrow: only exact repeated paragraphs of substantial
-    length are removed, matching the `repeated_content` quality gate.
+    Matches the `repeated_content` quality gate (exact after normalize + near
+    SequenceMatcher >= 0.92 within a sliding window).
     """
     if not text:
         return text, 0
+    from difflib import SequenceMatcher
+
+    from check_translation_quality import _normalize_paragraph
+
     parts = re.split(r"\n\s*\n", text.strip())
-    seen: set[str] = set()
     kept: list[str] = []
+    kept_norm: list[str] = []
     removed = 0
+    near_dup_ratio = 0.92
+    window = 8
     for part in parts:
         paragraph = part.strip()
         if not paragraph:
             continue
-        if len(paragraph) >= min_block and paragraph in seen:
+        if len(paragraph) < min_block:
+            kept.append(paragraph)
+            continue
+        norm = _normalize_paragraph(paragraph)
+        drop = False
+        if norm in kept_norm:
+            drop = True
+        else:
+            for other in kept_norm[-window:]:
+                if min(len(norm), len(other)) / max(len(norm), len(other), 1) < near_dup_ratio:
+                    continue
+                if SequenceMatcher(None, norm, other).ratio() >= near_dup_ratio:
+                    drop = True
+                    break
+        if drop:
             removed += 1
             continue
-        if len(paragraph) >= min_block:
-            seen.add(paragraph)
+        kept_norm.append(norm)
         kept.append(paragraph)
     if not removed:
         return text, 0
@@ -808,6 +827,12 @@ def maybe_update_chapter_recap(
             "options": {"temperature": 0, "num_ctx": 4096},
             "keep_alive": args.keep_alive,
         }
+        try:
+            from ollama_context import with_think
+
+            payload = with_think(payload, False)
+        except ImportError:
+            pass
         log(f"[RECAP] ch{chapter_number}: calling Ollama ({recap_model}, timeout={args.timeout}s)")
         response = requests.post(
             f"{args.ollama_url.rstrip('/')}/api/chat", json=payload, timeout=args.timeout,
@@ -971,6 +996,33 @@ def _apply_story_memory_replacements_to_text(
     return fixed
 
 
+def _apply_post_polish_deterministic_fixes(
+    text: str,
+    output_path: Path | None = None,
+    *,
+    genre: str = "",
+) -> str:
+    """EN titles + known soft calques after LLM — always, no GPU."""
+    if not (text or "").strip():
+        return text
+    try:
+        from soft_voice import apply_post_polish_deterministic_fixes
+
+        fixed, corrections = apply_post_polish_deterministic_fixes(text, genre=genre)
+    except Exception as exc:  # noqa: BLE001
+        log(f"[SOFT_FIX WARN] {exc}")
+        return text
+    if not corrections:
+        return text
+    log(f"[SOFT_FIX] {corrections}")
+    if output_path is not None:
+        try:
+            output_path.write_text(fixed.strip() + "\n", encoding="utf-8")
+        except OSError as exc:
+            log(f"[SOFT_FIX WARN] cannot write back {output_path}: {exc}")
+    return fixed
+
+
 def _fix_register_for_genre(text: str, genre: str, output_path: Path | None) -> str:
     if not text or genre != "western_fantasy":
         return text
@@ -1001,6 +1053,7 @@ def _maybe_term_fix_pass(
     slug: str,
     current_chapter: int,
     ctx_tracker: OllamaContextTracker | None = None,
+    quality_issues: list[str] | None = None,
 ) -> str:
     mode = str(getattr(args, "term_fix_pass", "auto") or "auto").lower()
     if mode == "off" or not (text or "").strip():
@@ -1017,7 +1070,16 @@ def _maybe_term_fix_pass(
                 char_map_file=char_map_file,
             )
             story_memory = apply_seed_glossary_replacements(story_memory, genre)
-            if not needs_term_fix_pass(text, story_memory=story_memory, genre=genre):
+            if not needs_term_fix_pass(
+                text,
+                story_memory=story_memory,
+                genre=genre,
+                char_map_file=char_map_file,
+                story_id=story_id,
+                story_slug=slug,
+                story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                quality_issues=quality_issues,
+            ):
                 return text
         except Exception as exc:  # noqa: BLE001
             log(f"[TERM_FIX WARN] auto check failed: {exc}")
@@ -1156,6 +1218,7 @@ def _polish_output_with_postfix(
         output_path=output_path,
         chapter_number=current_chapter,
     )
+    text = _apply_post_polish_deterministic_fixes(text, output_path, genre=genre)
     text = _fix_register_for_genre(text, genre, output_path)
     text = _maybe_term_fix_pass(
         text,
@@ -1167,6 +1230,7 @@ def _polish_output_with_postfix(
         slug=slug,
         current_chapter=current_chapter,
         ctx_tracker=ctx_tracker,
+        quality_issues=pre_issues,
     )
     if pre_issues:
         _maybe_record_quality_catchup(
@@ -1225,6 +1289,20 @@ def _quality_check(
     return blocking, warnings
 
 
+# Style/surface leftovers after deterministic soft_voice — soft_edit, not polish_file rewrite.
+_STYLE_SURFACE_PREFIXES = ("en_title_leak", "stiff_calque", "stiff_style")
+
+
+def _is_style_surface_issue(issue: str) -> bool:
+    base = str(issue or "").split(":", 1)[0]
+    return any(str(issue).startswith(p) or base == p for p in _STYLE_SURFACE_PREFIXES)
+
+
+def _rewrite_trigger_issues(issues: list[str]) -> list[str]:
+    """Issues that still justify another full LLM polish pass."""
+    return [i for i in issues if not _is_style_surface_issue(i)]
+
+
 def _gated_pass(
     run_pass,
     read_output,
@@ -1248,6 +1326,10 @@ def _gated_pass(
       blocking issues của lần trước (run_pass(repair_hints)).
     - mode=warn: check + log nhưng vẫn trả text (hành vi cũ).
     - mode=off: không check deterministic (judge vẫn chạy nếu bật).
+
+    Style/surface leftovers (`en_title_leak`/`stiff_calque`/`stiff_style`) after
+    deterministic postfix do NOT trigger another full LLM rewrite — they raise
+    QualityGateError so auto-repair can enqueue soft_edit_chapter.
 
     Stage 2 — LLM judge (--llm-judge off|warn|block, default warn): sampled
     semantic QA, chỉ chạy khi deterministic checks pass. judge=block chỉ có
@@ -1315,6 +1397,16 @@ def _gated_pass(
 
         if not gate_issues or mode not in {"block", "strict"}:
             return text
+
+        # M2: style surfaces after deterministic postfix → soft_edit, not another polish_file.
+        rewrite_issues = _rewrite_trigger_issues(gate_issues)
+        if not rewrite_issues:
+            log(
+                f"[QUALITY_GATE] {label}: style-only leftovers → soft_edit "
+                f"({', '.join(gate_issues[:5])})"
+            )
+            break
+
         if (
             attempt < attempts
             and story_id
@@ -1328,9 +1420,14 @@ def _gated_pass(
                 chapter_number=chapter_number,
                 issues=gate_issues,
             )
-        repair_hints = cap_repair_hints("\n".join(f"- {issue_to_repair_hint(i)}" for i in gate_issues))
+        repair_hints = cap_repair_hints(
+            "\n".join(f"- {issue_to_repair_hint(i)}" for i in rewrite_issues)
+        )
         if attempt < attempts:
-            log(f"[QUALITY_GATE] {label}: re-run {attempt}/{retries} — {', '.join(gate_issues)}")
+            log(
+                f"[QUALITY_GATE] {label}: re-run {attempt}/{retries} — "
+                f"{', '.join(rewrite_issues)}"
+            )
     # Xóa output hỏng trên disk — nếu để lại, lần retry job sau sẽ dính nhánh
     # skip-exists và ghi thẳng output hỏng vào DB, bypass toàn bộ gate.
     for p in cleanup_on_fail:
@@ -1505,37 +1602,41 @@ def maybe_update_translated_chapter_title(
     polished_or_translated_text: str,
     args: argparse.Namespace | None = None,
 ) -> str:
-    """Set chapter title from first polished line (TTS-clean). Matches body terminology."""
-    from scripts.story_pipeline.translate_chapters_from_db import chapter_title_from_content
+    """Sync chapter title with polished body: heading line first, else LLM source title."""
+    from scripts.story_pipeline.translate_chapters_from_db import (
+        chapter_title_from_content,
+        translate_chapter_title,
+    )
 
+    args = args or argparse.Namespace()
     overwrite = getattr(args, "overwrite", False)
     current_title = str(job.get("chapter_title") or "").strip()
-    if current_title and not overwrite:
-        return current_title
+    payload = job.get("payload") or {}
 
-    if getattr(args, "legacy_chapter_title_llm", False):
-        payload = job.get("payload") or {}
-        source_chapter_title = str(payload.get("source_chapter_title") or "").strip()
-        if source_chapter_title and args is not None:
+    title = chapter_title_from_content(polished_or_translated_text)
+    if not title:
+        source_chapter_title = str(
+            payload.get("source_chapter_title") or payload.get("chapter_title") or ""
+        ).strip()
+        if source_chapter_title:
             try:
-                from scripts.story_pipeline.translate_chapters_from_db import translate_chapter_title
-
-                translated_title = translate_chapter_title(
+                title = translate_chapter_title(
                     source_chapter_title,
                     story_metadata_args(args),
                     context=build_metadata_context_for_job(job, args),
                 )
-                if translated_title:
-                    repo.update_chapter_title(job["chapter_id"], translated_title)
-                    return translated_title
             except Exception as exc:  # noqa: BLE001
-                log(f"[TITLE] legacy LLM chapter title failed ({exc}), using first-line")
+                log(f"[TITLE] LLM chapter title failed ({exc})")
 
-    title = chapter_title_from_content(polished_or_translated_text)
     if not title:
-        return ""
+        return current_title
+    # Data-safety: never replace an existing curated/source title without --overwrite.
+    if current_title and not overwrite:
+        return current_title
 
     repo.update_chapter_title(job["chapter_id"], title)
+    if title != current_title:
+        log(f"[TITLE] ch{payload.get('chapter_number', '?')}: {current_title[:40]!r} → {title[:60]!r}")
     return title
 
 
@@ -1655,6 +1756,34 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
         repair_action = "retranslate"
         payload = {**payload, "repair_action": "retranslate"}
         job = {**job, "payload": payload}
+    # M3: style-only must never fall into legacy polish_file via repair_action=repolish.
+    if repair_action == "repolish":
+        try:
+            from quality_remediation import route_repair_action
+
+            hint_issues = [
+                line.lstrip("- ").strip()
+                for line in str(payload.get("repair_hints") or "").splitlines()
+                if line.strip()
+            ]
+            # Prefer structured issues in payload when present.
+            payload_issues = list(payload.get("issues") or [])
+            issues_for_route = payload_issues or hint_issues
+            if issues_for_route and route_repair_action(issues_for_route) == "soft_edit":
+                from quality_remediation import request_chapter_repair
+
+                log("[REPAIR] divert style-only repolish → soft_edit_chapter")
+                rep = request_chapter_repair(str(job["chapter_id"]), issues_for_route)
+                repo.complete_story_job(
+                    job["id"],
+                    result_payload={
+                        "diverted": "soft_edit_chapter",
+                        "repair": rep,
+                    },
+                )
+                return
+        except Exception as divert_exc:  # noqa: BLE001
+            log(f"[REPAIR WARN] soft_edit divert failed: {divert_exc}")
     if repair_action:
         log(f"[REPAIR] action={repair_action} quality_repair={bool(payload.get('quality_repair'))}")
     raw_language = (payload.get("raw_language") or "vi").lower()
@@ -2253,7 +2382,59 @@ def _auto_enqueue_pending_polish_jobs(args: argparse.Namespace) -> int:
     )
 
 
+def process_soft_edit_job(job: dict, args: argparse.Namespace) -> None:
+    """Handle soft_edit_chapter — auto-apply on gate when spawned from quality repair."""
+    from soft_edit_pass import process_soft_edit_for_chapter, resolve_soft_edit_db_overwrite
+
+    payload = job.get("payload") or {}
+    chapter_id = str(job.get("chapter_id") or "")
+    overwrite = resolve_soft_edit_db_overwrite(payload)
+    if bool(payload.get("overwrite")) and not overwrite and not payload.get("auto_apply_on_gate"):
+        log(
+            f"[SOFT_EDIT] chapter={chapter_id} forcing overwrite=false "
+            "(need SOFT_EDIT_AUTO_OVERWRITE=1 or payload.human_approved_overwrite)"
+        )
+    if payload.get("auto_apply_on_gate") and overwrite:
+        log(f"[SOFT_EDIT] chapter={chapter_id} auto_apply_on_gate=1 (write if gate passes)")
+    result = process_soft_edit_for_chapter(
+        chapter_id,
+        overwrite=overwrite,
+        model=str(payload.get("model") or job.get("model") or getattr(args, "soft_edit_model", "") or ""),
+        ollama_url=str(getattr(args, "ollama_url", "http://127.0.0.1:11434")),
+        max_edit_ratio=float(payload.get("max_edit_ratio") or 0.10),
+        num_ctx=int(getattr(args, "num_ctx", 8192) or 8192),
+        timeout=int(getattr(args, "timeout", 600) or 600),
+        temperature=float(getattr(args, "soft_edit_temperature", 0.2) or 0.2),
+        export_dir=str(payload.get("export_dir") or getattr(args, "soft_edit_export_dir", "") or ""),
+        fingerprint=str(payload.get("soft_edit_fingerprint") or ""),
+        genre_override=str(payload.get("genre") or ""),
+        voice_match_mode=str(
+            payload.get("voice_match_mode") or os.environ.get("VOICE_MATCH_MODE") or "warn"
+        ),
+        edit_mode=str(payload.get("edit_mode") or "stiff_paragraphs"),
+        auto_apply_on_gate=bool(payload.get("auto_apply_on_gate")),
+    )
+    # Soft-edit never marks chapter quality as fully passed (meaning gate stays separate).
+    repo.complete_story_job(
+        job["id"],
+        result_payload={
+            "soft_edit_outcome": result.get("outcome"),
+            "soft_edit": result,
+            "quality_passed": False,
+            "auto_apply_on_gate": bool(payload.get("auto_apply_on_gate")),
+            "db_written": bool(result.get("db_written")),
+        },
+    )
+    log(
+        f"[SOFT_EDIT] ch{result.get('chapter_number')} outcome={result.get('outcome')} "
+        f"export={result.get('export_dir')} write={result.get('db_written')} "
+        f"gate={(result.get('auto_gate') or {}).get('decision')}"
+    )
+
+
 def run_one(job: dict, args: argparse.Namespace) -> None:
+    # Clone per job so QUALITY_LOOP overwrite/hints cannot leak across chapters/workers.
+    args = argparse.Namespace(**vars(args))
     label = job_progress_label(job)
     payload = job.get("payload") or {}
     story_id = str(job.get("story_id") or "")
@@ -2261,6 +2442,15 @@ def run_one(job: dict, args: argparse.Namespace) -> None:
     genre = str(payload.get("genre") or "")
     chapter_number = int(payload.get("chapter_number") or 0)
     inline_retries = max(0, int(getattr(args, "quality_inline_retries", 1)))
+
+    if str(job.get("job_type") or "") == "soft_edit_chapter":
+        try:
+            log(f"[START] soft_edit {label} | job={job.get('id')}")
+            process_soft_edit_job(job, args)
+        except Exception as exc:  # noqa: BLE001
+            log(f"[ERROR] soft_edit {label} | job={job.get('id')}: {exc}")
+            repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=args.retry_delay)
+        return
 
     def _on_quality_gate_fail(exc: QualityGateError) -> list[str]:
         issues = list(exc.issues) or [str(exc)]
@@ -2289,32 +2479,59 @@ def run_one(job: dict, args: argparse.Namespace) -> None:
         log(f"[ERROR] {label} | job={job.get('id')}: {exc}")
         issues = _on_quality_gate_fail(exc)
 
-        for inline_i in range(inline_retries):
-            log(f"[QUALITY_LOOP] inline retry {inline_i + 1}/{inline_retries} (context updated)")
-            args.overwrite = True
-            args.chapter_repair_hints = build_repair_hints(issues)
-            try:
-                process_job(job, args)
-                log(f"[QUALITY_LOOP] ch{chapter_number} passed after inline retry")
-                return
-            except QualityGateError as exc2:
-                log(f"[ERROR] {label} inline retry failed: {exc2}")
-                issues = _on_quality_gate_fail(exc2)
+        # Style-only → enqueue soft_edit; do not burn inline full-rewrite retries.
+        style_only = bool(issues) and all(_is_style_surface_issue(i) for i in issues)
+        if not style_only:
+            for inline_i in range(inline_retries):
+                log(f"[QUALITY_LOOP] inline retry {inline_i + 1}/{inline_retries} (context updated)")
+                args.overwrite = True
+                args.chapter_repair_hints = build_repair_hints(issues)
+                try:
+                    process_job(job, args)
+                    log(f"[QUALITY_LOOP] ch{chapter_number} passed after inline retry")
+                    return
+                except QualityGateError as exc2:
+                    log(f"[ERROR] {label} inline retry failed: {exc2}")
+                    issues = _on_quality_gate_fail(exc2)
+                    if issues and all(_is_style_surface_issue(i) for i in issues):
+                        break
 
         chapter_id = str(job.get("chapter_id") or "")
         if getattr(args, "auto_quality_repair", True) and chapter_id:
             try:
                 from quality_remediation import request_chapter_repair
 
-                repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=0)
                 rep = request_chapter_repair(chapter_id, issues)
-                if rep.get("ok"):
+                if rep.get("ok") and rep.get("action") == "soft_edit":
+                    # Close polish job without pending reclaim — soft_edit owns the follow-up.
+                    repo.complete_story_job(
+                        job["id"],
+                        result_payload={
+                            "soft_edit_enqueued": True,
+                            "quality_passed": False,
+                            "pending_soft_edit": True,
+                            # Compat: older monitors still look for pending_human_gate
+                            "pending_human_gate": True,
+                            "soft_edit_job_id": rep.get("job_id"),
+                            "gate_error": str(exc),
+                            "issues": issues[:20],
+                            "repair": rep,
+                        },
+                    )
+                    log(
+                        f"[AUTO_REPAIR] ch{chapter_number}: enqueued soft_edit_chapter "
+                        f"job={rep.get('job_id')} deduped={bool(rep.get('deduped'))} "
+                        f"(auto_apply_on_gate; polish job closed — soft_edit follows)"
+                    )
+                    return
+                repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=0)
+                if rep.get("ok") and not rep.get("skipped"):
                     log(
                         f"[AUTO_REPAIR] ch{chapter_number}: enqueued {rep.get('action', 'repolish')} "
                         f"(attempt {rep.get('attempts', '?')}/{rep.get('max_attempts', '?')})"
                     )
                     return
-                log(f"[AUTO_REPAIR] ch{chapter_number}: {rep.get('error', 'skipped')}")
+                log(f"[AUTO_REPAIR] ch{chapter_number}: {rep.get('error') or rep.get('message') or 'skipped'}")
             except Exception as repair_exc:  # noqa: BLE001
                 log(f"[AUTO_REPAIR WARN] {repair_exc}")
         repo.fail_story_job(job["id"], str(exc), retry_delay_seconds=args.retry_delay)
@@ -2343,6 +2560,21 @@ def main() -> None:
         help="Only claim jobs for this story id. Repeat for multiple stories.",
     )
     parser.add_argument(
+        "--job-types",
+        default="polish_chapter,soft_edit_chapter",
+        help="Comma-separated job types to claim (default: polish_chapter,soft_edit_chapter).",
+    )
+    parser.add_argument(
+        "--soft-edit-model",
+        default=os.environ.get("SOFT_EDIT_MODEL", "qwen3.5:9b"),
+        help="Model for soft_edit_chapter jobs.",
+    )
+    parser.add_argument(
+        "--soft-edit-export-dir",
+        default="",
+        help="Optional base export dir for soft_edit_chapter jobs.",
+    )
+    parser.add_argument(
         "--claim-order",
         choices=("fifo", "newest-story", "non-vi-first", "non-vi-rank-tier"),
         default="non-vi-rank-tier",
@@ -2358,8 +2590,8 @@ def main() -> None:
     parser.add_argument("--retry-delay", type=int, default=120)
     parser.add_argument("--worker-id", default=f"polish-{socket.gethostname()}")
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
-    parser.add_argument("--vi-model", default="qwen3:14b")
-    parser.add_argument("--translate-model", default="qwen3:14b")
+    parser.add_argument("--vi-model", default=os.environ.get("POLISH_VI_MODEL", "qwen3:14b"))
+    parser.add_argument("--translate-model", default=os.environ.get("POLISH_TRANSLATE_MODEL", "qwen3:14b"))
     parser.add_argument("--story-model", default="", help="Model riêng cho story title/author/description; mặc định dùng --translate-model.")
     parser.add_argument("--translated-output-root", default="story_data/translated")
     parser.add_argument("--temperature", type=float, default=0.25)
@@ -2686,9 +2918,15 @@ def main() -> None:
     if args.workers < 1:
         raise SystemExit("--workers must be >= 1")
 
-    stale_reset = repo.reset_stale_running_jobs("polish_chapter", stale_after_minutes=120)
-    if stale_reset:
-        log(f"[STARTUP] reset {stale_reset} stale running polish jobs back to pending")
+    job_types = [t.strip() for t in str(getattr(args, "job_types", "") or "").split(",") if t.strip()]
+    if not job_types:
+        job_types = ["polish_chapter", "soft_edit_chapter"]
+    args.job_types = job_types
+
+    for jt in job_types:
+        stale_reset = repo.reset_stale_running_jobs(jt, stale_after_minutes=120)
+        if stale_reset:
+            log(f"[STARTUP] reset {stale_reset} stale running {jt} jobs back to pending")
 
     batch_size = args.batch_size or args.workers
     source_label = ",".join(args.source_code) if args.source_code else "all"
@@ -2702,6 +2940,7 @@ def main() -> None:
     log(
         f"worker={args.worker_id}, workers={args.workers}, batch_size={batch_size}, "
         f"source={source_label}, story={story_label}, claim_order={args.claim_order}, "
+        f"job_types={','.join(job_types)}, "
         f"num_ctx={args.num_ctx}, term_fix={args.term_fix_pass}, "
         f"quality_loop={getattr(args, 'auto_quality_loop', True)}, "
         f"inline_retries={getattr(args, 'quality_inline_retries', 1)}, "
@@ -2723,7 +2962,7 @@ def main() -> None:
             if can_claim and available_slots > 0:
                 claim_limit = min(batch_size, available_slots)
                 jobs = repo.claim_story_jobs(
-                    "polish_chapter",
+                    job_types,
                     args.worker_id,
                     limit=claim_limit,
                     source_codes=args.source_code,
@@ -2750,7 +2989,7 @@ def main() -> None:
                 if args.idle_log_interval > 0 and now - last_idle_log >= args.idle_log_interval:
                     log(
                         "[IDLE] no eligible jobs "
-                        f"type=polish_chapter source={source_label} story={story_label} "
+                        f"types={','.join(job_types)} source={source_label} story={story_label} "
                         "waiting for pending jobs with run_after <= now and attempts < max_attempts"
                     )
                     last_idle_log = now

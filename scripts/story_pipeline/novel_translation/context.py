@@ -71,6 +71,7 @@ class StoryContext:
     style_profile: str = ""    # voice/tone description from story_bible
     char_map_raw: str = ""     # raw char_map text (legacy format, for genre_prompts compat)
     story_voice_block: str = ""       # DB char-map voice/rules section
+    author_voice_block: str = ""      # compact author_voice from stories.metadata
     catchup_prompt_block: str = ""    # recurring quality rules from quality_catchup.json
     gotchas_prompt_block: str = ""    # cross-story pipeline gotchas (Hermes-lite)
 
@@ -169,6 +170,11 @@ class StoryContext:
     def learning_prompt_block(self) -> str:
         """Catchup rules + DB char-map voice — injected into every novel pass."""
         parts: list[str] = []
+        if self.author_voice_block.strip():
+            parts.append(
+                "AUTHOR_VOICE (bám giọng raw của truyện này, không đổi style):\n"
+                f"{self.author_voice_block.strip()[:700]}"
+            )
         if self.story_voice_block.strip():
             parts.append(f"STORY_VOICE_RULES (bắt buộc):\n{self.story_voice_block.strip()[:3500]}")
         if self.catchup_prompt_block.strip():
@@ -409,12 +415,14 @@ def load_story_context(
         if char_map_raw.strip():
             ctx.char_map_raw = char_map_raw
             _enrich_voice_from_char_map(ctx)
+        _enrich_author_voice_from_db(ctx)
         return ctx
 
     mem_path = Path(memory_dir)
     if not mem_path.exists():
         if char_map_raw.strip():
             _enrich_voice_from_char_map(ctx)
+        _enrich_author_voice_from_db(ctx)
         return ctx
 
     # Load story bible / style guide
@@ -467,9 +475,30 @@ def _enrich_voice_from_char_map(ctx: StoryContext) -> None:
         pass
 
 
+def _enrich_author_voice_from_db(ctx: StoryContext) -> None:
+    """Load compact author_voice from stories.metadata when available."""
+    if (ctx.author_voice_block or "").strip() or not ctx.story_id:
+        return
+    try:
+        from story_pipeline_db import repository as repo
+
+        story = repo.get_story_by_id(ctx.story_id)
+        if not story:
+            return
+        meta = story.get("metadata") or {}
+        from author_voice import author_voice_prompt_block
+
+        block = author_voice_prompt_block(meta, max_chars=700)
+        if block:
+            ctx.author_voice_block = block
+    except Exception:
+        pass
+
+
 def _enrich_context_from_learnings(ctx: StoryContext, *, memory_dir: Path) -> None:
     """Merge DB char-map voice + quality_catchup into StoryContext for novel prompts."""
     _enrich_voice_from_char_map(ctx)
+    _enrich_author_voice_from_db(ctx)
     try:
         from quality_catchup import build_catchup_prompt_block, load_catchup
 

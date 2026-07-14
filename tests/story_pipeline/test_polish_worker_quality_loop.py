@@ -51,8 +51,12 @@ def test_run_one_inline_retry_after_learn(mock_learn, mock_gotcha, mock_process,
     assert mock_process.call_count == 2
     mock_learn.assert_called()
     mock_gotcha.assert_called()
-    assert args.overwrite is True
-    assert "hand_seal" in args.chapter_repair_hints or args.chapter_repair_hints
+    # C1: shared CLI/worker args must not keep overwrite=True after a gated retry.
+    assert args.overwrite is False
+    assert not (args.chapter_repair_hints or "").strip()
+    retry_ns = mock_process.call_args_list[1].args[1]
+    assert retry_ns.overwrite is True
+    assert "hand_seal" in (retry_ns.chapter_repair_hints or "") or retry_ns.chapter_repair_hints
     mock_fail.assert_not_called()
 
 

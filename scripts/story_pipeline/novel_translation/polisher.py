@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 from .context import StoryContext
+from .llm_json import extract_json_object
 from .segmenter import Chunk
 
 # ---------------------------------------------------------------------------
@@ -41,8 +42,11 @@ Hard constraints (violations will be caught by post-polish QA):
 Polish only:
 - Awkward phrasing or unnatural word order
 - Repetitive sentence structure
-- Rhythm and readability
+- Rhythm and readability (soft, natural Vietnamese — not stiff machine translation)
 - Dialogue naturalness (while respecting address terms)
+- Hostile plural "you": prefer "bọn mày", never "các mày"
+- Office titles must be Vietnamese: Manager→Quản lý, Director→Giám đốc, Deputy Manager→Phó quản lý, Section Chief→Trưởng phòng — never leave English titles
+- Avoid calques like "hỗn loạn âm thanh", "gò má lại", "mua lòng"
 
 Output strict JSON:
 {{
@@ -84,16 +88,36 @@ def _build_protected_tokens(ctx: StoryContext, chunk: Chunk) -> tuple[list[str],
     return names, pronouns
 
 
-def _genre_note(genre: str) -> str:
+def _genre_note(genre: str, ctx: StoryContext | None = None) -> str:
     notes = {
         "tien_hiep": "cổ phong trang nghiêm, Hán Việt khi cần",
         "huyen_huyen": "Hán Việt vừa phải, không quá cổ",
-        "western_fantasy": "hiện đại, không dùng hắn/nàng/lão cổ phong",
+        "western_fantasy": "hiện đại, không dùng hắn/nàng/lão cổ phong; soft natural VI",
+        "korean_cultivation": (
+            "Hán Việt thuật ngữ tu luyện + văn kể Korean LN hiện đại, giọng mềm mượt; "
+            "Việt hóa chức danh văn phòng; bọn mày không các mày"
+        ),
         "mat_the": "câu ngắn, căng thẳng",
         "do_thi": "đô thị, không Hán Việt cổ phong",
         "lang_man": "mềm mại, cảm xúc",
     }
-    return notes.get(genre) or "giữ phong cách gốc"
+    base = notes.get(genre) or "giữ phong cách gốc"
+    try:
+        from soft_voice import genre_uses_soft_voice, soft_prompt_rules_block
+
+        if genre_uses_soft_voice(genre):
+            soft = soft_prompt_rules_block(genre)
+            if soft:
+                base = f"{base}. {soft}"
+    except Exception:  # noqa: BLE001
+        pass
+    if ctx is not None:
+        voice = (ctx.author_voice_block or "").strip()
+        if voice:
+            tip = voice.splitlines()[0]
+            if tip:
+                return f"{base}. Voice cue: {tip[:120]}"
+    return base
 
 
 def _build_polisher_prompt(
@@ -103,15 +127,19 @@ def _build_polisher_prompt(
 ) -> list[dict[str, str]]:
     names, pronouns = _build_protected_tokens(ctx, chunk)
 
-    system = _SYSTEM_POLISHER.format(genre_note=_genre_note(ctx.genre))
+    system = _SYSTEM_POLISHER.format(genre_note=_genre_note(ctx.genre, ctx))
     lines_json = json.dumps(translation_lines, ensure_ascii=False, indent=2)
 
-    user_content = "\n".join([
+    parts = [
         f"GENRE: {ctx.genre}",
         f"PROTECTED_TOKENS: {', '.join(names[:30])}",
         f"PROTECTED_PRONOUNS: {', '.join(pronouns[:20])}",
         f"\nTRANSLATION_LINES:\n{lines_json}",
-    ])
+    ]
+    learning = ctx.learning_prompt_block()
+    if learning:
+        parts.insert(1, learning)
+    user_content = "\n".join(parts)
 
     return [
         {"role": "system", "content": system},
@@ -150,8 +178,9 @@ def run_polisher(
     ollama_url: str,
     model: str = "qwen3:14b",
     timeout: int = 300,
-    num_ctx: int = 32768,
+    num_ctx: int = 16384,
     keep_alive: str = "10m",
+    ctx_tracker: Any | None = None,
 ) -> tuple[list[dict], list[str]]:
     """Polish translation_lines.
 
@@ -177,6 +206,12 @@ def run_polisher(
         },
         "keep_alive": keep_alive,
     }
+    try:
+        from ollama_context import with_think
+
+        payload = with_think(payload, False)
+    except ImportError:
+        pass
 
     try:
         resp = requests.post(
@@ -185,12 +220,22 @@ def run_polisher(
             timeout=timeout,
         )
         resp.raise_for_status()
-        raw = _strip_think(resp.json().get("message", {}).get("content", ""))
-        start = raw.find("{")
-        end = raw.rfind("}") + 1
-        if start == -1 or end == 0:
-            raise ValueError("no JSON in polisher output")
-        data = json.loads(raw[start:end])
+        data = resp.json()
+        try:
+            from ollama_context import record_chat_response
+
+            est = sum(len(str(m.get("content") or "")) for m in messages)
+            record_chat_response(
+                data,
+                num_ctx,
+                f"novel-polisher {chunk.chunk_id}",
+                ctx_tracker,
+                estimated_chars=est,
+            )
+        except ImportError:
+            pass
+        raw = data.get("message", {}).get("content", "")
+        data = extract_json_object(raw)
         polished_lines = data.get("lines") or translation_lines
 
         warnings = _validate_protected_tokens(translation_lines, polished_lines, all_protected)
