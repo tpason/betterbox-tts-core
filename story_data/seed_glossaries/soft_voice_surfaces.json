@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "description": "Code-owned soft-voice surfaces — bypass glossary overbroad filter. Expand here, not in catchup JSON.",
   "genres": [
     "korean_cultivation",
@@ -10,206 +10,880 @@
     "do_thi"
   ],
   "title_fixes": [
-    {"from": "Deputy Manager", "to": "Phó quản lý"},
-    {"from": "Section Chief", "to": "Trưởng phòng"},
-    {"from": "Phó Manager", "to": "Phó quản lý"},
-    {"from": "Manager Oh", "to": "Giám đốc Oh"},
-    {"from": "Chief Oh", "to": "Giám đốc Oh"},
-    {"from": "Manager", "to": "Quản lý"},
-    {"from": "Director", "to": "Giám đốc"},
-    {"from": "Chief", "to": "Trưởng phòng"}
+    {
+      "from": "Deputy Manager",
+      "to": "Phó quản lý"
+    },
+    {
+      "from": "Section Chief",
+      "to": "Trưởng phòng"
+    },
+    {
+      "from": "Phó Manager",
+      "to": "Phó quản lý"
+    },
+    {
+      "from": "Manager Oh",
+      "to": "Giám đốc Oh"
+    },
+    {
+      "from": "Chief Oh",
+      "to": "Giám đốc Oh"
+    },
+    {
+      "from": "Manager",
+      "to": "Quản lý"
+    },
+    {
+      "from": "Director",
+      "to": "Giám đốc"
+    },
+    {
+      "from": "Chief",
+      "to": "Trưởng phòng"
+    }
   ],
   "surface_fixes": [
-    {"from": "các mày", "to": "bọn mày"},
-    {"from": "hỗn loạn âm thanh", "to": "tiếng ồn hỗn độn"},
-    {"from": "gò má lại", "to": "nhíu mày"},
-    {"from": "quốc gia nhân thế", "to": "quốc gia phàm nhân"},
-    {"from": "căn cơ tinh thần", "to": "Linh Căn"},
-    {"from": "ý Thần Thức thánh", "to": "thần thức"},
-    {"from": "Thần Thức thánh", "to": "thần thức"},
-    {"from": "thần thức thánh", "to": "thần thức"},
-    {"from": "mua lòng", "to": "lấy lòng"},
-    {"from": "các bạn thường dân", "to": "phàm nhân"},
-    {"from": "Giới Trên", "to": "Thượng Giới"},
-    {"from": "ánh năng ban ngày", "to": "ánh nắng ban ngày"},
-    {"from": "nỗ lực che giấu", "to": "cố che"},
-    {"from": "nỗ lực ép buộc", "to": "cố"},
-    {"from": "xác định xem", "to": "xem"},
-    {"from": "cảm thấy chút", "to": "cảm thấy hơi"},
-    {"from": "một cách dễ dàng", "to": "dễ dàng"},
-    {"from": "một cách ngẫu nhiên", "to": "ngẫu nhiên"},
-    {"from": "một cách thoải mái", "to": "thoải mái"},
-    {"from": "một cách bình thường", "to": "bình thường"},
-    {"from": "một cách rõ ràng", "to": "rõ"},
-    {"from": "một cách trực tiếp", "to": "trực tiếp"},
-    {"from": "một cách kỳ lạ", "to": "kỳ lạ"},
-    {"from": "một cách nhẹ nhàng", "to": "nhẹ nhàng"},
-    {"from": "một cách an toàn", "to": "an toàn"},
-    {"from": "một cách hoàn hảo", "to": "hoàn hảo"},
-    {"from": "một cách đặc biệt", "to": "đặc biệt"},
-    {"from": "một cách liên tục", "to": "liên tục"},
-    {"from": "một cách trống rỗng", "to": "trống rỗng"},
-    {"from": "một cách vô cớ", "to": "vô cớ"},
-    {"from": "một cách thô thiển", "to": "thô"},
-    {"from": "một cách không dao động", "to": "không chút dao động"},
-    {"from": "một cách đại khái", "to": "đại khái"},
-    {"from": "một cách bình tĩnh", "to": "bình tĩnh"},
-    {"from": "một cách thư thả", "to": "thư thả"},
-    {"from": "một cách có ý thức", "to": "có ý thức"},
-    {"from": "một cách cụ thể", "to": "cụ thể"},
-    {"from": "một cách nào đó", "to": "nào đó"},
-    {"from": "một cách dễ chịu", "to": "dễ chịu"},
-    {"from": "một cách bình yên", "to": "bình yên"},
-    {"from": "một cách chính xác", "to": "chính xác"},
-    {"from": "một cách sạch sẽ", "to": "sạch sẽ"},
-    {"from": "một cách yếu ớt", "to": "yếu ớt"},
-    {"from": "một cách hợp lý", "to": "hợp lý"},
-    {"from": "một cách thô bạo", "to": "thô bạo"},
-    {"from": "một cách trân trọng", "to": "trân trọng"},
-    {"from": "một cách ép buộc", "to": "ép buộc"},
-    {"from": "một cách dữ dội", "to": "dữ dội"},
-    {"from": "một cách trực giác", "to": "theo trực giác"},
-    {"from": "một cách vô tội", "to": "vô tội"},
-    {"from": "một cách vô thức", "to": "vô thức"},
-    {"from": "một cách bạo lực", "to": "bạo lực"},
-    {"from": "một cách khác nữa", "to": "khác nữa"},
-    {"from": "một cách không thể nhìn thấy được", "to": "không thể nhìn thấy"},
-    {"from": "phơi bày", "to": "lộ ra"},
-    {"from": "Thuật Kiếm Môn Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Cắt Núi Kiếm Pháp", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Kiếm Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Công Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Vũ Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Bộ Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Bộ Pháp Cắt Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Phá Sơn Kiếm Pháp", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Tiết Sơn Kiếm Pháp", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Lối Mài Dao Cắt Núi", "to": "Đoạn Sơn Ma Đao Lối"},
-    {"from": "Cắt Mạch Kiếm Pháp", "to": "Đoạn Mạch Đao Pháp"},
-    {"from": "Công Pháp Phá Núi", "to": "Đoạn Sơn Kiếm Pháp"},
-    {"from": "Chém Núi", "to": "Đoạn Sơn"},
-    {"from": "Cắt Núi", "to": "Đoạn Sơn"},
-    {"from": "Phá Núi", "to": "Đoạn Sơn"},
-    {"from": "Thế Giới Đỉnh Cao", "to": "Thượng Giới"},
-    {"from": "thế giới đỉnh cao", "to": "Thượng Giới"},
-    {"from": "Thế Giới Cao Cả", "to": "Thượng Giới"},
-    {"from": "Thế Giới Đỉnh Phong", "to": "Thượng Giới"},
-    {"from": "Thế Giới Cao Cảm", "to": "Thượng Giới"},
-    {"from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Ký Sự Vượt Qua Tu Luyện và Hết Hạn Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Ký Ức Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Kỷ Lục Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Ký Sự Thăng Hoa và Cạn Kiệt Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Kỷ Lục Ngắm Nhìn Tu Đạo và Vượt Qua Võ Thuật", "to": "Điều Tu Việt Võ Lục"},
-    {"from": "Bản ghi về chiêm nghiệm tu luyện và vượt qua võ thuật", "to": "Điều Tu Việt Võ Lục"},
-    {"from": "chiêm nghiệm tu luyện và vượt qua võ thuật", "to": "Điều Tu Việt Võ Lục"},
-    {"from": "Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Vượt Qua Tu Luyện và Hết Hạn Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "vượt qua tu luyện và cạn kiệt võ thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "vượt qua tu luyện và kiệt sức võ công", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Công Pháp Khí Xây", "to": "Trúc Cơ"},
-    {"from": "Tinh Khí khí Xây", "to": "Trúc Cơ"},
-    {"from": "Xây Dựng Khí", "to": "Trúc Cơ"},
-    {"from": "Khí Xây", "to": "Trúc Cơ"},
-    {"from": "Hạch Hình", "to": "Kim Đan"},
-    {"from": "phương pháp Tâm Pháp Thiên Chỉ", "to": "Thiên Địa Tâm Pháp"},
-    {"from": "phương pháp Tâm Pháp Thiên Tịch", "to": "Thiên Địa Tâm Pháp"},
-    {"from": "Pháp môn Tâm Pháp Thiên Địa", "to": "Thiên Địa Tâm Pháp"},
-    {"from": "Tâm Pháp Thiên Chỉ", "to": "Thiên Địa Tâm Pháp"},
-    {"from": "Tâm Pháp Thiên Tịch", "to": "Thiên Địa Tâm Pháp"},
-    {"from": "Bước Vượt Núi", "to": "Việt Nhạc Bộ"},
-    {"from": "vượt qua đỉnh núi", "to": "Việt Nhạc"},
-    {"from": "Vượt Qua Đỉnh", "to": "Việt Nhạc"},
-    {"from": "Vượt Núi", "to": "Việt Nhạc"},
-    {"from": "Vào Núi", "to": "Nhập Sơn"},
-    {"from": "Võ Giới Cực Cảnh", "to": "Cực Cảnh"},
-    {"from": "cảnh giới đỉnh phong", "to": "Cực Cảnh"},
-    {"from": "Cảnh Giới Đỉnh Phong", "to": "Cực Cảnh"},
-    {"from": "giai đoạn đỉnh phong", "to": "Cực Cảnh"},
-    {"from": "Cảnh Giới Đỉnh", "to": "Cực Cảnh"},
-    {"from": "Môn phái Qia River", "to": "Tông Khách Hà"},
-    {"from": "Môn phái Qia", "to": "Tông Khách Hà"},
-    {"from": "Qia River Sect", "to": "Tông Khách Hà"},
-    {"from": "Qia River", "to": "Khách Hà"},
-    {"from": "phái Qia", "to": "Tông Khách Hà"},
-    {"from": "Tộc Makli", "to": "Tộc Mạc Lợi"},
-    {"from": "họ Makli", "to": "Tộc Mạc Lợi"},
-    {"from": "Tông Makli", "to": "Tông Mạc Lợi"},
-    {"from": "Makli Clan", "to": "Tộc Mạc Lợi"},
-    {"from": "Makli", "to": "Mạc Lợi"},
-    {"from": "Tiêu Diệt Ma Môn", "to": "Diệt Ma Tông"},
-    {"from": "Môn phái Diệt Ma", "to": "Diệt Ma Tông"},
-    {"from": "Môn Diệt Ma", "to": "Diệt Ma Tông"},
-    {"from": "Thiên Ma Cực", "to": "Cực Thiên Ma"},
-    {"from": "Trại Đánh Rồng", "to": "Long Chiến Trại"},
-    {"from": "kiếm lụa", "to": "Kiếm Ty"},
-    {"from": "lụa kiếm", "to": "Kiếm Ty"},
-    {"from": "Kiếm Tơ", "to": "Kiếm Ty"},
-    {"from": "Ru Shan", "to": "Nhập Sơn"},
-    {"from": "Yue Yue", "to": "Việt Nhạc"},
-    {"from": "Kỷ Lục Vượt Qua Tu Chân và Cạn Kiệt Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Kỷ Lục Vượt Qua Tu Chân Và Hết Hạn Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Ký Ức Vượt Qua Tu Chân và Hết Mạnh Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Kỷ Lục Vượt Qua Tu Chân và Tân Pháp Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Kỷ Lục Vượt Qua Tu Đạo và Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Công Pháp Thăng Hoa và Cạn Kiệt Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Kỷ Lục Vượt Qua Tu Chân và Hết Môn Võ Thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "vượt qua quá trình tu luyện và cạn kiệt võ thuật", "to": "Việt Tu Cùng Võ Lục"},
-    {"from": "Secrets of Gazing Cultivation and Exceeding Martial Arts", "to": "Bí Quyết Điều Tu Việt Võ"},
-    {"from": "Bí Mật Ngắm Nhìn Tu Đạo", "to": "Bí Quyết Điều Tu Việt Võ"},
-    {"from": "Dragon Vein Qi Method", "to": "Long Mạch Khí Công"},
-    {"from": "Pháp Khí Long Mạch", "to": "Long Mạch Khí Công"},
-    {"from": "Khí Công Long", "to": "Long Mạch Khí Công"},
-    {"from": "Long Mạch Khí Pháp", "to": "Long Mạch Khí Công"},
-    {"from": "Ascending Vein", "to": "Đăng Mạch"},
-    {"from": "Thăng Mạch", "to": "Đăng Mạch"},
-    {"from": "Deep Mountain", "to": "Thâm Sơn"},
-    {"from": "Núi Sâu", "to": "Thâm Sơn"},
-    {"from": "Shen Shan", "to": "Thâm Sơn"},
-    {"from": "Secluded Valley", "to": "U Cốc"},
-    {"from": "Yōgǔ", "to": "U Cốc"},
-    {"from": "Tiếng Vang Thung Lũng", "to": "Hưởng Cốc"},
-    {"from": "Tiếng Vang Thung", "to": "Hưởng Cốc"},
-    {"from": "Echoing Valley", "to": "Hưởng Cốc"},
-    {"from": "Qi Mountain, Heart Heaven", "to": "Khí Sơn Tâm Thiên"},
-    {"from": "Qi Mountain Heart Heaven", "to": "Khí Sơn Tâm Thiên"},
-    {"from": "Núi Khí", "to": "Khí Sơn"},
-    {"from": "Thiên Tâm", "to": "Tâm Thiên"},
-    {"from": "Hổ Núi", "to": "Sơn Hổ"},
-    {"from": "Mountain Tiger", "to": "Sơn Hổ"},
-    {"from": "Núi Lớp", "to": "Trùng Sơn"},
-    {"from": "Layered Mountains", "to": "Trùng Sơn"},
-    {"from": "Hỷ Cử Núi Đỉnh", "to": "Sơn Nhạc Chi Hỷ"},
-    {"from": "Vui Sướng Núi Đỉnh", "to": "Sơn Nhạc Chi Hỷ"},
-    {"from": "Joy of Mountains and Peaks", "to": "Sơn Nhạc Chi Hỷ"},
-    {"from": "Mountain and Valley Transformation", "to": "Lăng Cốc Chi Biến"},
-    {"from": "Shanshui Huà", "to": "Lăng Cốc Chi Biến"},
-    {"from": "Võ Pháp Chúa Núi", "to": "Sơn Quân Võ"},
-    {"from": "Mountain Lord Martial Arts", "to": "Sơn Quân Võ"},
-    {"from": "Chúa Núi", "to": "Sơn Quân"},
-    {"from": "Chủ Núi", "to": "Sơn Quân"},
-    {"from": "Five Energies Converging to the Origin", "to": "Ngũ Khí Hướng Nguyên"},
-    {"from": "Five Energies Converging", "to": "Ngũ Khí Hướng Nguyên"},
-    {"from": "Five Energies", "to": "Ngũ Khí"},
-    {"from": "Năm Khí Hội Nguyên", "to": "Ngũ Khí Hướng Nguyên"},
-    {"from": "Năm Khí về Nguyên", "to": "Ngũ Khí Hướng Nguyên"},
-    {"from": "gia tộc Jin", "to": "Tộc Kim"},
-    {"from": "Tộc Jin", "to": "Tộc Kim"},
-    {"from": "Jin Clan", "to": "Tộc Kim"},
-    {"from": "họ Jin", "to": "Tộc Kim"},
-    {"from": "Hồ Thiên", "to": "Thiên Hồ"},
-    {"from": "Heavenly Lake", "to": "Thiên Hồ"},
-    {"from": "Khí Gang", "to": "Cương Khí"},
-    {"from": "Gang Qi", "to": "Cương Khí"},
-    {"from": "Palace of Martial Extremity", "to": "Võ Cực Điện"},
-    {"from": "Transcending Cultivation Formation", "to": "Việt Tu Trận"},
-    {"from": "越修陣", "to": "Việt Tu Trận"},
-    {"from": "Azure Tiger Saint", "to": "Thanh Hổ Thánh"},
-    {"from": "Thánh Hổ Xanh", "to": "Thanh Hổ Thánh"},
-    {"from": "đại sư đỉnh phong", "to": "cao thủ Cực Cảnh"},
-    {"from": "cao thủ đỉnh phong", "to": "cao thủ Cực Cảnh"},
-    {"from": "peak master", "to": "cao thủ Cực Cảnh"},
-    {"from": "Dantian", "to": "Đan Điền"}
+    {
+      "from": "các mày",
+      "to": "bọn mày"
+    },
+    {
+      "from": "hỗn loạn âm thanh",
+      "to": "tiếng ồn hỗn độn"
+    },
+    {
+      "from": "gò má lại",
+      "to": "nhíu mày"
+    },
+    {
+      "from": "quốc gia nhân thế",
+      "to": "quốc gia phàm nhân"
+    },
+    {
+      "from": "căn cơ tinh thần",
+      "to": "Linh Căn"
+    },
+    {
+      "from": "ý Thần Thức thánh",
+      "to": "thần thức"
+    },
+    {
+      "from": "Thần Thức thánh",
+      "to": "thần thức"
+    },
+    {
+      "from": "thần thức thánh",
+      "to": "thần thức"
+    },
+    {
+      "from": "mua lòng",
+      "to": "lấy lòng"
+    },
+    {
+      "from": "các bạn thường dân",
+      "to": "phàm nhân"
+    },
+    {
+      "from": "Giới Trên",
+      "to": "Thượng Giới"
+    },
+    {
+      "from": "ánh năng ban ngày",
+      "to": "ánh nắng ban ngày"
+    },
+    {
+      "from": "nỗ lực che giấu",
+      "to": "cố che"
+    },
+    {
+      "from": "nỗ lực ép buộc",
+      "to": "cố"
+    },
+    {
+      "from": "xác định xem",
+      "to": "xem"
+    },
+    {
+      "from": "cảm thấy chút",
+      "to": "cảm thấy hơi"
+    },
+    {
+      "from": "một cách dễ dàng",
+      "to": "dễ dàng"
+    },
+    {
+      "from": "một cách ngẫu nhiên",
+      "to": "ngẫu nhiên"
+    },
+    {
+      "from": "một cách thoải mái",
+      "to": "thoải mái"
+    },
+    {
+      "from": "một cách bình thường",
+      "to": "bình thường"
+    },
+    {
+      "from": "một cách rõ ràng",
+      "to": "rõ"
+    },
+    {
+      "from": "một cách trực tiếp",
+      "to": "trực tiếp"
+    },
+    {
+      "from": "một cách kỳ lạ",
+      "to": "kỳ lạ"
+    },
+    {
+      "from": "một cách nhẹ nhàng",
+      "to": "nhẹ nhàng"
+    },
+    {
+      "from": "một cách an toàn",
+      "to": "an toàn"
+    },
+    {
+      "from": "một cách hoàn hảo",
+      "to": "hoàn hảo"
+    },
+    {
+      "from": "một cách đặc biệt",
+      "to": "đặc biệt"
+    },
+    {
+      "from": "một cách liên tục",
+      "to": "liên tục"
+    },
+    {
+      "from": "một cách trống rỗng",
+      "to": "trống rỗng"
+    },
+    {
+      "from": "một cách vô cớ",
+      "to": "vô cớ"
+    },
+    {
+      "from": "một cách thô thiển",
+      "to": "thô"
+    },
+    {
+      "from": "một cách không dao động",
+      "to": "không chút dao động"
+    },
+    {
+      "from": "một cách đại khái",
+      "to": "đại khái"
+    },
+    {
+      "from": "một cách bình tĩnh",
+      "to": "bình tĩnh"
+    },
+    {
+      "from": "một cách thư thả",
+      "to": "thư thả"
+    },
+    {
+      "from": "một cách có ý thức",
+      "to": "có ý thức"
+    },
+    {
+      "from": "một cách cụ thể",
+      "to": "cụ thể"
+    },
+    {
+      "from": "một cách nào đó",
+      "to": "nào đó"
+    },
+    {
+      "from": "một cách dễ chịu",
+      "to": "dễ chịu"
+    },
+    {
+      "from": "một cách bình yên",
+      "to": "bình yên"
+    },
+    {
+      "from": "một cách chính xác",
+      "to": "chính xác"
+    },
+    {
+      "from": "một cách sạch sẽ",
+      "to": "sạch sẽ"
+    },
+    {
+      "from": "một cách yếu ớt",
+      "to": "yếu ớt"
+    },
+    {
+      "from": "một cách hợp lý",
+      "to": "hợp lý"
+    },
+    {
+      "from": "một cách thô bạo",
+      "to": "thô bạo"
+    },
+    {
+      "from": "một cách trân trọng",
+      "to": "trân trọng"
+    },
+    {
+      "from": "một cách ép buộc",
+      "to": "ép buộc"
+    },
+    {
+      "from": "một cách dữ dội",
+      "to": "dữ dội"
+    },
+    {
+      "from": "một cách trực giác",
+      "to": "theo trực giác"
+    },
+    {
+      "from": "một cách vô tội",
+      "to": "vô tội"
+    },
+    {
+      "from": "một cách vô thức",
+      "to": "vô thức"
+    },
+    {
+      "from": "một cách bạo lực",
+      "to": "bạo lực"
+    },
+    {
+      "from": "một cách khác nữa",
+      "to": "khác nữa"
+    },
+    {
+      "from": "một cách không thể nhìn thấy được",
+      "to": "không thể nhìn thấy"
+    },
+    {
+      "from": "phơi bày",
+      "to": "lộ ra"
+    },
+    {
+      "from": "Thuật Kiếm Môn Chém Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Cắt Núi Kiếm Pháp",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Kiếm Pháp Chém Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Công Pháp Chém Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Vũ Pháp Chém Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Bộ Pháp Chém Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Bộ Pháp Cắt Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Phá Sơn Kiếm Pháp",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Tiết Sơn Kiếm Pháp",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Lối Mài Dao Cắt Núi",
+      "to": "Đoạn Sơn Ma Đao Lối"
+    },
+    {
+      "from": "Cắt Mạch Kiếm Pháp",
+      "to": "Đoạn Mạch Đao Pháp"
+    },
+    {
+      "from": "Công Pháp Phá Núi",
+      "to": "Đoạn Sơn Kiếm Pháp"
+    },
+    {
+      "from": "Chém Núi",
+      "to": "Đoạn Sơn"
+    },
+    {
+      "from": "Cắt Núi",
+      "to": "Đoạn Sơn"
+    },
+    {
+      "from": "Phá Núi",
+      "to": "Đoạn Sơn"
+    },
+    {
+      "from": "Thế Giới Đỉnh Cao",
+      "to": "Thượng Giới"
+    },
+    {
+      "from": "thế giới đỉnh cao",
+      "to": "Thượng Giới"
+    },
+    {
+      "from": "Thế Giới Cao Cả",
+      "to": "Thượng Giới"
+    },
+    {
+      "from": "Thế Giới Đỉnh Phong",
+      "to": "Thượng Giới"
+    },
+    {
+      "from": "Thế Giới Cao Cảm",
+      "to": "Thượng Giới"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Sự Vượt Qua Tu Luyện và Hết Hạn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Ức Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Sự Thăng Hoa và Cạn Kiệt Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Ngắm Nhìn Tu Đạo và Vượt Qua Võ Thuật",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "Bản ghi về chiêm nghiệm tu luyện và vượt qua võ thuật",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "chiêm nghiệm tu luyện và vượt qua võ thuật",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Vượt Qua Tu Luyện và Hết Hạn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "vượt qua tu luyện và cạn kiệt võ thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "vượt qua tu luyện và kiệt sức võ công",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Công Pháp Khí Xây",
+      "to": "Trúc Cơ"
+    },
+    {
+      "from": "Tinh Khí khí Xây",
+      "to": "Trúc Cơ"
+    },
+    {
+      "from": "Xây Dựng Khí",
+      "to": "Trúc Cơ"
+    },
+    {
+      "from": "Khí Xây",
+      "to": "Trúc Cơ"
+    },
+    {
+      "from": "Hạch Hình",
+      "to": "Kim Đan"
+    },
+    {
+      "from": "phương pháp Tâm Pháp Thiên Chỉ",
+      "to": "Thiên Địa Tâm Pháp"
+    },
+    {
+      "from": "phương pháp Tâm Pháp Thiên Tịch",
+      "to": "Thiên Địa Tâm Pháp"
+    },
+    {
+      "from": "Pháp môn Tâm Pháp Thiên Địa",
+      "to": "Thiên Địa Tâm Pháp"
+    },
+    {
+      "from": "Tâm Pháp Thiên Chỉ",
+      "to": "Thiên Địa Tâm Pháp"
+    },
+    {
+      "from": "Tâm Pháp Thiên Tịch",
+      "to": "Thiên Địa Tâm Pháp"
+    },
+    {
+      "from": "Bước Vượt Núi",
+      "to": "Việt Nhạc Bộ"
+    },
+    {
+      "from": "vượt qua đỉnh núi",
+      "to": "Việt Nhạc"
+    },
+    {
+      "from": "Vượt Qua Đỉnh",
+      "to": "Việt Nhạc"
+    },
+    {
+      "from": "Vượt Núi",
+      "to": "Việt Nhạc"
+    },
+    {
+      "from": "Vào Núi",
+      "to": "Nhập Sơn"
+    },
+    {
+      "from": "Võ Giới Cực Cảnh",
+      "to": "Cực Cảnh"
+    },
+    {
+      "from": "cảnh giới đỉnh phong",
+      "to": "Cực Cảnh"
+    },
+    {
+      "from": "Cảnh Giới Đỉnh Phong",
+      "to": "Cực Cảnh"
+    },
+    {
+      "from": "giai đoạn đỉnh phong",
+      "to": "Cực Cảnh"
+    },
+    {
+      "from": "Cảnh Giới Đỉnh",
+      "to": "Cực Cảnh"
+    },
+    {
+      "from": "Môn phái Qia River",
+      "to": "Tông Khách Hà"
+    },
+    {
+      "from": "Môn phái Qia",
+      "to": "Tông Khách Hà"
+    },
+    {
+      "from": "Qia River Sect",
+      "to": "Tông Khách Hà"
+    },
+    {
+      "from": "Qia River",
+      "to": "Khách Hà"
+    },
+    {
+      "from": "phái Qia",
+      "to": "Tông Khách Hà"
+    },
+    {
+      "from": "Tộc Makli",
+      "to": "Tộc Mạc Lợi"
+    },
+    {
+      "from": "họ Makli",
+      "to": "Tộc Mạc Lợi"
+    },
+    {
+      "from": "Tông Makli",
+      "to": "Tông Mạc Lợi"
+    },
+    {
+      "from": "Makli Clan",
+      "to": "Tộc Mạc Lợi"
+    },
+    {
+      "from": "Makli",
+      "to": "Mạc Lợi"
+    },
+    {
+      "from": "Tiêu Diệt Ma Môn",
+      "to": "Diệt Ma Tông"
+    },
+    {
+      "from": "Môn phái Diệt Ma",
+      "to": "Diệt Ma Tông"
+    },
+    {
+      "from": "Môn Diệt Ma",
+      "to": "Diệt Ma Tông"
+    },
+    {
+      "from": "Thiên Ma Cực",
+      "to": "Cực Thiên Ma"
+    },
+    {
+      "from": "Trại Đánh Rồng",
+      "to": "Long Chiến Trại"
+    },
+    {
+      "from": "kiếm lụa",
+      "to": "Kiếm Ty"
+    },
+    {
+      "from": "lụa kiếm",
+      "to": "Kiếm Ty"
+    },
+    {
+      "from": "Kiếm Tơ",
+      "to": "Kiếm Ty"
+    },
+    {
+      "from": "Ru Shan",
+      "to": "Nhập Sơn"
+    },
+    {
+      "from": "Yue Yue",
+      "to": "Việt Nhạc"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Chân và Cạn Kiệt Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Chân Và Hết Hạn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Ức Vượt Qua Tu Chân và Hết Mạnh Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Chân và Tân Pháp Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Công Pháp Thăng Hoa và Cạn Kiệt Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Chân và Hết Môn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "vượt qua quá trình tu luyện và cạn kiệt võ thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Secrets of Gazing Cultivation and Exceeding Martial Arts",
+      "to": "Bí Quyết Điều Tu Việt Võ"
+    },
+    {
+      "from": "Bí Mật Ngắm Nhìn Tu Đạo",
+      "to": "Bí Quyết Điều Tu Việt Võ"
+    },
+    {
+      "from": "Dragon Vein Qi Method",
+      "to": "Long Mạch Khí Công"
+    },
+    {
+      "from": "Pháp Khí Long Mạch",
+      "to": "Long Mạch Khí Công"
+    },
+    {
+      "from": "Khí Công Long",
+      "to": "Long Mạch Khí Công"
+    },
+    {
+      "from": "Long Mạch Khí Pháp",
+      "to": "Long Mạch Khí Công"
+    },
+    {
+      "from": "Ascending Vein",
+      "to": "Đăng Mạch"
+    },
+    {
+      "from": "Thăng Mạch",
+      "to": "Đăng Mạch"
+    },
+    {
+      "from": "Deep Mountain",
+      "to": "Thâm Sơn"
+    },
+    {
+      "from": "Núi Sâu",
+      "to": "Thâm Sơn"
+    },
+    {
+      "from": "Shen Shan",
+      "to": "Thâm Sơn"
+    },
+    {
+      "from": "Secluded Valley",
+      "to": "U Cốc"
+    },
+    {
+      "from": "Yōgǔ",
+      "to": "U Cốc"
+    },
+    {
+      "from": "Tiếng Vang Thung Lũng",
+      "to": "Hưởng Cốc"
+    },
+    {
+      "from": "Tiếng Vang Thung",
+      "to": "Hưởng Cốc"
+    },
+    {
+      "from": "Echoing Valley",
+      "to": "Hưởng Cốc"
+    },
+    {
+      "from": "Qi Mountain, Heart Heaven",
+      "to": "Khí Sơn Tâm Thiên"
+    },
+    {
+      "from": "Qi Mountain Heart Heaven",
+      "to": "Khí Sơn Tâm Thiên"
+    },
+    {
+      "from": "Núi Khí",
+      "to": "Khí Sơn"
+    },
+    {
+      "from": "Thiên Tâm",
+      "to": "Tâm Thiên"
+    },
+    {
+      "from": "Hổ Núi",
+      "to": "Sơn Hổ"
+    },
+    {
+      "from": "Mountain Tiger",
+      "to": "Sơn Hổ"
+    },
+    {
+      "from": "Núi Lớp",
+      "to": "Trùng Sơn"
+    },
+    {
+      "from": "Layered Mountains",
+      "to": "Trùng Sơn"
+    },
+    {
+      "from": "Hỷ Cử Núi Đỉnh",
+      "to": "Sơn Nhạc Chi Hỷ"
+    },
+    {
+      "from": "Vui Sướng Núi Đỉnh",
+      "to": "Sơn Nhạc Chi Hỷ"
+    },
+    {
+      "from": "Joy of Mountains and Peaks",
+      "to": "Sơn Nhạc Chi Hỷ"
+    },
+    {
+      "from": "Mountain and Valley Transformation",
+      "to": "Lăng Cốc Chi Biến"
+    },
+    {
+      "from": "Shanshui Huà",
+      "to": "Lăng Cốc Chi Biến"
+    },
+    {
+      "from": "Võ Pháp Chúa Núi",
+      "to": "Sơn Quân Võ"
+    },
+    {
+      "from": "Mountain Lord Martial Arts",
+      "to": "Sơn Quân Võ"
+    },
+    {
+      "from": "Chúa Núi",
+      "to": "Sơn Quân"
+    },
+    {
+      "from": "Chủ Núi",
+      "to": "Sơn Quân"
+    },
+    {
+      "from": "Five Energies Converging to the Origin",
+      "to": "Ngũ Khí Hướng Nguyên"
+    },
+    {
+      "from": "Five Energies Converging",
+      "to": "Ngũ Khí Hướng Nguyên"
+    },
+    {
+      "from": "Five Energies",
+      "to": "Ngũ Khí"
+    },
+    {
+      "from": "Năm Khí Hội Nguyên",
+      "to": "Ngũ Khí Hướng Nguyên"
+    },
+    {
+      "from": "Năm Khí về Nguyên",
+      "to": "Ngũ Khí Hướng Nguyên"
+    },
+    {
+      "from": "gia tộc Jin",
+      "to": "Tộc Kim"
+    },
+    {
+      "from": "Tộc Jin",
+      "to": "Tộc Kim"
+    },
+    {
+      "from": "Jin Clan",
+      "to": "Tộc Kim"
+    },
+    {
+      "from": "họ Jin",
+      "to": "Tộc Kim"
+    },
+    {
+      "from": "Hồ Thiên",
+      "to": "Thiên Hồ"
+    },
+    {
+      "from": "Heavenly Lake",
+      "to": "Thiên Hồ"
+    },
+    {
+      "from": "Khí Gang",
+      "to": "Cương Khí"
+    },
+    {
+      "from": "Gang Qi",
+      "to": "Cương Khí"
+    },
+    {
+      "from": "Palace of Martial Extremity",
+      "to": "Võ Cực Điện"
+    },
+    {
+      "from": "Transcending Cultivation Formation",
+      "to": "Việt Tu Trận"
+    },
+    {
+      "from": "越修陣",
+      "to": "Việt Tu Trận"
+    },
+    {
+      "from": "Azure Tiger Saint",
+      "to": "Thanh Hổ Thánh"
+    },
+    {
+      "from": "Thánh Hổ Xanh",
+      "to": "Thanh Hổ Thánh"
+    },
+    {
+      "from": "đại sư đỉnh phong",
+      "to": "cao thủ Cực Cảnh"
+    },
+    {
+      "from": "cao thủ đỉnh phong",
+      "to": "cao thủ Cực Cảnh"
+    },
+    {
+      "from": "peak master",
+      "to": "cao thủ Cực Cảnh"
+    },
+    {
+      "from": "Dantian",
+      "to": "Đan Điền"
+    },
+    {
+      "from": "Ghi Chép Vượt Qua Tu Chân và Hết Sức Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Ức Vượt Qua Tu Chân Và Hết Hồn Hết Vía",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Hồn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Sức Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Sự Vượt Qua Tu Đạo và Hết Sức Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ Nghệ",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Mất Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Ký Sự Vượt Qua Tu Đạo Và Vượt Qua Võ Lâm",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Tu Luyện Vượt Qua và Cạn",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Hình Thành Vượt Qua Tu Chân",
+      "to": "Việt Tu Trận"
+    },
+    {
+      "from": "Trận hình Vượt Qua Tu Đạo",
+      "to": "Việt Tu Trận"
+    },
+    {
+      "from": "Trận Pháp Bước Qua Tu Chân",
+      "to": "Việt Tu Trận"
+    },
+    {
+      "from": "trận pháp Tu Chân",
+      "to": "Việt Tu Trận"
+    },
+    {
+      "from": "vũ trụ Đỉnh Phong",
+      "to": "Cực Cảnh"
+    },
+    {
+      "from": "giai đoạn trung kỳ Đỉnh Phong",
+      "to": "trung kỳ Cực Cảnh"
+    },
+    {
+      "from": "giai đoạn trung cấp Đỉnh Phong",
+      "to": "trung cấp Cực Cảnh"
+    },
+    {
+      "from": "lên Đỉnh Phong",
+      "to": "lên Cực Cảnh"
+    },
+    {
+      "from": "ở Đỉnh Phong",
+      "to": "ở Cực Cảnh"
+    },
+    {
+      "from": "của Đỉnh Phong",
+      "to": "của Cực Cảnh"
+    }
   ],
   "blocking_patterns": [
     {
@@ -217,25 +891,81 @@
       "pattern": "\\bhồi phục\\b",
       "flags": "i",
       "label": "hồi phục",
-      "genres": ["korean_cultivation", "korean_cultivation_regressor"]
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "id": "trong_sinh",
       "pattern": "\\btrọng sinh\\b",
       "flags": "i",
       "label": "trọng sinh",
-      "genres": ["korean_cultivation", "korean_cultivation_regressor"]
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
-    {"id": "cac_may", "pattern": "\\bcác mày\\b", "flags": "i", "label": "các mày"},
-    {"id": "hon_loan_am_thanh", "pattern": "\\bhỗn loạn âm thanh\\b", "flags": "i", "label": "hỗn loạn âm thanh"},
-    {"id": "go_ma_lai", "pattern": "\\bgò má lại\\b", "flags": "i", "label": "gò má lại"},
-    {"id": "quoc_gia_nhan_the", "pattern": "\\bquốc gia nhân thế\\b", "flags": "i", "label": "quốc gia nhân thế"},
-    {"id": "can_co_tinh_than", "pattern": "\\bcăn cơ tinh thần\\b", "flags": "i", "label": "căn cơ tinh thần"},
-    {"id": "than_thuc_thanh", "pattern": "\\b(?:ý )?Thần Thức thánh\\b|\\bthần thức thánh\\b", "flags": "i", "label": "Thần Thức thánh"},
-    {"id": "anh_nang_typo", "pattern": "\\bánh năng ban ngày\\b", "flags": "i", "label": "ánh năng ban ngày"},
-    {"id": "mua_long", "pattern": "\\bmua lòng\\b", "flags": "i", "label": "mua lòng"},
-    {"id": "cac_ban_thuong_dan", "pattern": "\\bcác bạn thường dân\\b", "flags": "i", "label": "các bạn thường dân"},
-    {"id": "gioi_tren", "pattern": "\\bGiới Trên\\b", "flags": "", "label": "Giới Trên"}
+    {
+      "id": "cac_may",
+      "pattern": "\\bcác mày\\b",
+      "flags": "i",
+      "label": "các mày"
+    },
+    {
+      "id": "hon_loan_am_thanh",
+      "pattern": "\\bhỗn loạn âm thanh\\b",
+      "flags": "i",
+      "label": "hỗn loạn âm thanh"
+    },
+    {
+      "id": "go_ma_lai",
+      "pattern": "\\bgò má lại\\b",
+      "flags": "i",
+      "label": "gò má lại"
+    },
+    {
+      "id": "quoc_gia_nhan_the",
+      "pattern": "\\bquốc gia nhân thế\\b",
+      "flags": "i",
+      "label": "quốc gia nhân thế"
+    },
+    {
+      "id": "can_co_tinh_than",
+      "pattern": "\\bcăn cơ tinh thần\\b",
+      "flags": "i",
+      "label": "căn cơ tinh thần"
+    },
+    {
+      "id": "than_thuc_thanh",
+      "pattern": "\\b(?:ý )?Thần Thức thánh\\b|\\bthần thức thánh\\b",
+      "flags": "i",
+      "label": "Thần Thức thánh"
+    },
+    {
+      "id": "anh_nang_typo",
+      "pattern": "\\bánh năng ban ngày\\b",
+      "flags": "i",
+      "label": "ánh năng ban ngày"
+    },
+    {
+      "id": "mua_long",
+      "pattern": "\\bmua lòng\\b",
+      "flags": "i",
+      "label": "mua lòng"
+    },
+    {
+      "id": "cac_ban_thuong_dan",
+      "pattern": "\\bcác bạn thường dân\\b",
+      "flags": "i",
+      "label": "các bạn thường dân"
+    },
+    {
+      "id": "gioi_tren",
+      "pattern": "\\bGiới Trên\\b",
+      "flags": "",
+      "label": "Giới Trên"
+    }
   ],
   "style_warning_patterns": [
     {
@@ -249,7 +979,10 @@
     "Giọng mềm, mượt, dễ nghe TTS — tránh câu dịch máy khô cứng.",
     {
       "text": "Regressor/tu tiên Korea: dùng hồi quy cho regression (KHÔNG hồi phục healing, KHÔNG trọng sinh). KHÔNG đổi Triệu Hồi/triệu hồi (summon) thành hồi quy — khác nghĩa.",
-      "genres": ["korean_cultivation", "korean_cultivation_regressor"]
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     "Lời thoại thù địch số nhiều: bọn mày (KHÔNG các mày).",
     "Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — KHÔNG để nguyên tiếng Anh.",
