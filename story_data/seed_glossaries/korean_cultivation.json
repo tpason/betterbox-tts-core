@@ -480,8 +480,6 @@
       "khôi phục",
       "Phục Hồi",
       "hồi sinh",
-      "quay trở lại",
-      "Return",
       "Rebirth"
     ],
     "meaning": "trở về thời điểm trước — khác đầu thai (reincarnation)",
@@ -1679,11 +1677,229 @@
     "meaning": "thiên kiếp khi đột phá cảnh giới — sét trời trừng phạt tu sĩ"
   },
   {
-    "source_terms": ["Meridian", "Meridians", "經脈", "经脉"],
-    "canonical_vi": "Kinh Mạch",
+    "source_terms": ["Hand Seal", "Hand Seals", "hand seal", "hand seals", "결인", "手印", "Seal Gesture"],
+    "canonical_vi": "Ấn Quyết",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Mạch Kinh", "Đường Kinh", "Meridian"],
-    "meaning": "đường linh khí tuần hoàn trong cơ thể tu sĩ"
+    "wrong_translations": ["Thế Kí", "Thế Kỷ", "thế kí", "thế kỷ", "Thế Kỉ", "Century"],
+    "variants": ["Kết Ấn", "ấn quyết", "kết ấn"],
+    "meaning": "hand seal tu tiên — ấn quyết/kết ấn, KHÔNG phải thế kỷ/thế kí"
+  },
+  {
+    "source_terms": ["Mr. Kim", "Director Kim", "Kim Young-hoon"],
+    "canonical_vi": "Giám đốc Kim",
+    "kind": "name",
+    "priority": true,
+    "wrong_translations": [
+      "Ông Kim",
+      "Tiến Sĩ Kim",
+      "Tiến sĩ Kim"
+    ],
+    "meaning": "Nhân vật trẻ/trung niên văn phòng — không gọi Ông/Tiến sĩ; dùng chức danh Giám đốc Kim (Kim Young-hoon)"
+  },
+  {
+    "source_terms": ["Manager Kim", "Kim Yeon", "Ms. Kim"],
+    "canonical_vi": "Kim Yeon",
+    "kind": "name",
+    "priority": true,
+    "wrong_translations": [
+      "Bà Kim Yeon",
+      "Bà Kim"
+    ],
+    "meaning": "Kim Yeon còn trẻ — không gọi Bà Kim; dùng tên hoặc Quản lý Kim Yeon"
+  },
+  {
+    "source_terms": ["Seo Eun-hyun", "Deputy Manager Seo", "Mr. Seo"],
+    "canonical_vi": "Seo Eun-hyun",
+    "kind": "name",
+    "priority": true,
+    "wrong_translations": [
+      "Ông Seo Eun-hyun",
+      "Ông Seo"
+    ],
+    "meaning": "MC còn trẻ — không gọi Ông Seo"
+  },
+  {
+    "source_terms": ["Jeon Myeong-hoon", "Section Chief Jeon", "Mr. Jeon"],
+    "canonical_vi": "Trưởng phòng Jeon",
+    "kind": "name",
+    "priority": true,
+    "wrong_translations": [
+      "Ông Jeon Myeong-hoon",
+      "Ông Jeon"
+    ],
+    "meaning": "Trưởng phòng Jeon — không gọi Ông Jeon (nghe như người già)"
+  },
+  {
+    "source_terms": ["Chief Oh", "Oh Hyun-seok", "Mr. Oh"],
+    "canonical_vi": "Giám đốc Oh",
+    "kind": "name",
+    "priority": true,
+    "wrong_translations": [
+      "Ông Oh Hyun-seok",
+      "Ông Oh"
+    ],
+    "meaning": "Oh Hyun-seok — dùng chức danh, không Ông Oh"
+  },
+  {
+    "source_terms": ["Sea Dragon King", "Seo Hweol"],
+    "canonical_vi": "Vua Hải Long",
+    "kind": "name",
+    "priority": true,
+    "wrong_translations": [
+      "Vương Hải Long",
+      "Vương Hải Long Seo Hweol"
+    ],
+    "variants": ["Hải Long Vương", "Vua Hải Long Seo Hweol"],
+    "meaning": "Sea Dragon King = Vua Hải Long / Hải Long Vương (đúng) — không đảo thành họ Vương; KHÔNG rút thành chỉ 'Hải Long'"
+  },
+  {
+    "source_terms": ["hunchbacked old man", "old man with a hunchback", "hunchback"],
+    "canonical_vi": "ông lão gù lưng",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "người già gù",
+      "người già gù lưng"
+    ],
+    "variants": ["ông già gù lưng", "ông lão lưng gù"],
+    "meaning": "Không rút thành 'người già gù' (cụt). Dùng ông lão gù lưng. Không thêm wrong 'ông lão gù' (prefix của canonical → double)."
+  },
+  {
+    "source_terms": ["buy favor", "buy Director Kim's favor"],
+    "canonical_vi": "lấy lòng",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["mua lòng"],
+    "meaning": "buy favor → lấy lòng (không dịch sát 'mua lòng')"
+  },
+  {
+    "source_terms": ["Spiritual Root", "spiritual roots", "Spirit Root"],
+    "canonical_vi": "Linh Căn",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "căn nguyên tinh thần",
+      "Căn nguyên tinh thần",
+      "căn nguyên thần",
+      "Căn nguyên thần",
+      "Căn Tinh Thần",
+      "Gốc Rễ Tinh Thần",
+      "căn cơ tinh thần",
+      "Căn cơ tinh thần"
+    ],
+    "meaning": "spiritual root = Linh Căn (靈根), không dịch sát tinh thần/căn nguyên/căn cơ"
+  },
+  {
+    "source_terms": ["Upper Realm"],
+    "canonical_vi": "Thượng Giới",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Giới Trên",
+      "Thế Giới Trên",
+      "Thế Giới Cao Cấp"
+    ],
+    "variants": ["Thiên Giới"],
+    "meaning": "Upper Realm → Thượng Giới (hoặc Thiên Giới). Không dùng Giới Trên / Thế Giới Cao Cấp."
+  },
+  {
+    "source_terms": ["mortals", "mortal", "you mortals"],
+    "canonical_vi": "phàm nhân",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "các bạn thường dân"
+    ],
+    "meaning": "mortal (凡人) trong tu tiên = phàm nhân. Tránh 'các bạn thường dân' (register đời thường)."
+  },
+  {
+    "source_terms": ["wrinkled his brow", "wrinkle his brow", "furrowed his brow"],
+    "canonical_vi": "nhíu mày",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "gò má lại"
+    ],
+    "variants": ["cau mày", "nhăn trán"],
+    "meaning": "wrinkled brow → nhíu mày/cau mày. Không dịch thành gò má lại."
+  },
+  {
+    "source_terms": ["you guys", "you lot"],
+    "canonical_vi": "bọn mày",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["các mày"],
+    "meaning": "Plural hostile 'you' → bọn mày (không 'các mày')."
+  },
+  {
+    "source_terms": ["cacophony of sounds", "cacophony"],
+    "canonical_vi": "tiếng ồn hỗn độn",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["hỗn loạn âm thanh"],
+    "variants": ["âm thanh hỗn độn", "tiếng động hỗn loạn"],
+    "meaning": "cacophony → tiếng ồn hỗn độn (không calque 'hỗn loạn âm thanh')."
+  },
+  {
+    "source_terms": ["mortal nation", "mortal's nation", "mortal world nation"],
+    "canonical_vi": "quốc gia phàm nhân",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["quốc gia nhân thế"],
+    "meaning": "mortal nation → quốc gia phàm nhân (không 'nhân thế')."
+  },
+  {
+    "source_terms": ["divine consciousness", "divine sense", "神识"],
+    "canonical_vi": "thần thức",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "Thần Thức thánh",
+      "ý Thần Thức thánh",
+      "thần thức thánh"
+    ],
+    "variants": ["Thần Thức"],
+    "meaning": "divine sense/consciousness = thần thức. Không nhân đôi 'thánh' từ divine."
+  },
+  {
+    "source_terms": ["Deputy Manager"],
+    "canonical_vi": "Phó quản lý",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Deputy Manager", "Phó Manager"],
+    "meaning": "Việt hóa chức danh — không để nguyên tiếng Anh."
+  },
+  {
+    "source_terms": ["Section Chief"],
+    "canonical_vi": "Trưởng phòng",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Section Chief"],
+    "meaning": "Việt hóa chức danh."
+  },
+  {
+    "source_terms": ["Manager"],
+    "canonical_vi": "Quản lý",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Manager"],
+    "meaning": "Việt hóa chức danh. Manager Kim → ưu tiên tên/Quản lý Kim theo entry riêng."
+  },
+  {
+    "source_terms": ["Director"],
+    "canonical_vi": "Giám đốc",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Director"],
+    "meaning": "Việt hóa chức danh."
+  },
+    {
+    "source_terms": ["broad daylight", "daylight"],
+    "canonical_vi": "ánh nắng ban ngày",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["ánh năng ban ngày"],
+    "meaning": "Typo fix: năng→nắng. 'ánh nắng ban ngày' là đúng cho broad daylight."
   }
 ]

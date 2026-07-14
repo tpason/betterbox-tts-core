@@ -21,6 +21,16 @@ from genre_prompts import (
     load_char_map,
     parse_aliases,
 )
+from ollama_context import (
+    OllamaContextMetrics,
+    OllamaContextTracker,
+    cap_repair_hints,
+    log_prompt_eval,
+    pre_call_over_budget,
+    should_retry_compact_context,
+    warn_pre_call_budget,
+    with_think,
+)
 from story_memory import (
     apply_seed_glossary_replacements,
     apply_story_memory_replacements,
@@ -336,14 +346,21 @@ def build_messages(
     story_memory_context: str = "",
     no_think: bool = True,
     repair_hints: str = "",
+    char_map_max_chars: int = 4500,
+    preceding_max_chars: int = 0,
 ) -> list[dict[str, str]]:
+    scoped_preceding = preceding_context
+    if preceding_max_chars > 0 and scoped_preceding:
+        scoped_preceding = _tail_context(scoped_preceding, preceding_max_chars)
+    scoped_hints = cap_repair_hints(repair_hints)
     focused_char_map = filter_char_map_for_text(
         char_map,
-        f"{preceding_context}\n\n{text}".strip(),
+        f"{scoped_preceding}\n\n{text}".strip(),
+        max_total_chars=char_map_max_chars,
     ) if char_map else ""
     if model.startswith("translategemma"):
         addendum_en = get_translate_genre_addendum(genre, for_english_model=True)
-        template = TRANSLATEGEMMA_WITH_CONTEXT_TEMPLATE if preceding_context else TRANSLATEGEMMA_TEMPLATE
+        template = TRANSLATEGEMMA_WITH_CONTEXT_TEMPLATE if scoped_preceding else TRANSLATEGEMMA_TEMPLATE
         priority_parts = [f"Vietnamese address policy, highest priority:\n{VIETNAMESE_ADDRESS_POLICY_EN}"]
         if addendum_en:
             priority_parts.append(f"Genre rules:\n{addendum_en}")
@@ -356,7 +373,7 @@ def build_messages(
             )
         content = template.format(
             priority_context="\n\n".join(priority_parts),
-            preceding_context=preceding_context,
+            preceding_context=scoped_preceding,
             text=text,
         )
         return [{"role": "user", "content": content}]
@@ -381,18 +398,18 @@ def build_messages(
         if src_para_count >= 3 else ""
     )
 
-    if repair_hints:
+    if scoped_hints:
         preceding_section = (
-            f"\nNgữ cảnh đoạn trước (CHỈ tham khảo, không dịch lại):\n---\n{preceding_context}\n---\n"
-            if preceding_context else ""
+            f"\nNgữ cảnh đoạn trước (CHỈ tham khảo, không dịch lại):\n---\n{scoped_preceding}\n---\n"
+            if scoped_preceding else ""
         )
         user_content = TRANSLATE_REPAIR_TEMPLATE.format(
-            repair_hints=repair_hints, preceding_section=preceding_section, text=para_hint + text
+            repair_hints=scoped_hints, preceding_section=preceding_section, text=para_hint + text
         )
     else:
         user_content = (
-            QWEN_USER_WITH_CONTEXT_TEMPLATE.format(preceding_context=preceding_context, text=para_hint + text)
-            if preceding_context
+            QWEN_USER_WITH_CONTEXT_TEMPLATE.format(preceding_context=scoped_preceding, text=para_hint + text)
+            if scoped_preceding
             else QWEN_USER_TEMPLATE.format(text=para_hint + text)
         )
     if no_think and "qwen3" in model.lower():
@@ -419,12 +436,30 @@ def call_ollama(
     session: requests.Session | None = None,
     no_think: bool = True,
     repair_hints: str = "",
-) -> str:
+    label: str = "translate",
+    ctx_tracker: OllamaContextTracker | None = None,
+    char_map_max_chars: int = 4500,
+    preceding_max_chars: int = 0,
+) -> tuple[str, OllamaContextMetrics]:
     url = base_url.rstrip("/") + "/api/chat"
+    messages = build_messages(
+        model,
+        text,
+        genre,
+        char_map,
+        preceding_context,
+        story_memory_context,
+        no_think=no_think,
+        repair_hints=repair_hints,
+        char_map_max_chars=char_map_max_chars,
+        preceding_max_chars=preceding_max_chars,
+    )
+    est_chars = sum(len(m.get("content", "")) for m in messages)
+    warn_pre_call_budget(messages, num_ctx, label)
     payload: dict[str, Any] = {
         "model": model,
         "stream": False,
-        "messages": build_messages(model, text, genre, char_map, preceding_context, story_memory_context, no_think=no_think, repair_hints=repair_hints),
+        "messages": messages,
         "options": {
             "temperature": temperature,
             "num_ctx": num_ctx,
@@ -432,21 +467,32 @@ def call_ollama(
         },
         "keep_alive": keep_alive,
     }
+    if no_think:
+        payload = with_think(payload, False)
 
     last_error: Exception | None = None
+    last_metrics = OllamaContextMetrics(prompt_eval_count=0, num_ctx=num_ctx, estimated_chars=est_chars)
     for attempt in range(1, retries + 1):
         try:
             client = session or requests
+            print(
+                f"[OLLAMA] translate → {model} ({len(text)} chars, timeout={timeout}s, attempt {attempt}/{retries})",
+                flush=True,
+            )
             response = client.post(url, json=payload, timeout=timeout)
             if response.status_code >= 400:
                 raise RuntimeError(
                     f"HTTP {response.status_code} from Ollama {url}: {response.text[:1000]}"
                 )
             data = response.json()
+            metrics = log_prompt_eval(data, num_ctx, label, estimated_chars=est_chars)
+            last_metrics = metrics
+            if ctx_tracker is not None:
+                ctx_tracker.record(metrics)
             content = data.get("message", {}).get("content", "")
             if not content.strip():
                 raise ValueError(f"Ollama trả về rỗng: {json.dumps(data, ensure_ascii=False)[:500]}")
-            return clean_model_output(content)
+            return clean_model_output(content), metrics
         except Exception as exc:
             last_error = exc
             print(f"[WARN] Ollama error attempt {attempt}/{retries}: {exc}")
@@ -565,9 +611,10 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
     max_quality_retries = getattr(args, "max_quality_retries", 2)
     # Chapter-level repair hints từ quality gate (re-run sau khi gate fail) —
     # seed vào mọi chunk để lần dịch lại có chỉ dẫn sửa cụ thể.
-    chapter_hints = str(getattr(args, "chapter_repair_hints", "") or "")
+    chapter_hints = cap_repair_hints(str(getattr(args, "chapter_repair_hints", "") or ""))
     if chapter_hints:
         print(f"[REPAIR] chapter-level hints active:\n{chapter_hints}")
+    smc_default = int(getattr(args, "story_memory_max_chars", 2800) or 2800)
     with requests.Session() as session:
         for idx, chunk in enumerate(chunks, start=1):
             print(f"[{idx}/{len(chunks)}] Translate {len(chunk)} chars with {args.model}" + (f" +ctx={len(preceding_context)}c" if preceding_context else ""))
@@ -579,17 +626,48 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
                 story_id=story_id,
                 story_slug=story_slug,
             )
-            story_memory_context = build_story_memory_prompt(
-                story_memory,
-                f"{preceding_context}\n\n{chunk}".strip(),
-                genre=genre,
-                current_chapter=int(getattr(args, "current_chapter", 0) or 0),
-            )
 
             translated = ""
             repair_hints_for_chunk = chapter_hints
-            for q_attempt in range(max_quality_retries + 1):
-                raw_translated = call_ollama(
+
+            def _call_translate(
+                *,
+                compact: bool = False,
+                smc_max: int = 0,
+                char_map_max: int = 4500,
+                preceding_max: int = 0,
+            ) -> tuple[str, OllamaContextMetrics]:
+                smc_limit = smc_max or (min(1800, smc_default) if compact else smc_default)
+                story_memory_context = build_story_memory_prompt(
+                    story_memory,
+                    f"{preceding_context}\n\n{chunk}".strip(),
+                    genre=genre,
+                    current_chapter=int(getattr(args, "current_chapter", 0) or 0),
+                    max_chars=smc_limit,
+                )
+                probe = build_messages(
+                    args.model,
+                    chunk,
+                    genre,
+                    char_map,
+                    preceding_context,
+                    story_memory_context,
+                    repair_hints=repair_hints_for_chunk,
+                    char_map_max_chars=char_map_max if compact else 4500,
+                    preceding_max_chars=preceding_max if compact else 0,
+                )
+                if pre_call_over_budget(probe, args.num_ctx) and not compact:
+                    print("[CTX_COMPACT] translate pre-call over budget → smaller glossary/char-map")
+                    _tracker = getattr(args, "ctx_tracker", None)
+                    if _tracker is not None:
+                        _tracker.record_compact()
+                    return _call_translate(
+                        compact=True,
+                        smc_max=min(1800, smc_default),
+                        char_map_max=2800,
+                        preceding_max=800,
+                    )
+                out, metrics = call_ollama(
                     base_url=args.ollama_url,
                     model=args.model,
                     text=chunk,
@@ -604,7 +682,49 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
                     story_memory_context=story_memory_context,
                     session=session,
                     repair_hints=repair_hints_for_chunk,
+                    label=f"translate {idx}/{len(chunks)}",
+                    ctx_tracker=getattr(args, "ctx_tracker", None),
+                    char_map_max_chars=char_map_max if compact else 4500,
+                    preceding_max_chars=preceding_max if compact else 0,
                 )
+                if (
+                    should_retry_compact_context(metrics)
+                    and not compact
+                ):
+                    print(f"[CTX_RETRY] translate prompt_eval {metrics.eval_pct}% → retry compact")
+                    _tracker = getattr(args, "ctx_tracker", None)
+                    if _tracker is not None:
+                        _tracker.record_compact()
+                    return _call_translate(
+                        compact=True,
+                        smc_max=min(1800, smc_default),
+                        char_map_max=2800,
+                        preceding_max=800,
+                    )
+                return out, metrics
+
+            try:
+                from term_alignment_check import build_proactive_term_anchor_hints
+                from check_translation_quality import _count_dialogue_lines
+
+                proactive = build_proactive_term_anchor_hints(chunk, genre=genre)
+                dlg_in = _count_dialogue_lines(chunk)
+                if dlg_in >= 5:
+                    dlg_hint = (
+                        f"Giữ đủ thoại: đoạn nguồn có ~{dlg_in} dòng thoại (quotes/—) — "
+                        "bản dịch cần tương đương, không gộp hết vào văn kể."
+                    )
+                    proactive = "\n".join(filter(None, [proactive, f"- {dlg_hint}"]))
+                if proactive:
+                    repair_hints_for_chunk = cap_repair_hints(
+                        "\n".join(
+                            filter(None, [repair_hints_for_chunk, f"Thuật ngữ bắt buộc:\n{proactive}"])
+                        )
+                    )
+            except ImportError:
+                pass
+            for q_attempt in range(max_quality_retries + 1):
+                raw_translated, _metrics = _call_translate()
 
                 # Check priority glossary violations on raw output → add to retry hints
                 # (after replacement they'd be fixed, but we want the model to learn)
@@ -613,7 +733,9 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
                     if priority_hints:
                         print(f"[GLOSSARY_RETRY] chunk {idx}/{len(chunks)} attempt {q_attempt + 1}: {len(priority_hints)} term violation(s)")
                         glossary_hint = "Thuật ngữ sai phải sửa:\n" + "\n".join(priority_hints[:8])
-                        repair_hints_for_chunk = "\n".join(filter(None, [repair_hints_for_chunk, glossary_hint]))
+                        repair_hints_for_chunk = cap_repair_hints(
+                            "\n".join(filter(None, [repair_hints_for_chunk, glossary_hint]))
+                        )
                         continue
 
                 translated = apply_story_memory_replacements(raw_translated, story_memory)
@@ -637,7 +759,9 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
                         else:
                             print(f"[QUALITY_RETRY] translate chunk {idx}/{len(chunks)} attempt {q_attempt + 1}: {blocking}")
                             chunk_hints = "\n".join(f"- {_trans_repair_hint(i)}" for i in blocking)
-                            repair_hints_for_chunk = "\n".join(filter(None, [chapter_hints, chunk_hints]))
+                            repair_hints_for_chunk = cap_repair_hints(
+                                "\n".join(filter(None, [chapter_hints, chunk_hints]))
+                            )
                             continue
                 break
 
@@ -661,6 +785,26 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
             print(f"  - ... {len(memory_issues) - 12} more")
         if getattr(args, "fail_on_story_memory_issues", False):
             raise RuntimeError(f"Story memory QA failed for {input_path.name}: {memory_issues[:5]}")
+    learn_issues = list(memory_issues)
+    if _TRANS_QUALITY_AVAILABLE:
+        t_q = _trans_check_quality(final_text, genre=genre, char_map_path=char_map_file)
+        learn_issues.extend(t_q)
+    sid = str(getattr(args, "story_id", "") or "")
+    if sid and learn_issues:
+        try:
+            from quality_catchup import persist_quality_learnings
+
+            persist_quality_learnings(
+                story_id=sid,
+                slug=str(getattr(args, "story_slug", "") or ""),
+                story_memory_dir=str(getattr(args, "story_memory_dir", "") or ""),
+                genre=genre,
+                chapter_number=int(getattr(args, "current_chapter", 0) or 0),
+                issues=learn_issues,
+                corrections=all_corrections,
+            )
+        except ImportError:
+            pass
     output_path.write_text(final_text + "\n", encoding="utf-8")
     print(f"Đã lưu: {output_path}")
     _sync_translated_to_db(input_path, output_path, final_text)
@@ -784,8 +928,15 @@ def _single_pass_call(
     payload: dict[str, Any],
     timeout: int,
     retries: int,
+    *,
+    num_ctx: int = 0,
+    label: str = "single-pass",
 ) -> tuple[str, int]:
     """Returns (output_text, prompt_eval_count). Raises RuntimeError after retries."""
+    messages = payload.get("messages") or []
+    est_chars = sum(len(str(m.get("content") or "")) for m in messages)
+    if num_ctx > 0:
+        warn_pre_call_budget(messages, num_ctx, label)
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
@@ -793,10 +944,12 @@ def _single_pass_call(
             if response.status_code >= 400:
                 raise RuntimeError(f"HTTP {response.status_code}: {response.text[:500]}")
             data = response.json()
+            metrics = log_prompt_eval(data, num_ctx, label, estimated_chars=est_chars) if num_ctx else None
+            prompt_eval = metrics.prompt_eval_count if metrics else int(data.get("prompt_eval_count") or 0)
             content = data.get("message", {}).get("content", "")
             if not content.strip():
                 raise ValueError(f"Ollama trả về rỗng: {json.dumps(data)[:300]}")
-            return clean_model_output(content), int(data.get("prompt_eval_count") or 0)
+            return clean_model_output(content), prompt_eval
         except Exception as exc:
             last_error = exc
             print(f"[WARN] Single-pass Ollama error attempt {attempt}/{retries}: {exc}")
@@ -819,15 +972,26 @@ def _single_pass_call_with_fallback(
     story_memory_context: str,
     num_ctx: int,
 ) -> str:
-    output, prompt_tokens = _single_pass_call(session, url, payload, args.timeout, args.retries)
+    output, prompt_tokens = _single_pass_call(
+        session, url, payload, args.timeout, args.retries,
+        num_ctx=num_ctx, label=f"single-pass {chunk_idx}/{total_chunks}",
+    )
 
     src_nws = len(re.sub(r"\s+", "", source_chunk))
     out_nws = len(re.sub(r"\s+", "", output))
-    if prompt_tokens:
+    if prompt_tokens and num_ctx:
         ctx_pct = int(prompt_tokens / num_ctx * 100)
-        print(f"[TOKENS] chunk {chunk_idx}/{total_chunks}: prompt_eval={prompt_tokens}/{num_ctx} ({ctx_pct}%)")
+        tracker = getattr(args, "ctx_tracker", None)
+        if tracker is not None:
+            tracker.record(
+                OllamaContextMetrics(
+                    prompt_eval_count=prompt_tokens,
+                    num_ctx=num_ctx,
+                    estimated_chars=0,
+                )
+            )
         if ctx_pct >= 80:
-            print(f"[WARN] prompt_tokens >= 80% of num_ctx={num_ctx} — consider --single-pass-num-ctx")
+            print(f"[WARN] single-pass chunk {chunk_idx}: prompt_eval >= 80% of num_ctx={num_ctx}")
 
     if out_nws >= src_nws * _EN_TO_VI_MIN_RATIO:
         return output
@@ -856,7 +1020,10 @@ def _single_pass_call_with_fallback(
             no_think=True,
         )
         sub_payload = {**payload, "messages": sub_messages}
-        sub_out, _ = _single_pass_call(session, url, sub_payload, args.timeout, args.retries)
+        sub_out, _ = _single_pass_call(
+            session, url, sub_payload, args.timeout, args.retries,
+            num_ctx=num_ctx, label=f"single-pass sub {chunk_idx}/{total_chunks}",
+        )
         sub_nws = len(re.sub(r"\s+", "", sub_out))
         sub_src_nws = len(re.sub(r"\s+", "", sub_chunk))
         if sub_nws < sub_src_nws * _EN_TO_VI_MIN_RATIO:

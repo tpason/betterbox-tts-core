@@ -10,6 +10,7 @@ from typing import Any
 from story_db.story_pipeline_db import repository as repo
 
 from novel_translation.pipeline import PipelineConfig, PipelineResult, translate_chapter
+from ollama_context import cap_repair_hints, resolve_num_ctx, scale_novel_num_ctx
 
 ROOT = Path(__file__).resolve().parents[2]
 STORY_MEMORY_ROOT = ROOT / "story_data" / "story_memory"
@@ -44,26 +45,45 @@ def find_memory_dir(story_id: str, slug: str, story_title: str = "") -> Path | N
     return None
 
 
-def fetch_context_tail(story_id: str, chapter_number: int, *, max_chars: int = 600) -> str:
+def fetch_context_tail(story_id: str, chapter_number: int, *, max_chars: int = 1000) -> str:
+    """Tail from previous chapter — prefer polished VI for voice continuity."""
     if chapter_number <= 1:
         return ""
     row = repo.get_chapter_by_story_number(story_id, chapter_number - 1)
     if not row:
         return ""
-    raw = (row.get("raw_text_content") or "").strip()
-    return raw[-max_chars:] if len(raw) > max_chars else raw
+    text = (row.get("polished_text_content") or row.get("translated_text_content") or row.get("raw_text_content") or "").strip()
+    return text[-max_chars:] if len(text) > max_chars else text
 
 
 def build_pipeline_config(args: argparse.Namespace, *, source_language: str) -> PipelineConfig:
-    model = str(getattr(args, "translate_model", "") or getattr(args, "vi_model", "") or "qwen3:14b")
+    polish = str(getattr(args, "vi_model", "") or getattr(args, "translate_model", "") or "qwen3:14b")
+    translate = str(getattr(args, "translate_model", "") or polish or "qwen3:14b")
+    timeout = int(getattr(args, "timeout", 300) or 300)
+    num_ctx = resolve_num_ctx(getattr(args, "num_ctx", None))
+    layers = scale_novel_num_ctx(num_ctx)
     return PipelineConfig(
         ollama_url=str(getattr(args, "ollama_url", "http://127.0.0.1:11434")),
-        model=model,
+        model=polish,
+        translate_model=translate,
+        polish_model=polish,
         chunk_size=int(getattr(args, "novel_chunk_size", 1800) or 1800),
         source_language=source_language,
         skip_final_qa=bool(getattr(args, "novel_skip_final_qa", False)),
         skip_polish=bool(getattr(args, "novel_skip_polish", False)),
-        repair_hints=str(getattr(args, "chapter_repair_hints", "") or "").strip(),
+        repair_hints=cap_repair_hints(str(getattr(args, "chapter_repair_hints", "") or "").strip()),
+        timeout_translator=timeout,
+        timeout_polisher=timeout,
+        timeout_qa=min(timeout, max(180, timeout // 2)),
+        timeout_final_qa=timeout,
+        timeout_resolver=min(timeout, 180),
+        num_ctx_base=num_ctx,
+        num_ctx_resolver=layers["resolver"],
+        num_ctx_translator=layers["translator"],
+        num_ctx_qa=layers["qa"],
+        num_ctx_polisher=layers["polisher"],
+        num_ctx_final_qa=layers["final_qa"],
+        ctx_tracker=getattr(args, "ctx_tracker", None),
     )
 
 

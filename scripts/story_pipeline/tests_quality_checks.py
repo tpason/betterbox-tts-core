@@ -111,15 +111,21 @@ def test_blocking_split_and_hints() -> None:
             "length_ratio_low:0.45<0.75",
             "structure_drift:paragraphs:3/12",
             "wrong_pronoun:5",
-        ]
+        ],
+        source_language="en",
     )
     check(
-        "not_vietnamese + output_too_short + wrong_pronoun blocking",
-        blocking == ["not_vietnamese", "output_too_short", "wrong_pronoun:5"],
+        "not_vietnamese + output_too_short + wrong_pronoun + length_ratio blocking",
+        blocking == [
+            "not_vietnamese",
+            "output_too_short",
+            "length_ratio_low:0.45<0.75",
+            "wrong_pronoun:5",
+        ],
     )
     check(
-        "length_ratio_low + structure_drift là warnings",
-        warnings == ["length_ratio_low:0.45<0.75", "structure_drift:paragraphs:3/12"],
+        "structure_drift:paragraphs warning on EN source",
+        warnings == ["structure_drift:paragraphs:3/12"],
     )
     short_blocking, short_warnings = run_full_quality_check("ngắn", genre="western_fantasy")
     check("output_too_short block chapter gate", short_blocking == ["output_too_short"])
@@ -391,6 +397,29 @@ def test_untranslated_slang_warning() -> None:
     check("he_thong cho phép HP/MP/EXP", detect_unlocalised_slang(system_text, genre="he_thong") == [])
 
 
+def test_en_title_and_stiff_calque() -> None:
+    print("\n[en_title_leak + stiff_calque]")
+    from check_translation_quality import (
+        detect_en_office_titles,
+        detect_stiff_calques,
+        run_full_quality_check,
+    )
+
+    text = (
+        "Deputy Manager Seo nhìn Manager Kim rồi cau mày. "
+        "Các mày im đi giữa hỗn loạn âm thanh. "
+        "Đây là đoạn tiếng Việt đủ dài để vượt ngưỡng kiểm tra chất lượng cơ bản. "
+    ) * 2
+    check("detect Manager/Deputy Manager", "Manager" in detect_en_office_titles(text))
+    check("detect các mày / hỗn loạn", {"các mày", "hỗn loạn âm thanh"}.issubset(set(detect_stiff_calques(text))))
+    blocking, warnings = run_full_quality_check(text, genre="korean_cultivation")
+    check("en_title_leak blocking", any(i.startswith("en_title_leak") for i in blocking))
+    check("stiff_calque blocking", any(i.startswith("stiff_calque") for i in blocking))
+    check("stiff_calque không chỉ warning", not any(i.startswith("stiff_calque") for i in warnings))
+    blocking_wf, _ = run_full_quality_check(text, genre="mat_the")
+    check("mat_the không block en title", not any(i.startswith("en_title_leak") for i in blocking_wf))
+
+
 def main() -> int:
     test_repeated_content()
     test_completeness()
@@ -400,6 +429,7 @@ def main() -> int:
     test_validate_char_map()
     test_seed_glossary_and_terms()
     test_untranslated_slang_warning()
+    test_en_title_and_stiff_calque()
     print(f"\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

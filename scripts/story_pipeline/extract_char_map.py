@@ -845,6 +845,23 @@ def _bump_char_map_coverage(story_id: str, chapter_num: int) -> None:
         pass
 
 
+def rich_char_map(content: str, *, min_chars: int = 800) -> bool:
+    """True when DB char-map has per-character blocks worth preserving."""
+    text = (content or "").strip()
+    return len(text) >= min_chars and "### " in text
+
+
+def resolve_append_only(existing_content: str, *, append_only: bool, force_rebuild: bool) -> bool:
+    """Default append-only when existing map is rich; full rebuild only with --force-rebuild."""
+    if force_rebuild:
+        return False
+    if append_only:
+        return True
+    if rich_char_map(existing_content):
+        return True
+    return False
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 
 def main() -> None:
@@ -878,6 +895,11 @@ def main() -> None:
         "--append-only",
         action="store_true",
         help="Chỉ thêm nhân vật mới, không ghi đè thông tin đã có.",
+    )
+    parser.add_argument(
+        "--force-rebuild",
+        action="store_true",
+        help="Ghi đè toàn bộ char-map (nguy hiểm nếu đã chỉnh tay). Mặc định: append-only khi map đã có ### nhân vật.",
     )
     parser.add_argument(
         "--arc-name",
@@ -971,6 +993,14 @@ def main() -> None:
     else:
         print("[NEW] char map sẽ được tạo mới trong DB")
 
+    append_only = resolve_append_only(
+        existing_content,
+        append_only=bool(args.append_only),
+        force_rebuild=bool(getattr(args, "force_rebuild", False)),
+    )
+    if append_only and not args.append_only:
+        print("[SAFE] rich char-map in DB → auto append-only (pass --force-rebuild to wipe)")
+
     # Extract characters from each sampled chapter
     all_chars: dict[str, dict[str, Any]] = dict(existing_chars)
     failed = 0
@@ -1017,7 +1047,7 @@ def main() -> None:
         return
 
     # Format output
-    if args.append_only and existing_content and not args.arc_name:
+    if append_only and existing_content and not args.arc_name:
         output_content = append_new_char_sections(existing_content, all_chars, existing_chars, chapter_range)
     else:
         output_content = format_char_map(
@@ -1026,7 +1056,7 @@ def main() -> None:
             story_id=story_id,
             chapter_range=chapter_range,
             arc_name=args.arc_name,
-            existing_content=existing_content if args.append_only or args.arc_name else "",
+            existing_content=existing_content if append_only or args.arc_name else "",
             genre=getattr(args, "genre", ""),
         )
 

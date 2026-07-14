@@ -1208,6 +1208,13 @@ def find_story_memory_quality_issues(text: str, memory: StoryMemory, *, genre: s
             issues.append("dialogue register: lời thoại có `bạn`, dễ là dấu máy dịch trong Korean cultivation; ưu tiên tôi/cậu hoặc ngươi/tên kia theo scene")
         if re.search(r"\b(ngươi|mi)\b", text, flags=re.IGNORECASE) and re.search(r"\b(công ty|giám đốc|trưởng phòng|đồng nghiệp|văn phòng)\b", text, flags=re.IGNORECASE):
             issues.append("register drift: cảnh hiện đại/công sở không nên dùng ngươi/mi")
+        if re.search(
+            r"\b(?:Ông|ông)\s+(?:Seo|Kim|Oh|Jeon|Kang)\b|\b(?:Bà|bà)\s+Kim\b",
+            text,
+        ):
+            issues.append(
+                "register drift: `Ông/Bà + tên` với nhân vật trẻ/văn phòng — dùng chức danh hoặc tên (anh/chị)"
+            )
 
     if re.search(r"(?m)^\"\s*$|^\s*\"\s+", text):
         issues.append("format drift: dấu ngoặc kép bị tách dòng bất thường")

@@ -1,28 +1,27 @@
-"""Tests for term_alignment_check."""
+"""Term alignment auto-fix (regression quay lại → hồi quy)."""
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "story_pipeline"))
+SCRIPT_DIR = Path(__file__).resolve().parents[2] / "scripts" / "story_pipeline"
+sys.path.insert(0, str(SCRIPT_DIR))
 
-from term_alignment_check import check_term_alignment  # noqa: E402
-
-
-def test_hand_seal_forbids_the_ki():
-    source = "After making this short vow, I formed a hand seal."
-    bad_vi = "Sau lời thề, tôi tạo ra một thế kí."
-    issues = check_term_alignment(source, bad_vi, genre="korean_cultivation")
-    assert any("hand_seal" in i for i in issues)
+from term_alignment_check import apply_term_alignment_auto_fixes, check_term_alignment  # noqa: E402
 
 
-def test_hand_seal_allows_an_quyet():
-    source = "I formed a hand seal. The hand seal was activated."
-    good_vi = "Tôi kết một ấn quyết. Ấn quyết được kích hoạt."
-    issues = check_term_alignment(source, good_vi, genre="korean_cultivation")
-    assert not issues
+def test_auto_fix_quay_lai_when_source_has_regression():
+    en = "The Regression power let him return to Monday."
+    vi = "Sức mạnh quay lại giúp anh ta về thứ Hai."
+    fixed, n = apply_term_alignment_auto_fixes(en, vi, genre="korean_cultivation")
+    assert n >= 1
+    assert "quay lại" not in fixed.lower()
+    assert not check_term_alignment(en, fixed, genre="korean_cultivation")
 
 
-def test_no_source_no_issues():
-    assert check_term_alignment("", "thế kí trong văn bản.", genre="korean_cultivation") == []
+def test_no_fix_quay_lai_without_regression_source():
+    en = "He turned back and looked at the door."
+    vi = "Anh ta quay lại nhìn cánh cửa."
+    fixed, n = apply_term_alignment_auto_fixes(en, vi, genre="korean_cultivation")
+    assert n == 0
+    assert "quay lại" in fixed

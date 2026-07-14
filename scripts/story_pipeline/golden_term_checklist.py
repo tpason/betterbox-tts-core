@@ -181,3 +181,41 @@ def summarize_golden_findings(findings: list[GoldenFinding]) -> dict[str, int]:
 
 def gate_passed(findings: list[GoldenFinding]) -> bool:
     return not any(f.severity == "blocking" for f in findings)
+
+
+def _case_vi_title(match: re.Match[str], *, title: str, lower: str) -> str:
+    s = match.group(0)
+    if s.isupper():
+        return title.upper()
+    if s[0].isupper():
+        return title
+    return lower
+
+
+# Surfaces that golden checklist blocks but are safe to auto-correct before save.
+_GOLDEN_AUTO_FIX_RULES: list[tuple[re.Pattern[str], str, str]] = [
+    (re.compile(r"\bhồi phục\b", re.IGNORECASE), "Hồi Quy", "hồi quy"),
+    (re.compile(r"\btrọng sinh\b", re.IGNORECASE), "Hồi Quy", "hồi quy"),
+    (re.compile(r"\bTrọng Sinh\b"), "Hồi Quy", "Hồi Quy"),
+    (re.compile(r"\bthế k[íỉỷ]\b", re.IGNORECASE), "Ấn Quyết", "ấn quyết"),
+]
+
+
+def apply_golden_auto_fixes(text: str, *, profile: str = "") -> tuple[str, int]:
+    """Fix known golden forbidden VI surfaces (regressor/cultivation) before save gate."""
+    if not (text or "").strip():
+        return text, 0
+    prof = profile or "korean_cultivation_regressor"
+    if prof not in ("korean_cultivation_regressor", "korean_cultivation"):
+        return text, 0
+    fixed = text
+    changes = 0
+    for pattern, title_form, lower_form in _GOLDEN_AUTO_FIX_RULES:
+        def _repl(m: re.Match[str], t: str = title_form, lo: str = lower_form) -> str:
+            return _case_vi_title(m, title=t, lower=lo)
+
+        new_fixed, n = pattern.subn(_repl, fixed)
+        if n:
+            changes += n
+            fixed = new_fixed
+    return fixed, changes

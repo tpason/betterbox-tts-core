@@ -11,11 +11,10 @@ and should not be silently applied without QA approval.
 """
 from __future__ import annotations
 
-import json
-import re
 from typing import Any
 
 from .context import StoryContext, build_recap_context
+from .llm_json import extract_json_object
 from .segmenter import Chunk, segments_to_source_block
 
 CONFIDENCE_REVIEW_THRESHOLD = 0.70
@@ -116,6 +115,9 @@ def _build_resolver_prompt(
         f"\nSOURCE_CHUNK (chunk_id={chunk.chunk_id}):\n{segments_to_source_block(chunk.segments)}",
         "\nPrevious context tail:\n" + chunk.context_tail if chunk.context_tail else "",
     ]
+    learning = ctx.learning_prompt_block()
+    if learning:
+        user_parts.insert(1, f"\n{learning}")
     user_content = "\n".join(p for p in user_parts if p)
 
     return [
@@ -128,18 +130,8 @@ def _build_resolver_prompt(
 # Runner
 # ---------------------------------------------------------------------------
 
-def _strip_think(text: str) -> str:
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-
-
 def _extract_json(text: str) -> dict[str, Any]:
-    text = _strip_think(text)
-    # Find outermost JSON object
-    start = text.find("{")
-    end = text.rfind("}") + 1
-    if start == -1 or end == 0:
-        raise ValueError("No JSON object found in resolver output")
-    return json.loads(text[start:end])
+    return extract_json_object(text)
 
 
 def run_resolver(
@@ -151,6 +143,7 @@ def run_resolver(
     timeout: int = 120,
     num_ctx: int = 8192,
     keep_alive: str = "10m",
+    ctx_tracker: Any | None = None,
 ) -> dict[str, Any]:
     """Run pronoun/context resolution for one chunk.
 
@@ -172,6 +165,12 @@ def run_resolver(
         },
         "keep_alive": keep_alive,
     }
+    try:
+        from ollama_context import with_think
+
+        payload = with_think(payload, True)
+    except ImportError:
+        pass
 
     try:
         resp = requests.post(
@@ -180,7 +179,21 @@ def run_resolver(
             timeout=timeout,
         )
         resp.raise_for_status()
-        raw = resp.json().get("message", {}).get("content", "")
+        data = resp.json()
+        try:
+            from ollama_context import record_chat_response
+
+            est = sum(len(str(m.get("content") or "")) for m in messages)
+            record_chat_response(
+                data,
+                num_ctx,
+                f"novel-resolver {chunk.chunk_id}",
+                ctx_tracker,
+                estimated_chars=est,
+            )
+        except ImportError:
+            pass
+        raw = data.get("message", {}).get("content", "")
         result = _extract_json(raw)
         result.setdefault("chunk_id", chunk.chunk_id)
         # flag all low-confidence refs

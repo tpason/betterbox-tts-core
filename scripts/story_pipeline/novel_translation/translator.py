@@ -12,11 +12,11 @@ Returns [{line_id, text_vi}] list preserving segment structure.
 """
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
 from .context import StoryContext, GlossaryEntry, CharacterProfile, build_recap_context
+from .llm_json import extract_json_object
 from .segmenter import Chunk, segments_to_source_block
 
 # ---------------------------------------------------------------------------
@@ -36,8 +36,9 @@ Hard rules:
 3. Preserve the literary style described in STYLE_PROFILE.
 4. Do not modernize pronouns or address terms unless STYLE_PROFILE says so.
 5. Preserve paragraph order and line_id mapping.
-6. Do not add notes, headings, explanations, or markdown.
-7. Keep cổ phong/xianxia register when genre requires it.
+6. Dialogue line_ids (kind=dialogue): one utterance per line_id, wrap in Vietnamese quotes "...".
+7. Do not add notes, headings, explanations, or markdown.
+8. Keep cổ phong/xianxia register when genre requires it.
    For genre=western_fantasy: avoid hắn/nàng/lão/y unless specified in PRONOUN_RESOLUTION.
 
 Output strict JSON only:
@@ -104,6 +105,9 @@ def _build_translator_prompt(
         f"\nPRONOUN_RESOLUTION:\n{pronoun_block}",
         "\nPrevious context:\n" + chunk.context_tail if chunk.context_tail else "",
     ]
+    learning = ctx.learning_prompt_block()
+    if learning:
+        user_parts.insert(1, f"\n{learning}")
     hints = (repair_hints or "").strip()
     if hints:
         user_parts.append(f"\nREPAIR_HINTS (fix these from prior failed attempt):\n{hints[:2000]}")
@@ -122,17 +126,8 @@ def _build_translator_prompt(
 # Runner
 # ---------------------------------------------------------------------------
 
-def _strip_think(text: str) -> str:
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-
-
 def _extract_json(text: str) -> dict[str, Any]:
-    text = _strip_think(text)
-    start = text.find("{")
-    end = text.rfind("}") + 1
-    if start == -1 or end == 0:
-        raise ValueError("No JSON object found in translator output")
-    return json.loads(text[start:end])
+    return extract_json_object(text)
 
 
 def run_translator(
@@ -146,6 +141,7 @@ def run_translator(
     num_ctx: int = 32768,
     keep_alive: str = "10m",
     repair_hints: str = "",
+    ctx_tracker: Any | None = None,
 ) -> dict[str, Any]:
     """Run translation draft for one chunk.
 
@@ -170,6 +166,12 @@ def run_translator(
         },
         "keep_alive": keep_alive,
     }
+    try:
+        from ollama_context import with_think
+
+        payload = with_think(payload, False)
+    except ImportError:
+        pass
 
     try:
         resp = requests.post(
@@ -178,7 +180,21 @@ def run_translator(
             timeout=timeout,
         )
         resp.raise_for_status()
-        raw = resp.json().get("message", {}).get("content", "")
+        data = resp.json()
+        try:
+            from ollama_context import record_chat_response
+
+            est = sum(len(str(m.get("content") or "")) for m in messages)
+            record_chat_response(
+                data,
+                num_ctx,
+                f"novel-translator {chunk.chunk_id}",
+                ctx_tracker,
+                estimated_chars=est,
+            )
+        except ImportError:
+            pass
+        raw = data.get("message", {}).get("content", "")
         result = _extract_json(raw)
         result.setdefault("chunk_id", chunk.chunk_id)
         result.setdefault("lines", [])

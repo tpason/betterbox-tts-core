@@ -24,6 +24,16 @@ class GoldenTermChecklistTest(unittest.TestCase):
         self.assertFalse(gate_passed(findings))
         self.assertTrue(any("hồi phục" in f.matched for f in findings))
 
+    def test_auto_fix_hoi_phuc(self) -> None:
+        from golden_term_checklist import apply_golden_auto_fixes
+
+        raw = "Anh ta hồi phục về quá khứ. Hồi Phục là chủ đề chính."
+        fixed, n = apply_golden_auto_fixes(raw)
+        self.assertGreaterEqual(n, 2)
+        self.assertNotIn("hồi phục", fixed.lower())
+        findings = run_golden_checklist({"chapter0001": fixed}, check_encouraged=False)
+        self.assertTrue(gate_passed(findings))
+
     def test_ok_hoi_quy(self) -> None:
         chapters = {
             "chapter0001": (

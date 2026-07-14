@@ -393,6 +393,35 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
 
         polished_content = _tmp_output.read_text(encoding="utf-8") if _tmp_output.exists() else None
         if polished_content:
+            try:
+                from story_memory import (
+                    apply_seed_glossary_replacements,
+                    apply_story_memory_replacements,
+                    load_story_memory,
+                )
+                from soft_voice import apply_post_polish_deterministic_fixes
+
+                mem = apply_seed_glossary_replacements(
+                    load_story_memory(story_id=story_id, slug=slug, char_map_file=effective_char_map),
+                    genre,
+                )
+                if genre == "korean_cultivation":
+                    mem = apply_seed_glossary_replacements(mem, "western_fantasy")
+                polished_content = apply_story_memory_replacements(polished_content, mem)
+                polished_content, soft_corr = apply_post_polish_deterministic_fixes(polished_content, genre=genre)
+                if soft_corr:
+                    log(f"[SOFT_FIX] {soft_corr}")
+            except Exception as exc:  # noqa: BLE001
+                log(f"[SOFT_FIX WARN] {exc}")
+            # Model-loop paragraphs — same guard as polish_worker.save path
+            try:
+                from polish_worker import _dedupe_repeated_paragraphs
+
+                polished_content, n_dup = _dedupe_repeated_paragraphs(polished_content or "")
+                if n_dup:
+                    log(f"[DEDUP] removed {n_dup} repeated paragraph(s)")
+            except Exception as exc:  # noqa: BLE001
+                log(f"[DEDUP WARN] {exc}")
             polished_content = format_polished_content(polished_content, {
                 "chapter_title": row.get("chapter_title") or "",
             })

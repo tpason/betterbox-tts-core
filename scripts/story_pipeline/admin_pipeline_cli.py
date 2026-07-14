@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -109,6 +110,8 @@ def cmd_retranslate(args: argparse.Namespace) -> int:
             cmd.append("--force-running")
         if args.dry_run:
             cmd.append("--dry-run")
+        if getattr(args, "confirm", False):
+            cmd.append("--confirm")
         rc = subprocess.call(cmd, cwd=ROOT)
         payload = {"ok": rc == 0, "action": "retranslate", "quality_only": True, "exit_code": rc}
         _emit(payload, as_json=args.json)
@@ -119,7 +122,13 @@ def cmd_retranslate(args: argparse.Namespace) -> int:
         _emit({"ok": True, "action": "retranslate", "count": 0, "chapter_numbers": []}, as_json=args.json)
         return 0
 
-    count = retranslate_bad_chapters(rows, dry_run=args.dry_run, force_running=args.force_running)
+    count = retranslate_bad_chapters(
+        rows,
+        dry_run=args.dry_run,
+        force_running=args.force_running,
+        confirm=bool(getattr(args, "confirm", False)),
+        story_id=str(getattr(args, "story_id", "") or ""),
+    )
     payload = {
         "ok": True,
         "action": "retranslate",
@@ -218,7 +227,11 @@ def cmd_smart_repair(args: argparse.Namespace) -> int:
 
 def cmd_repair(args: argparse.Namespace) -> int:
     """Audit polished chapters → auto route retranslate vs repolish → enqueue jobs."""
-    from scripts.story_pipeline.quality_audit import audit_story_range
+    from scripts.story_pipeline.quality_audit import (
+        audit_story_range,
+        resolve_arc_review_mode,
+        resolve_editor_review_mode,
+    )
 
     summary = audit_story_range(
         args.story_id,
@@ -226,12 +239,23 @@ def cmd_repair(args: argparse.Namespace) -> int:
         to_chapter=args.to_chapter,
         only_needing_audit=args.only_needing_audit,
         limit=args.limit,
-        tiers=(0, 1) if args.no_judge else (0, 1, 2),
+        tiers=(0, 1) if args.no_judge else (0, 1, 2, 3),
         judge_sample=0 if args.no_judge else args.judge_sample,
+        editor_review_mode=resolve_editor_review_mode(
+            getattr(args, "editor_review", ""),
+            no_judge=args.no_judge,
+        ),
+        arc_review_mode=resolve_arc_review_mode(
+            getattr(args, "arc_review", ""),
+            no_judge=args.no_judge,
+            env_default="off",
+        ),
+        arc_window_size=getattr(args, "arc_window", 0),
         repair=True,
         dry_run=args.dry_run,
         ollama_url=args.ollama_url,
         judge_model=args.judge_model,
+        editor_model=getattr(args, "editor_model", "") or "",
     )
     payload = {"ok": True, "action": "repair", **summary}
     _emit(payload, as_json=args.json)
@@ -239,15 +263,23 @@ def cmd_repair(args: argparse.Namespace) -> int:
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    from scripts.story_pipeline.quality_audit import audit_story_range, backfill_priority_stories
+    from scripts.story_pipeline.quality_audit import (
+        audit_story_range,
+        backfill_priority_stories,
+        resolve_arc_review_mode,
+        resolve_editor_review_mode,
+    )
 
     if args.backfill_priority:
         summaries = backfill_priority_stories(
             judge_sample=args.judge_sample,
+            no_judge=args.no_judge,
             repair=args.repair,
             dry_run=args.dry_run,
             limit_per_story=args.limit,
             story_ids=[args.story_id] if args.story_id else None,
+            editor_review_mode=getattr(args, "editor_review", ""),
+            arc_review_mode=getattr(args, "arc_review", ""),
         )
         payload = {"ok": True, "action": "backfill_priority", "summaries": summaries}
         _emit(payload, as_json=args.json)
@@ -259,11 +291,23 @@ def cmd_audit(args: argparse.Namespace) -> int:
         to_chapter=args.to_chapter,
         only_needing_audit=args.only_needing_audit,
         limit=args.limit,
-        judge_sample=args.judge_sample,
+        judge_sample=0 if args.no_judge else args.judge_sample,
+        editor_review_mode=resolve_editor_review_mode(
+            getattr(args, "editor_review", ""),
+            no_judge=args.no_judge,
+            env_default="off",
+        ),
+        arc_review_mode=resolve_arc_review_mode(
+            getattr(args, "arc_review", ""),
+            no_judge=args.no_judge,
+            env_default="off",
+        ),
+        arc_window_size=getattr(args, "arc_window", 0),
         repair=args.repair,
         dry_run=args.dry_run,
         ollama_url=args.ollama_url,
         judge_model=args.judge_model,
+        editor_model=getattr(args, "editor_model", "") or "",
     )
     payload = {"ok": True, "action": "audit", **summary}
     _emit(payload, as_json=args.json)
@@ -459,6 +503,27 @@ def _add_chapter_filters(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="Machine-readable JSON on stdout")
 
 
+def cmd_quality_catchup(args: argparse.Namespace) -> int:
+    """Scan polished chapters and persist quality learnings for future runs."""
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts/story_pipeline/quality_catchup.py"),
+        "--story-id",
+        args.story_id,
+    ]
+    if args.from_chapter:
+        cmd.extend(["--from-chapter", str(args.from_chapter)])
+    if args.to_chapter:
+        cmd.extend(["--to-chapter", str(args.to_chapter)])
+    if args.json:
+        cmd.append("--json")
+    rc = subprocess.call(cmd, cwd=ROOT)
+    if not args.json:
+        return rc
+    _emit({"ok": rc == 0, "action": "quality-catchup", "exit_code": rc}, as_json=True)
+    return rc
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Admin pipeline actions (thin wrapper)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -468,6 +533,11 @@ def main() -> None:
 
     retranslate_p = sub.add_parser("retranslate", help="Reset translate/polish + re-queue jobs")
     _add_chapter_filters(retranslate_p)
+    retranslate_p.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Required for non-dry-run wipe of polished_text_content",
+    )
 
     recrawl_p = sub.add_parser("recrawl-story", help="Request catalog re-crawl via scheduler")
     recrawl_p.add_argument("--story-id", required=True)
@@ -515,11 +585,16 @@ def main() -> None:
     audit_p.add_argument("--only-needing-audit", action="store_true")
     audit_p.add_argument("--limit", type=int, default=0)
     audit_p.add_argument("--judge-sample", type=int, default=5)
+    audit_p.add_argument("--no-judge", action="store_true", help="Tier 0+1 only (no LLM judge/editor/arc)")
     audit_p.add_argument("--repair", action="store_true", help="Enqueue repolish/retranslate for failures")
     audit_p.add_argument("--backfill-priority", action="store_true", help="All priority stories")
     audit_p.add_argument("--dry-run", action="store_true")
     audit_p.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     audit_p.add_argument("--judge-model", default="qwen3:14b")
+    audit_p.add_argument("--editor-review", choices=("off", "failed", "sample", "always"), default="")
+    audit_p.add_argument("--editor-model", default="")
+    audit_p.add_argument("--arc-review", choices=("off", "deterministic", "llm"), default="")
+    audit_p.add_argument("--arc-window", type=int, default=0)
     audit_p.add_argument("--json", action="store_true")
 
     smart_repair_p = sub.add_parser(
@@ -548,7 +623,20 @@ def main() -> None:
     repair_p.add_argument("--dry-run", action="store_true")
     repair_p.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     repair_p.add_argument("--judge-model", default="qwen3:14b")
+    repair_p.add_argument("--editor-review", choices=("off", "failed", "sample", "always"), default="")
+    repair_p.add_argument("--editor-model", default="")
+    repair_p.add_argument("--arc-review", choices=("off", "deterministic", "llm"), default="")
+    repair_p.add_argument("--arc-window", type=int, default=0)
     repair_p.add_argument("--json", action="store_true")
+
+    catchup_p = sub.add_parser(
+        "quality-catchup",
+        help="Learn from quality scan → inject rules into future translate/polish",
+    )
+    catchup_p.add_argument("--story-id", required=True)
+    catchup_p.add_argument("--from-chapter", type=int, default=0)
+    catchup_p.add_argument("--to-chapter", type=int, default=0)
+    catchup_p.add_argument("--json", action="store_true")
 
     args = parser.parse_args()
     handlers = {
@@ -557,6 +645,7 @@ def main() -> None:
         "smart-repair": cmd_smart_repair,
         "repair": cmd_repair,
         "audit": cmd_audit,
+        "quality-catchup": cmd_quality_catchup,
         "recrawl-story": cmd_recrawl_story,
         "recrawl-chapters": cmd_recrawl_chapters,
         "translate-metadata": cmd_translate_metadata,

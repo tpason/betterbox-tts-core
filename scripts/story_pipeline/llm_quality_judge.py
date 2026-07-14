@@ -171,7 +171,17 @@ def judge_chapter_quality(
         "keep_alive": "30m",
     }
     try:
+        from ollama_context import with_think
+
+        payload = with_think(payload, False)
+    except ImportError:
+        pass
+    try:
         http = session or requests
+        print(
+            f"[OLLAMA] judge → {model} (timeout={timeout}s, seed={seed or '?'})",
+            flush=True,
+        )
         response = http.post(f"{ollama_url.rstrip('/')}/api/chat", json=payload, timeout=timeout)
         response.raise_for_status()
         content = response.json().get("message", {}).get("content", "")

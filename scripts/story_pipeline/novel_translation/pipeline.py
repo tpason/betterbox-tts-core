@@ -554,6 +554,18 @@ def translate_chapter(
             if n_golden:
                 log.info("[FINAL_QUALITY] auto-fixed %d golden forbidden surfaces", n_golden)
 
+        # Soft-voice titles/calques before gate so deterministic fixes don't fail then rewrite.
+        try:
+            from scripts.story_pipeline.soft_voice import apply_post_polish_deterministic_fixes
+
+            polished_text, soft_corr = apply_post_polish_deterministic_fixes(
+                polished_text, genre=ctx.genre
+            )
+            if soft_corr:
+                log.info("[FINAL_QUALITY] soft_voice corrections=%s", soft_corr)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("[FINAL_QUALITY] soft_voice auto-fix error: %s", exc)
+
         source_for_quality = "\n\n".join(chunk.source_text for chunk in chunks_to_process)
         try:
             from scripts.story_pipeline.term_alignment_check import apply_term_alignment_auto_fixes

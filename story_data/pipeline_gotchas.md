@@ -93,12 +93,21 @@ Evidence: `run_regressor_watch.sh`, `run_regressor_bulk_auto.sh`, `tests/story_p
 
 ---
 
-## [ollama] Default model qwen3:14b for translate + polish
-Added: 2026-07-07 | Source: seed | Hits: 0
+## [ollama] Default model split: translate 14b + polish qwen3.5:9b
+Added: 2026-07-13 | Source: qwen35_rollout | Hits: 0
 
-Context: Ollama pipeline.
-Guidance: Use `qwen3:14b` for translate and polish unless user explicitly requests another model. Ollama at `http://127.0.0.1:11434`.
-Evidence: `CLAUDE.md` Models section.
+Context: Ollama pipeline after local A/B.
+Guidance: Production defaults stay `POLISH_VI_MODEL=qwen3:14b` and `POLISH_TRANSLATE_MODEL=qwen3:14b`. Opt-in `qwen3.5:9b` only for soft-edit / explicit A/B (`--vi-model`). Do not remove `qwen3:14b` until soft-edit taste passes.
+Evidence: Codex review 2026-07-13; `docker/env.example`, soft_edit_pass.py.
+
+---
+
+## [ollama,qwen3.5] think:false required — /no_think alone is empty
+Added: 2026-07-13 | Source: qwen35_ab_2026-07-13 | Hits: 1
+
+Context: `qwen3.5:9b` chat calls with only `/no_think` in the user prompt.
+Guidance: Set Ollama payload `think: false` via `ollama_context.with_think(payload, False)` for polish/translate/term-fix/judge/editor/recap. Use `think: true` for novel QA/resolver/final_qa. Without this, content is empty and thinking burns thousands of tokens.
+Evidence: Smoke 2026-07-13 — `/no_think` → empty content + eval_count~3500; `think:false` → real prose.
 
 ---
 
@@ -171,3 +180,82 @@ Added: 2026-07-09 | Source: polish_worker | Hits: 3
 Context: Auto-recorded after 3 occurrences (polish_worker).
 Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
 Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=28
+
+---
+
+## [qa,auto] term_alignment:s_ph_:'Thầy'
+Added: 2026-07-10 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=31
+
+---
+
+## [worker,auto] dead_job: novel pipeline: large_en_block:1, chunk_qa:cjk_leakage:CJK characters found in Vietnamese …
+Added: 2026-07-10 | Source: pipeline_watchdog | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (pipeline_watchdog).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=30
+
+---
+
+## [soft_voice,glossary,quality] Soft quality: glossary EN titles are a no-op
+Added: 2026-07-10 | Source: cursor | Hits: 0
+
+Manager/Director left in VI; glossary wrong_translations do not fix/gate because is_overbroad_glossary_surface strips ASCII EN→VI. CTX_COMPACT→fast also dropped soft SYSTEM rules. Fix: soft_voice.py + soft_voice_surfaces.json; inject soft rules into FAST; apply_post_polish_deterministic_fixes on every save. Do not keep adding Manager rows to story glossary.
+
+---
+
+## [qa,auto] repeated_content
+Added: 2026-07-13 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=4
+
+---
+
+## [qa,auto] golden:forbidden:'hồi phục'
+Added: 2026-07-13 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=4
+
+---
+
+## [qa,auto] term_alignment:h_i_quy:'hồi phục'
+Added: 2026-07-13 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=6
+
+---
+
+## [qa,auto] wrong_pronoun:4
+Added: 2026-07-13 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=10
+
+---
+
+## [qa,auto] wrong_pronoun:3
+Added: 2026-07-13 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=5
+
+---
+
+## [qa,auto] stiff_calque:các mày
+Added: 2026-07-14 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=1

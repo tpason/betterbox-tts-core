@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from .context import StoryContext
+from .llm_json import extract_json_object
 from .segmenter import Chunk, segments_to_source_block
 
 PatchRisk = Literal["low", "medium", "high"]
@@ -244,6 +245,25 @@ def run_deterministic_qa(
     return report
 
 
+def drop_violations_fixed_in_lines(report: QAReport, lines: list[dict]) -> None:
+    """Remove violations whose expected surface is present after auto-patch."""
+    by_id = {item.get("line_id"): (item.get("text_vi") or "") for item in lines if item.get("line_id")}
+    kept: list[Violation] = []
+    for v in report.violations:
+        text = by_id.get(v.line_id, "")
+        if not text:
+            kept.append(v)
+            continue
+        expected = (v.expected or "").strip()
+        current = (v.current or "").strip()
+        text_lower = text.lower()
+        if expected and expected.lower() in text_lower and (not current or current.lower() not in text_lower):
+            continue
+        kept.append(v)
+    report.violations = kept
+    report.needs_human_review = any(v.patch_risk == "high" for v in report.violations)
+
+
 # ---------------------------------------------------------------------------
 # Phase B: LLM semantic QA
 # ---------------------------------------------------------------------------
@@ -346,6 +366,7 @@ def run_llm_qa(
     timeout: int = 180,
     num_ctx: int = 16384,
     keep_alive: str = "10m",
+    ctx_tracker: Any | None = None,
 ) -> QAReport:
     """Run LLM semantic QA. Merges findings into existing deterministic report if needed."""
     import requests
@@ -360,6 +381,12 @@ def run_llm_qa(
         "options": {"temperature": 0.05, "top_p": 0.80, "num_ctx": num_ctx},
         "keep_alive": keep_alive,
     }
+    try:
+        from ollama_context import with_think
+
+        payload = with_think(payload, True)
+    except ImportError:
+        pass
 
     try:
         resp = requests.post(
@@ -368,12 +395,22 @@ def run_llm_qa(
             timeout=timeout,
         )
         resp.raise_for_status()
-        raw = _strip_think(resp.json().get("message", {}).get("content", ""))
-        start = raw.find("{")
-        end = raw.rfind("}") + 1
-        if start == -1 or end == 0:
-            raise ValueError("no JSON in QA response")
-        data = json.loads(raw[start:end])
+        data = resp.json()
+        try:
+            from ollama_context import record_chat_response
+
+            est = sum(len(str(m.get("content") or "")) for m in messages)
+            record_chat_response(
+                data,
+                num_ctx,
+                f"novel-qa {chunk.chunk_id}",
+                ctx_tracker,
+                estimated_chars=est,
+            )
+        except ImportError:
+            pass
+        raw = data.get("message", {}).get("content", "")
+        data = extract_json_object(raw)
 
         for v in (data.get("violations") or []):
             report.violations.append(Violation(

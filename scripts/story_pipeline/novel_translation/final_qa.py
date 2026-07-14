@@ -142,13 +142,17 @@ def _build_final_qa_prompt(
             + text_for_review[-3000:]
         )
 
-    user_content = "\n".join([
+    parts = [
         f"GENRE: {ctx.genre}",
         f"CHAPTER: {chapter_number}",
         f"\nCHARACTER_RULES:\n{char_block}",
         f"\nGLOSSARY:\n{glossary_block}",
         f"\nFULL_TRANSLATED_CHAPTER:\n{text_for_review}",
-    ])
+    ]
+    learning = ctx.learning_prompt_block()
+    if learning:
+        parts.insert(2, learning)
+    user_content = "\n".join(parts)
 
     return [
         {"role": "system", "content": _SYSTEM_FINAL_QA},
@@ -171,8 +175,9 @@ def run_final_qa(
     ollama_url: str,
     model: str = "qwen3:14b",
     timeout: int = 300,
-    num_ctx: int = 32768,
+    num_ctx: int = 16384,
     keep_alive: str = "10m",
+    ctx_tracker: Any | None = None,
 ) -> FinalQAReport:
     """Run final holistic QA on the assembled chapter.
 
@@ -198,6 +203,12 @@ def run_final_qa(
         },
         "keep_alive": keep_alive,
     }
+    try:
+        from ollama_context import with_think
+
+        payload = with_think(payload, True)
+    except ImportError:
+        pass
 
     try:
         resp = requests.post(
@@ -206,13 +217,24 @@ def run_final_qa(
             timeout=timeout,
         )
         resp.raise_for_status()
-        raw = _strip_think(resp.json().get("message", {}).get("content", ""))
-        start = raw.find("{")
-        end = raw.rfind("}") + 1
-        if start == -1 or end == 0:
-            raise ValueError("no JSON in final QA response")
+        data = resp.json()
+        try:
+            from ollama_context import record_chat_response
 
-        data = json.loads(raw[start:end])
+            est = sum(len(str(m.get("content") or "")) for m in messages)
+            record_chat_response(
+                data,
+                num_ctx,
+                f"novel-final-qa ch{chapter_number}",
+                ctx_tracker,
+                estimated_chars=est,
+            )
+        except ImportError:
+            pass
+        from .llm_json import extract_json_object
+
+        raw = data.get("message", {}).get("content", "")
+        data = extract_json_object(raw)
         report.verdict = data.get("verdict") or "pass"
         report.overall_notes = data.get("overall_notes") or ""
 

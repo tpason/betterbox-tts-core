@@ -54,3 +54,24 @@ def test_request_chapter_repair_allowed_with_force(monkeypatch):
     out = mod.request_chapter_repair("fake-id", ["judge:mistranslation"])
     assert out.get("ok") is True
     mock_repo.request_quality_repair.assert_called_once()
+
+
+def test_bulk_guard_uses_target_story_metadata(monkeypatch):
+    mod = _load(REMED, "quality_remediation")
+    monkeypatch.delenv("BULK_MODE", raising=False)
+    monkeypatch.delenv("FORCE_QUALITY_REPAIR", raising=False)
+    mock_repo = MagicMock()
+    mock_repo.get_story_by_id.return_value = {"metadata": {"quality_pilot_status": "bulk"}}
+    monkeypatch.setattr(mod, "repo", mock_repo)
+    assert mod._bulk_mode_blocks_repair(story_id="other-story-uuid") is True
+    mock_repo.get_story_by_id.assert_called_once_with("other-story-uuid")
+
+
+def test_bulk_guard_allows_non_bulk_story(monkeypatch):
+    mod = _load(REMED, "quality_remediation")
+    monkeypatch.delenv("BULK_MODE", raising=False)
+    monkeypatch.delenv("FORCE_QUALITY_REPAIR", raising=False)
+    mock_repo = MagicMock()
+    mock_repo.get_story_by_id.return_value = {"metadata": {"quality_pilot_status": "pilot"}}
+    monkeypatch.setattr(mod, "repo", mock_repo)
+    assert mod._bulk_mode_blocks_repair(story_id="pilot-story") is False

@@ -82,6 +82,14 @@ class GenrePromptsTest(unittest.TestCase):
             raw_language="en",
             source_code="wetriedtls",
         )
+        self.assertEqual(genre, GENRE_KOREAN_CULTIVATION)
+
+    def test_reincarnation_cultivation_adds_trong_sinh_not_regressor(self) -> None:
+        genre = infer_genre_from_story_signals(
+            title="My Reincarnation Tale of Cultivation",
+            raw_language="en",
+            source_code="wetriedtls",
+        )
         self.assertEqual(genre, f"{GENRE_KOREAN_CULTIVATION},trong_sinh")
 
     def test_blank_category_wetriedtls_cultivation_not_western_fantasy(self) -> None:
@@ -96,8 +104,30 @@ class GenrePromptsTest(unittest.TestCase):
                 raw_language="en",
                 source_code="wetriedtls",
             ),
-            f"{GENRE_KOREAN_CULTIVATION},trong_sinh",
+            GENRE_KOREAN_CULTIVATION,
         )
+
+    def test_filter_char_map_keeps_leads_off_screen(self) -> None:
+        from genre_prompts import filter_char_map_for_text
+
+        char_map = """## Story voice
+- No hắn/nàng
+
+### Enkrid
+- vai trò: male_lead
+- ngôi thứ ba: anh ta
+
+### Shinar
+- vai trò: female_lead
+- ngôi thứ ba: cô ta
+
+### RandomNpc
+- vai trò: phụ
+- tên: Bob
+"""
+        filtered = filter_char_map_for_text(char_map, "Bob walked into the room.")
+        assert "Enkrid" in filtered or "male_lead" in filtered
+        assert "Shinar" in filtered or "female_lead" in filtered
 
 
 if __name__ == "__main__":

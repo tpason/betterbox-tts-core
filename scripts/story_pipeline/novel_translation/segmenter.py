@@ -297,7 +297,20 @@ def segments_to_source_block(segments: list[Segment]) -> str:
     return "\n".join(lines)
 
 
-def reconstruct_text(translated_lines: list[dict]) -> str:
+def reconstruct_text(
+    translated_lines: list[dict],
+    *,
+    segment_kinds: dict[str, str] | None = None,
+) -> str:
     """Render [{line_id, text_vi}] list back to plain paragraph text."""
-    paragraphs = [item["text_vi"] for item in translated_lines if item.get("text_vi")]
-    return "\n\n".join(p.strip() for p in paragraphs if p.strip())
+    paragraphs: list[str] = []
+    kinds = segment_kinds or {}
+    for item in translated_lines:
+        text = (item.get("text_vi") or "").strip()
+        if not text:
+            continue
+        lid = str(item.get("line_id") or "")
+        if kinds.get(lid) == "dialogue" and not re.match(r'^[""\u201c]', text):
+            text = f'"{text}"' if not text.endswith('"') else text
+        paragraphs.append(text)
+    return "\n\n".join(paragraphs)

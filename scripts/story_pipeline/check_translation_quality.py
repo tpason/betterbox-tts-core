@@ -17,9 +17,14 @@ Quality rules (blocking):
   - wrong_pronoun: dùng hắn/nàng/lão/y trong văn kể (western_fantasy only)
   - large_en_block: đoạn tiếng Anh > 80 chars chưa dịch
 
-Quality rules (warning — chưa block, đang calibrate):
-  - length_ratio_low: output ngắn bất thường so với source (có thể bị tóm tắt/bỏ đoạn)
-  - structure_drift: số đoạn văn / dòng thoại lệch mạnh so với source
+Quality rules (blocking when QUALITY_BLOCK_COMPLETENESS=1, default):
+  - length_ratio_low: output ngắn bất thường so với source
+  - truncated_output: ratio rất thấp (< floor × 0.65)
+  - structure_drift:dialogue_lines: mất >28% dòng thoại (EN, env QUALITY_DIALOGUE_FLOOR_EN)
+  - structure_drift:paragraphs: mất đoạn (non-EN source only)
+
+Quality rules (warning when QUALITY_BLOCK_COMPLETENESS=0 or EN paragraph merge):
+  - structure_drift:paragraphs on EN source (VI gộp đoạn ngắn là bình thường)
   - source_unavailable: không load được source text → không check completeness được
 """
 from __future__ import annotations
@@ -79,23 +84,39 @@ BLOCKING_QUALITY_ISSUES: frozenset[str] = frozenset({
     "cjk_not_translated",
     "repeated_content",
     "large_en_block",
+    "en_title_leak",  # Manager/Director/… còn nguyên trong bản VI
+    "stiff_calque",  # calque/register đã biết (các mày, hỗn loạn âm thanh, …)
     "wrong_pronoun",   # sai đại từ hắn/nàng trong western_fantasy/do_thi/lang_man
     "forbidden_term",  # dùng từ bị cấm trong char map
 })
 
+# Promoted via split_blocking_warnings when QUALITY_BLOCK_COMPLETENESS=1 (default).
+_COMPLETENESS_BLOCKING_PREFIXES = (
+    "length_ratio_low",
+    "truncated_output",
+    "structure_drift:dialogue_lines",
+)
+
 # Length-ratio floors theo ngôn ngữ nguồn: len(polished, no-ws) / len(source, no-ws).
-# Warning-only cho tới khi đo empirical từ known-good chapters và promote
-# `truncated_output` vào BLOCKING_QUALITY_ISSUES. Override qua env:
-#   QUALITY_LENGTH_FLOOR_EN=0.8 QUALITY_LENGTH_FLOOR_ZH=1.3 ...
+# Override qua env: QUALITY_LENGTH_FLOOR_EN=0.8 ...
+# Completeness blocking: QUALITY_BLOCK_COMPLETENESS=1 (default) promotes length_ratio_low,
+# truncated_output, structure_drift:dialogue_lines; paragraphs only for non-EN source.
+_TRUNCATED_OUTPUT_RATIO = float(os.environ.get("QUALITY_TRUNCATED_RATIO", "0.65") or "0.65")
 _LENGTH_RATIO_FLOORS_DEFAULT: dict[str, float] = {
-    "en": 0.75,  # VI thường ~0.9–1.2x EN chars
-    "zh": 1.2,   # VI ~1.5–2.2x ZH chars
+    "en": 0.75,
+    "zh": 1.2,
     "cn": 1.2,
     "ko": 0.8,
     "kr": 0.8,
-    "vi": 0.7,   # polish VI→VI — khớp min_output_ratio fallback hiện có
+    "vi": 0.7,
 }
 _LENGTH_RATIO_FLOOR_FALLBACK = 0.7
+
+
+def completeness_blocking_enabled() -> bool:
+    """When True (default), length/structure completeness issues block save/gate."""
+    raw = os.environ.get("QUALITY_BLOCK_COMPLETENESS", "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
 
 
 def _length_ratio_floor(source_language: str) -> float:
@@ -122,6 +143,21 @@ def issue_to_repair_hint(issue: str) -> str:
         return "Có đoạn văn bị lặp lại — xóa nội dung lặp, giữ mỗi đoạn xuất hiện một lần."
     if base == "large_en_block":
         return "Còn đoạn tiếng Anh chưa dịch — dịch toàn bộ sang tiếng Việt tự nhiên."
+    if base == "en_title_leak":
+        terms = issue.split(":", 1)[1].strip() if ":" in issue else ""
+        return (
+            f"Còn chức danh tiếng Anh ({terms}) — Việt hóa: Manager→Quản lý, Director→Giám đốc, "
+            "Deputy Manager→Phó quản lý, Section Chief→Trưởng phòng."
+            if terms else
+            "Còn chức danh tiếng Anh — Việt hóa (Quản lý/Giám đốc/Trưởng phòng), không để Manager/Director."
+        )
+    if base == "stiff_calque":
+        label = issue.split(":", 1)[1].strip() if ":" in issue else ""
+        return (
+            f"Cụm dịch cứng/calque ({label}) — viết lại tiếng Việt tự nhiên theo glossary."
+            if label else
+            "Còn cụm dịch cứng/calque — viết lại tiếng Việt tự nhiên."
+        )
     if base == "untranslated_slang":
         terms = issue.split(":", 1)[1].strip() if ":" in issue else ""
         return (
@@ -131,6 +167,18 @@ def issue_to_repair_hint(issue: str) -> str:
         )
     if base == "wrong_pronoun":
         return "Dùng sai đại từ hắn/nàng/lão/y cho thể loại này — đổi thành anh ta/cô ấy theo char map."
+    if base == "register drift" or issue.startswith("register drift"):
+        return (
+            "Không dùng ngươi/mi/bổn tọa/lão tử trong western fantasy — "
+            "dùng mày/cậu/tên kia trong thoại; anh ta/cô ấy cho ngôi thứ ba."
+        )
+    if issue.startswith("dialogue register"):
+        return (
+            "Lời thoại không dùng 'bạn' kiểu dịch máy — "
+            "dùng cậu/anh/mày theo quan hệ và khẩu khí nhân vật."
+        )
+    if issue.startswith("term/name drift") or issue.startswith("term drift"):
+        return f"Sửa thuật ngữ theo glossary/char map: {issue}"
     if base == "forbidden_term":
         term = issue[len("forbidden_term:"):].strip() if ":" in issue else ""
         return f"Dùng từ bị cấm {term} — đổi theo char map." if term else "Còn từ bị cấm trong char map — kiểm tra và đổi."
@@ -138,6 +186,9 @@ def issue_to_repair_hint(issue: str) -> str:
         return ("Output ngắn bất thường so với bản gốc — dịch ĐẦY ĐỦ mọi câu, mọi đoạn; "
                 "tuyệt đối không tóm tắt, không bỏ đoạn.")
     if base == "structure_drift":
+        if issue.startswith("structure_drift:dialogue_lines"):
+            return ("Giữ đủ dòng thoại như bản gốc — mỗi câu thoại EN phải có bản dịch "
+                    "tương ứng, không gộp/xóa dialogue.")
         return ("Số đoạn văn/dòng thoại lệch mạnh so với bản gốc — giữ nguyên cấu trúc đoạn "
                 "và đầy đủ các câu thoại của bản gốc.")
     if base == "judge":
@@ -185,6 +236,19 @@ _EN_SLANG_UNIVERSAL = {
     "boss fight", "plot armor", "MC", "FL", "ML", "isekai",
 }
 _EN_SLANG_ALLOWED_IN_SYSTEM = {"HP", "MP", "EXP", "XP", "STR", "AGI", "INT", "VIT", "DEX", "Boss", "Dungeon"}
+
+# Office/LN titles + stiff calques — owned by soft_voice.py / soft_voice_surfaces.json
+# (glossary overbroad filter strips EN→VI title rows; do not rely on seed wrong_translations).
+from soft_voice import (  # noqa: E402
+    apply_en_office_title_fixes,
+    apply_post_polish_deterministic_fixes,
+    apply_soft_surface_fixes,
+    detect_en_office_titles,
+    detect_stiff_calques,
+    detect_stiff_style,
+    genre_uses_soft_voice,
+    soft_voice_quality_issues,
+)
 
 
 def detect_unlocalised_slang(text: str, genre: str = "") -> list[str]:
@@ -253,13 +317,40 @@ def _strip_len(text: str) -> int:
     return len(re.sub(r"\s+", "", text or ""))
 
 
+_DIALOGUE_OPENERS = '"\'“‘'
+_INLINE_QUOTE_RE = re.compile(r'[""\u201c].{2,}?[""\u201d]')
+
+
+def _line_has_dialogue(line: str) -> bool:
+    """Detect dialogue on a single line — EN line-quotes or VI inline quotes."""
+    s = line.strip()
+    if not s:
+        return False
+    if s[0] in _DIALOGUE_OPENERS or s[0] in "[【":
+        return True
+    if re.match(r"^[-–—]\s*\S", s):
+        return True
+    if _INLINE_QUOTE_RE.search(s):
+        return True
+    return False
+
+
 def _count_dialogue_lines(text: str) -> int:
-    count = 0
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith(('"', "'", "“", "‘", "—", "[", "【")):
-            count += 1
-    return count
+    """Comparable dialogue signal count for EN source and VI output."""
+    return sum(1 for line in (text or "").splitlines() if _line_has_dialogue(line))
+
+
+def _dialogue_ratio_floor(source_language: str) -> float:
+    lang = (source_language or "").strip().lower()
+    env = os.environ.get(f"QUALITY_DIALOGUE_FLOOR_{lang.upper()}")
+    if env:
+        try:
+            return float(env)
+        except ValueError:
+            pass
+    if lang in {"en", "english"}:
+        return float(os.environ.get("QUALITY_DIALOGUE_FLOOR_EN", "0.28") or "0.28")
+    return float(os.environ.get("QUALITY_DIALOGUE_FLOOR_DEFAULT", "0.50") or "0.50")
 
 
 def check_completeness(
@@ -276,6 +367,8 @@ def check_completeness(
     floor = _length_ratio_floor(source_language)
     if ratio < floor:
         issues.append(f"length_ratio_low:{ratio:.2f}<{floor:.2f}")
+    if ratio < floor * _TRUNCATED_OUTPUT_RATIO:
+        issues.append(f"truncated_output:{ratio:.2f}<{floor * _TRUNCATED_OUTPUT_RATIO:.2f}")
 
     # Structural signals: bắt missing-middle-paragraphs khi total length vẫn bình thường.
     # EN web novel source tự nhiên có 1 câu/đoạn → VI sẽ gộp thành 2-3 câu/đoạn (40-55% ratio).
@@ -288,7 +381,8 @@ def check_completeness(
 
     src_dlg = _count_dialogue_lines(source_text)
     out_dlg = _count_dialogue_lines(polished_text)
-    if src_dlg >= 10 and out_dlg < src_dlg * 0.5:
+    dlg_floor = _dialogue_ratio_floor(source_language)
+    if src_dlg >= 10 and out_dlg < src_dlg * dlg_floor:
         issues.append(f"structure_drift:dialogue_lines:{out_dlg}/{src_dlg}")
 
     return issues
@@ -386,6 +480,9 @@ def check_polished_quality(
     if slang_found:
         issues.append(f"untranslated_slang:{','.join(slang_found[:8])}")
 
+    # Check 7b/7c: soft-voice pack (EN titles + stiff calques + style smells)
+    issues.extend(soft_voice_quality_issues(text, genre=genre))
+
     # Check 8: completeness vs source (warning-only)
     if source_text:
         issues.extend(check_completeness(text, source_text, source_language))
@@ -393,9 +490,27 @@ def check_polished_quality(
     return issues
 
 
-def split_blocking_warnings(issues: list[str]) -> tuple[list[str], list[str]]:
-    """Phân issues thành (blocking, warnings) theo BLOCKING_QUALITY_ISSUES."""
+def split_blocking_warnings(
+    issues: list[str],
+    *,
+    source_language: str = "",
+) -> tuple[list[str], list[str]]:
+    """Phân issues thành (blocking, warnings) theo BLOCKING_QUALITY_ISSUES + completeness."""
     blocking = [i for i in issues if any(i.startswith(b) for b in BLOCKING_QUALITY_ISSUES)]
+    warnings = [i for i in issues if i not in blocking]
+
+    if not completeness_blocking_enabled():
+        return blocking, warnings
+
+    src_en = (source_language or "").strip().lower() in {"en", "english"}
+    for issue in issues:
+        if issue in blocking:
+            continue
+        if any(issue.startswith(p) for p in _COMPLETENESS_BLOCKING_PREFIXES):
+            blocking.append(issue)
+            continue
+        if issue.startswith("structure_drift:paragraphs") and not src_en:
+            blocking.append(issue)
     warnings = [i for i in issues if i not in blocking]
     return blocking, warnings
 
@@ -446,7 +561,9 @@ def run_full_quality_check(
     story_memory_dir: str = "",
     source_text: str = "",
     source_language: str = "",
+    recent_polished_chapters: list[str] | None = None,
     log: Callable[[str], None] | None = None,
+    strict: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Full quality check — char map heuristics + story-memory QA. Returns (blocking, warnings).
 
@@ -463,7 +580,7 @@ def run_full_quality_check(
         source_text=source_text,
         source_language=source_language,
     )
-    blocking, warnings = split_blocking_warnings(issues)
+    blocking, warnings = split_blocking_warnings(issues, source_language=source_language)
 
     try:
         from story_memory import apply_seed_glossary_replacements, find_story_memory_quality_issues, load_story_memory
@@ -485,6 +602,20 @@ def run_full_quality_check(
         if log:
             log(f"[QUALITY] story memory QA error: {exc}")
 
+    if recent_polished_chapters:
+        try:
+            from style_stats import style_warnings_for_chapter
+
+            for w in style_warnings_for_chapter(text, recent_polished_chapters):
+                if w not in warnings:
+                    warnings.append(w)
+        except Exception as exc:  # noqa: BLE001
+            if log:
+                log(f"[QUALITY] style_stats error: {exc}")
+
+    if strict and warnings:
+        blocking = blocking + warnings
+        warnings = []
     return blocking, warnings
 
 
@@ -667,6 +798,7 @@ def reset_polished_for_repolish(
             "UPDATE chapters SET is_polished = FALSE WHERE id = ANY(%(ids)s::uuid[])",
             {"ids": chapter_ids},
         )
+        exclude_clause = "AND status != 'running'" if status_exclude else ""
         conn.execute(
             f"""
             UPDATE story_jobs
@@ -674,14 +806,21 @@ def reset_polished_for_repolish(
                 locked_by = NULL, locked_at = NULL, last_error = NULL
             WHERE job_type = 'polish_chapter'
               AND chapter_id = ANY(%(ids)s::uuid[])
-              {"AND status NOT IN %(exclude)s" if status_exclude else ""}
+              {exclude_clause}
             """,
-            {"ids": chapter_ids, "exclude": tuple(status_exclude)} if status_exclude else {"ids": chapter_ids},
+            {"ids": chapter_ids},
         )
     return len(chapter_ids)
 
 
-def retranslate_bad_chapters(bad_rows: list[dict], dry_run: bool = True, force_running: bool = False) -> int:
+def retranslate_bad_chapters(
+    bad_rows: list[dict],
+    dry_run: bool = True,
+    force_running: bool = False,
+    *,
+    confirm: bool = False,
+    story_id: str = "",
+) -> int:
     """
     Reset bad chapters for full re-translation + re-polish via the job queue.
     Steps:
@@ -689,6 +828,8 @@ def retranslate_bad_chapters(bad_rows: list[dict], dry_run: bool = True, force_r
     2. Reset is_translated=FALSE, is_polished=FALSE in DB
     3. Reset existing story_job to pending (or insert new job)
     Worker picks up the job and runs translate→polish.
+
+    Destructive writes require confirm=True (CLI: --confirm). Dry-run is always safe.
     """
     if not bad_rows:
         return 0
@@ -702,6 +843,29 @@ def retranslate_bad_chapters(bad_rows: list[dict], dry_run: bool = True, force_r
         for r in bad_rows:
             print(f"  ch{r['chapter_number']:04d} → delete polished file + reset DB flags + re-enqueue job")
         return len(chapter_ids)
+
+    if not confirm:
+        print(
+            "[ABORT] --retranslate-bad wipes polished_text_content. "
+            "Re-run with --confirm (and --dry-run first). "
+            "Bulk stories need FORCE_QUALITY_REPAIR=1."
+        )
+        return 0
+
+    try:
+        from quality_remediation import _bulk_mode_blocks_repair
+
+        sid = (story_id or "").strip() or str(bad_rows[0].get("story_id") or "")
+        if _bulk_mode_blocks_repair(chapter_id=str(chapter_ids[0]), story_id=sid):
+            print(
+                "[ABORT] bulk_mode_blocks_retranslate_wipe — "
+                "set FORCE_QUALITY_REPAIR=1 only if you intentionally wipe bulk polished text."
+            )
+            return 0
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] bulk guard check failed ({exc}); refusing wipe without FORCE_QUALITY_REPAIR")
+        if os.environ.get("FORCE_QUALITY_REPAIR", "").strip().lower() not in ("1", "true", "yes"):
+            return 0
 
     # Step 1: Delete polished output files
     deleted_files = 0
@@ -872,6 +1036,39 @@ def _fix_pronouns_in_text(text: str) -> tuple[str, int]:
     return "".join(result), total_replaced
 
 
+def is_strict_quality_gate(args: argparse.Namespace | None) -> bool:
+    return str(getattr(args, "quality_gate", "block") or "block").lower() == "strict"
+
+
+_WESTERN_REGISTER_WORD_FIXES = (
+    (re.compile(r"\bngươi\b", re.IGNORECASE), "mày"),
+    (re.compile(r"\bmi\b", re.IGNORECASE), "mày"),
+    (re.compile(r"\bbổn tọa\b", re.IGNORECASE), "ta"),
+    (re.compile(r"\blão tử\b", re.IGNORECASE), "ta"),
+)
+_DIALOGUE_BAN_RE = re.compile(r'"([^"\n]{0,400})"')
+
+
+def fix_western_register_in_text(text: str) -> tuple[str, int]:
+    """Deterministic western_fantasy register cleanup before quality gate."""
+    if not text:
+        return text, 0
+    total = 0
+    for pat, repl in _WESTERN_REGISTER_WORD_FIXES:
+        text, n = pat.subn(repl, text)
+        total += n
+
+    def _fix_ban_in_quote(m: re.Match[str]) -> str:
+        nonlocal total
+        inner = m.group(1)
+        new_inner, n = re.subn(r"\b[Bb]ạn\b", "cậu", inner)
+        total += n
+        return f'"{new_inner}"'
+
+    text = _DIALOGUE_BAN_RE.sub(_fix_ban_in_quote, text)
+    return text, total
+
+
 def fix_pronouns_in_db(
     bad_rows: list[dict], dry_run: bool = True
 ) -> int:
@@ -952,6 +1149,11 @@ def main() -> None:
                         help="Mark chapters with issues as is_polished=False so workers reprocess")
     parser.add_argument("--retranslate-bad", action="store_true",
                         help="Full re-translate: delete polished files, reset DB flags, re-enqueue jobs")
+    parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Required with --retranslate-bad (non-dry-run) to wipe polished_text_content",
+    )
     parser.add_argument("--fix-pronouns", action="store_true",
                         help="Post-process: replace hắn→anh ta, nàng→cô ấy in narrative lines (DB update)")
     parser.add_argument("--issue-filter", default="",
@@ -1065,9 +1267,18 @@ def main() -> None:
         action = "Would fix" if args.dry_run else "Fixed"
         print(f"\n[FIX-PRONOUNS] {action} pronouns in {n} chapters.")
     elif args.retranslate_bad:
-        n = retranslate_bad_chapters(bad, dry_run=args.dry_run, force_running=args.force_running)
+        n = retranslate_bad_chapters(
+            bad,
+            dry_run=args.dry_run,
+            force_running=args.force_running,
+            confirm=args.confirm,
+            story_id=args.story_id,
+        )
         if not args.dry_run:
-            print(f"\n[DONE] {n} chapters queued for re-translation via job queue.")
+            if n:
+                print(f"\n[DONE] {n} chapters queued for re-translation via job queue.")
+            elif not args.confirm:
+                print("\n[ABORT] Pass --confirm to wipe polished and retranslate.")
     elif args.repolish_bad:
         ids = [r["chapter_id"] for r in bad if r.get("chapter_id")]
         n = reset_polished_for_repolish(ids, dry_run=args.dry_run, force_running=args.force_running)

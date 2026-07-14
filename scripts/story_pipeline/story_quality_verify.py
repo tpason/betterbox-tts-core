@@ -133,7 +133,7 @@ def list_stories_for_pipeline(
         ) >= %s
     """
     params.append(min_polished_chapters)
-    query += " ORDER BY s.rank_position NULLS LAST, polished_count DESC, s.updated_at DESC"
+    query += f" ORDER BY {repo.STORY_PRIORITY_ORDER_SQL}, polished_count DESC"
     if limit > 0:
         query += " LIMIT %s"
         params.append(limit)

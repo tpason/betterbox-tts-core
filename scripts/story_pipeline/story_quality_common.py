@@ -58,12 +58,16 @@ def resolve_genre(story: dict[str, Any]) -> str:
 def resolve_golden_profile(story: dict[str, Any], genre: str = "") -> str:
     genre = genre or resolve_genre(story)
     title = str(story.get("original_title") or story.get("title") or "").lower()
-    if "trong_sinh" in genre or "regress" in title:
+    # Regressor-only rules (hồi phục/trọng sinh → hồi quy). Do NOT map
+    # tien_hiep/huyen_huyen/kiem_hiep here — that silently corrupts Chinese rebirth stories.
+    if "korean_cultivation_regressor" in genre or "regress" in title:
         return "korean_cultivation_regressor"
-    if any(g in genre for g in ("korean_cultivation", "tien_hiep", "huyen_huyen", "kiem_hiep")):
+    if "korean_cultivation" in genre:
         return "korean_cultivation"
     if genre in {"western_fantasy", "do_thi", "lang_man"} or "western_fantasy" in genre:
         return "western_fantasy"
+    if any(g in genre for g in ("tien_hiep", "huyen_huyen", "kiem_hiep")):
+        return "chinese_cultivation"
     if story_language(story) == "vi" and pipeline_mode(story) == "vi_polish":
         return "vietnamese_default"
     return "generic"

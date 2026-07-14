@@ -152,6 +152,11 @@ def detect_genre(category: str, raw_language: str = "", source_code: str = "") -
 _REGRESSION_MARKERS: tuple[str, ...] = (
     "regressor", "regression", "regressed", "returner", "time regression", "hoi quy", "hồi quy",
 )
+# Reincarnation (trọng sinh) — distinct from regression (hồi quy); do not merge both glossaries.
+_REINCARNATION_MARKERS: tuple[str, ...] = (
+    "reincarnation", "reincarnated", "reborn", "rebirth", "second life",
+    "trọng sinh", "환생", "重生", "转世",
+)
 
 
 def infer_genre_from_story_signals(
@@ -175,17 +180,23 @@ def infer_genre_from_story_signals(
     detected = detect_genre(combined, raw_language=raw_language, source_code=source_code)
     lower = combined.lower()
     has_regression = any(kw in lower for kw in _REGRESSION_MARKERS)
+    has_reincarnation = any(kw in lower for kw in _REINCARNATION_MARKERS)
     has_cultivation = any(kw in lower for kw in _CULTIVATION_MARKERS)
 
     if has_cultivation and detected in {GENRE_KOREAN_CULTIVATION, GENRE_TIEN_HIEP, ""}:
+        # Regression (hồi quy) ≠ reincarnation (trọng sinh) — never attach trong_sinh seed.
         if has_regression:
+            return GENRE_KOREAN_CULTIVATION
+        if has_reincarnation:
             return f"{GENRE_KOREAN_CULTIVATION},trong_sinh"
         return GENRE_KOREAN_CULTIVATION if detected != GENRE_TIEN_HIEP else detected
 
     # Title/description may carry cultivation signal while category-only detect misses it.
     if detected == GENRE_WESTERN_FANTASY and has_cultivation:
         base = GENRE_KOREAN_CULTIVATION
-        return f"{base},trong_sinh" if has_regression else base
+        if has_regression:
+            return base
+        return f"{base},trong_sinh" if has_reincarnation else base
 
     return detected
 
@@ -314,7 +325,9 @@ Thể loại: Tu tiên Hàn Quốc (Korean cultivation) — thuật ngữ tu luy
 - Tên bí kíp/sách/công pháp: Hán Việt trang trọng, có thể đặt trong 《 》("Siêu Việt Tu Chân Lục" — KHÔNG phải "Kỷ Lục Vượt Qua Tu Chân").
 - "cultivator" = "tu sĩ" (KHÔNG phải "tu luyện giả"); giữ nhất quán: linh khí, linh căn, tu vi, cảnh giới, đan dược, kiếm ý, đạo tâm.
 - VĂN KỂ ngôi 3 vẫn hiện đại kiểu Korean LN: "anh ta", "cô ta", "cậu", tên nhân vật — tránh "hắn/nàng/lão/y" trừ khi character map chỉ định. Ngôi 1: "tôi".
-- Lời thoại thù địch: "mày", "tên kia", "thằng kia" hoặc lược đại từ; tự xưng "ta" (kiêu ngạo) hoặc "tao" (thô lỗ). KHÔNG dùng "ngươi/mi" trừ khi nhân vật cổ phong/tiền bối tu tiên thực sự nói giọng cổ.
+- Lời thoại thù địch: "mày", "bọn mày", "tên kia", "thằng kia" hoặc lược đại từ; tự xưng "ta" (kiêu ngạo) hoặc "tao" (thô lỗ). KHÔNG dùng "các mày" (không tự nhiên). KHÔNG dùng "ngươi/mi" trừ khi nhân vật cổ phong/tiền bối tu tiên thực sự nói giọng cổ.
+- Chức danh văn phòng BẮT BUỘC Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng. KHÔNG để nguyên Manager/Director trong bản Việt.
+- Viết tiếng Việt mềm, tự nhiên: tránh calque kiểu "hỗn loạn âm thanh", "gò má lại", "quốc gia nhân thế", "mua lòng"; ưu tiên "tiếng ồn hỗn độn", "nhíu mày", "quốc gia phàm nhân", "lấy lòng". Tránh lạm dụng "một cách + tính từ" khi có thể viết ngắn hơn.
 - Tên người Hàn giữ phiên âm Hàn (Seo Eun-Hyun, Kim Young-hoon) — KHÔNG Hán Việt hóa tên người.
 - Cảnh tu luyện/đột phá: câu dài tả khí tức, linh khí, cảm giác; kết câu ngắn mạnh để nhấn cao trào. Cảnh chiến đấu: câu ngắn, động từ mạnh.\
 """,
@@ -428,7 +441,8 @@ Thể loại: Tu tiên Hàn Quốc (Korean cultivation) — thuật ngữ tu luy
 - Thuật ngữ đã dùng ở đoạn trước/character map: giữ nguyên y hệt, không đổi cách gọi giữa các đoạn.
 - VĂN KỂ ngôi 3 hiện đại kiểu Korean LN: "anh ta", "cô ta", "cậu", tên nhân vật — tránh "hắn/nàng/lão/y" trừ khi character map chỉ định. Ngôi 1 (truyện kể ngôi nhất): "tôi".
 - Lời thoại thân thiện/trung tính: ưu tiên "cậu", "anh", "em" thay vì "bạn" — "bạn" nghe như dịch máy trong bối cảnh tu tiên, làm mất không khí. Dùng "bạn" CHỈ khi nhân vật rõ ràng đang nói chuyện rất bình thường trong cảnh đời thực hiện đại.
-- Lời thoại thù địch: "mày", "tên kia" hoặc lược đại từ; tự xưng "ta"/"tao". CHỈ dùng "ngươi/mi" cho nhân vật cổ phong/tu sĩ tiền bối thực sự nói giọng cổ; TUYỆT ĐỐI không dùng "ngươi/mi" trong cảnh văn phòng/hiện đại.
+- Lời thoại thù địch: "mày", "bọn mày", "tên kia" hoặc lược đại từ; tự xưng "ta"/"tao". KHÔNG dùng "các mày". CHỈ dùng "ngươi/mi" cho nhân vật cổ phong/tu sĩ tiền bối thực sự nói giọng cổ; TUYỆT ĐỐI không dùng "ngươi/mi" trong cảnh văn phòng/hiện đại.
+- Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — không để nguyên tiếng Anh.
 - Tên người Hàn giữ phiên âm Hàn (Seo Eun-Hyun, Kim Young-hoon) — KHÔNG Hán Việt hóa tên người, KHÔNG dịch nghĩa tên người.\
 """,
 }
@@ -665,6 +679,86 @@ _NARRATIVE_PRONOUN_FORBIDDEN_GENRES = {
     GENRE_WESTERN_FANTASY, GENRE_DO_THI, GENRE_LANG_MAN, GENRE_KOREAN_CULTIVATION,
 }
 _FORBIDDEN_NARRATIVE_PRONOUNS = {"hắn", "nàng", "lão", "y"}
+_GENRE_PRONOUN_FIELD_DEFAULTS = {
+    "hắn": "anh ta",
+    "nàng": "cô ta",
+    "lão": "ông ta",
+    "y": "anh ta",
+}
+
+
+def _normalize_pronoun_field_value(
+    value: str,
+    *,
+    forbidden: set[str],
+    defaults: dict[str, str],
+) -> str:
+    """Strip forbidden narrative pronouns from a char-map pronoun field (Ngôi thứ ba)."""
+    if not value.strip():
+        return "anh ta"
+    parts = [p.strip() for p in re.split(r"[,/;]", value) if p.strip()]
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        lower = part.lower()
+        if lower in forbidden:
+            replacement = defaults.get(lower, "")
+            if replacement and replacement.lower() not in seen:
+                cleaned.append(replacement)
+                seen.add(replacement.lower())
+            continue
+        if lower not in seen:
+            cleaned.append(part)
+            seen.add(lower)
+    if not cleaned:
+        return "anh ta"
+    return cleaned[0] if len(cleaned) == 1 else "/".join(cleaned)
+
+
+def normalize_char_map_for_genre(
+    char_map_text: str,
+    genre: str = "",
+) -> tuple[str, list[str]]:
+    """Auto-fix char-map pronoun fields incompatible with genre (western_fantasy, korean_cultivation, …).
+
+    Returns (fixed_text, change_descriptions). Does not mutate Xưng hô cấm — those should stay forbidden.
+    """
+    changes: list[str] = []
+    if not (char_map_text or "").strip():
+        return char_map_text, changes
+
+    resolved_genre = genre or infer_genre_from_char_map(char_map_text)
+    if resolved_genre not in _NARRATIVE_PRONOUN_FORBIDDEN_GENRES:
+        return char_map_text, changes
+
+    new_lines: list[str] = []
+    current_entry = ""
+    for line in char_map_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("### "):
+            current_entry = stripped[4:].strip()
+            new_lines.append(line)
+            continue
+        if (
+            current_entry
+            and stripped.startswith("- ")
+            and ":" in stripped
+        ):
+            key, _, value = stripped[2:].partition(":")
+            key_name = key.strip()
+            if key_name.lower() == "ngôi thứ ba":
+                old_val = value.strip()
+                new_val = _normalize_pronoun_field_value(
+                    old_val,
+                    forbidden=_FORBIDDEN_NARRATIVE_PRONOUNS,
+                    defaults=_GENRE_PRONOUN_FIELD_DEFAULTS,
+                )
+                if new_val != old_val:
+                    changes.append(f"{current_entry}: Ngôi thứ ba {old_val!r} -> {new_val!r}")
+                    line = f"- {key_name}: {new_val}"
+        new_lines.append(line)
+
+    return "\n".join(new_lines), changes
 
 
 def validate_char_map(char_map_text: str) -> list[str]:
@@ -819,25 +913,34 @@ def _char_map_path_from_db_metadata(story_id: str) -> str:
         return ""
 
 
-def load_char_map(char_map_file: str | None, story_id: str = "") -> str:
+def load_char_map(
+    char_map_file: str | None,
+    story_id: str = "",
+    *,
+    genre: str = "",
+    normalize: bool = True,
+) -> str:
     """Load character map text from file, with DB fallback when story_id provided."""
+    content = ""
     if char_map_file:
         p = _resolve_path(Path(char_map_file))
         if p.exists():
-            return p.read_text(encoding="utf-8").strip()
+            content = p.read_text(encoding="utf-8").strip()
 
     # DB fallback
-    if story_id:
+    if not content and story_id:
         try:
             from story_db.story_pipeline_db import repository as repo
             story = repo.get_story_by_id(story_id)
             content = (story.get("metadata") or {}).get("char_map_content", "") if story else ""
             if content:
-                return content.strip()
+                content = content.strip()
         except Exception:
             pass
 
-    return ""
+    if content and normalize:
+        content, _ = normalize_char_map_for_genre(content, genre)
+    return content
 
 
 def parse_aliases(char_map: str) -> dict[str, str]:
@@ -1011,16 +1114,78 @@ def _entry_is_priority(entry: str) -> bool:
     return (
         "nhân vật chính" in lower
         or "main character" in lower
-        or "priority" in lower
         or "vai trò: chính" in lower
+        or "vai trò: chính nhân vật" in lower
     )
 
 
-def filter_char_map_for_text(char_map: str, text: str, max_entries: int = 20) -> str:
+def _entry_is_lead(entry: str) -> bool:
+    """Lead cast — always keep in filtered char-map even when off-screen in chunk."""
+    if _entry_is_priority(entry):
+        return True
+    lower = entry.casefold()
+    return (
+        "male_lead" in lower
+        or "female_lead" in lower
+        or "lead" in lower
+        or "protagonist" in lower
+    )
+
+
+# Fields kept when compacting char entries for LLM prompt (ponytail: drop relationship essays)
+_COMPACT_CHAR_FIELDS = (
+    "tên khác",
+    "giới tính",
+    "ngôi thứ ba",
+    "tự xưng",
+    "xưng hô cấm",
+    "vai trò",
+    "cách gọi",
+)
+
+
+def _compact_char_entry(entry: str, *, max_lines: int = 8) -> str:
+    """Shrink a ### character block to pronoun/identity essentials for prompt injection."""
+    lines = entry.splitlines()
+    if not lines or not lines[0].strip().startswith("### "):
+        return entry.strip()
+    kept: list[str] = [lines[0].strip()]
+    for line in lines[1:]:
+        stripped = line.strip()
+        if not stripped.startswith("- "):
+            continue
+        key = stripped[2:].split(":", 1)[0].strip().lower()
+        if any(key.startswith(prefix) for prefix in _COMPACT_CHAR_FIELDS):
+            kept.append(stripped)
+        if len(kept) >= max_lines:
+            break
+    return "\n".join(kept)
+
+
+def _truncate_char_map_block(text: str, max_chars: int) -> str:
+    if max_chars <= 0 or len(text) <= max_chars:
+        return text
+    cut = text[:max_chars].rstrip()
+    last_entry = cut.rfind("\n### ")
+    if last_entry > max_chars * 0.45:
+        return cut[:last_entry].rstrip()
+    return cut + "\n..."
+
+
+def filter_char_map_for_text(
+    char_map: str,
+    text: str,
+    max_entries: int = 10,
+    *,
+    max_priority_entries: int = 4,
+    max_total_chars: int = 4500,
+) -> str:
     """Keep story-level rules and only character entries relevant to the current chunk."""
     if not char_map:
         return ""
     story_voice = _extract_story_voice_section(char_map)
+    if len(story_voice) > 900:
+        story_voice = _truncate_char_map_block(story_voice, 900)
     char_entries = _split_char_entries(_extract_char_entries(char_map))
     if not char_entries:
         return char_map
@@ -1028,34 +1193,67 @@ def filter_char_map_for_text(char_map: str, text: str, max_entries: int = 20) ->
     text_key = (text or "").casefold()
     selected: list[str] = []
     priority: list[str] = []
+    leads: list[str] = []
     for entry in char_entries:
-        if _entry_is_priority(entry):
-            priority.append(entry)
+        compact = _compact_char_entry(entry)
         surfaces = [surface.casefold() for surface in _entry_surfaces(entry)]
+        if _entry_is_lead(entry):
+            leads.append(compact)
         if any(surface and surface in text_key for surface in surfaces):
-            selected.append(entry)
+            selected.append(compact)
+        elif _entry_is_priority(entry):
+            priority.append(compact)
 
     merged: list[str] = []
     seen: set[str] = set()
-    for entry in [*selected, *priority]:
+    priority_added = 0
+    lead_added = 0
+    min_lead_entries = 2
+
+    def _add_entry(entry: str) -> bool:
+        nonlocal lead_added, priority_added
+        key = entry.splitlines()[0].casefold() if entry.splitlines() else entry.casefold()
+        if key in seen:
+            return False
+        seen.add(key)
+        merged.append(entry)
+        if entry in leads:
+            lead_added += 1
+        return True
+
+    for entry in selected:
+        _add_entry(entry)
+        if len(merged) >= max_entries:
+            break
+    for entry in leads:
+        if len(merged) >= max_entries:
+            break
+        if lead_added >= min_lead_entries:
+            break
+        _add_entry(entry)
+    for entry in priority:
+        if len(merged) >= max_entries:
+            break
+        if priority_added >= max_priority_entries and entry not in selected:
+            continue
         key = entry.splitlines()[0].casefold() if entry.splitlines() else entry.casefold()
         if key not in seen:
             seen.add(key)
             merged.append(entry)
-        if len(merged) >= max_entries:
-            break
+            priority_added += 1
 
     if not merged:
-        merged = priority[: max(1, min(4, max_entries))]
+        merged = [_compact_char_entry(e) for e in priority[: max(1, min(3, max_entries))]]
     if not merged:
-        merged = char_entries[: min(4, max_entries)]
+        merged = [_compact_char_entry(e) for e in char_entries[: min(3, max_entries)]]
 
     parts: list[str] = []
     if story_voice:
         parts.append(story_voice)
     if merged:
         parts.append("\n\n".join(merged))
-    return "\n\n---\n\n".join(part for part in parts if part.strip()).strip()
+    combined = "\n\n---\n\n".join(part for part in parts if part.strip()).strip()
+    return _truncate_char_map_block(combined, max_total_chars)
 
 
 def inject_char_map_into_system(base_system: str, char_map: str) -> str:
@@ -1084,6 +1282,27 @@ def inject_char_map_into_system(base_system: str, char_map: str) -> str:
         f"{char_block}"
     )
     return result
+
+
+def append_char_map_voice_rules(char_map: str, rules: list[str]) -> tuple[str, int]:
+    """Append deduped bullet rules to char-map voice section. Returns (text, rules_added)."""
+    if not char_map or not rules:
+        return char_map, 0
+    unique: list[str] = []
+    lower_blob = char_map.casefold()
+    for rule in rules:
+        r = (rule or "").strip()
+        if not r or r.casefold() in lower_blob:
+            continue
+        unique.append(r)
+        lower_blob += "\n" + r.casefold()
+    if not unique:
+        return char_map, 0
+    block = "\n".join(f"- {r}" for r in unique)
+    if _MULTI_VOICE_RE.search(char_map):
+        return char_map.rstrip() + "\n" + block + "\n", len(unique)
+    header = "## Quy tắc văn phong (quality-learned)\n"
+    return char_map.rstrip() + f"\n\n{header}{block}\n", len(unique)
 
 
 def inject_genre_into_system(base_system: str, addendum: str) -> str:
