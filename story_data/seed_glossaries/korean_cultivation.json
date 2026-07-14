@@ -1212,9 +1212,12 @@
       "Lõi Vàng",
       "Lõi Năng Lượng",
       "Gold Core",
-      "Golden Core"
+      "Golden Core",
+      "Hạch Hình",
+      "hình thành lõi",
+      "Kết Lõi"
     ],
-    "meaning": "giai đoạn tu tiên khi nội đan hình thành — Kết Đan là giai đoạn, Kim Đan là vật"
+    "meaning": "Core Formation / Kim Đan — không dịch nghĩa Hạch Hình / Lõi Vàng"
   },
   {
     "source_terms": [
@@ -1851,6 +1854,197 @@
     ],
     "variants": ["Đoạn Mạch"],
     "meaning": "Severing Vein Saber → Đoạn Mạch Đao Pháp (Hán Việt). Không dịch nghĩa cắt mạch."
+  },
+  {
+    "source_terms": [
+      "Record of Transcending Cultivation and Exhausting Martial Arts",
+      "Transcending Cultivation and Exhausting Martial Arts",
+      "越修窮武錄"
+    ],
+    "canonical_vi": "Việt Tu Cùng Võ Lục",
+    "kind": "manual",
+    "priority": true,
+    "wrong_translations": [
+      "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ Thuật",
+      "Ký Sự Vượt Qua Tu Luyện và Hết Hạn Võ Thuật",
+      "Ký Ức Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
+      "Kỷ Lục Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
+      "Ký Sự Thăng Hoa và Cạn Kiệt Võ Thuật",
+      "Ký ức về việc vượt qua tu luyện và kiệt sức võ công",
+      "chép về việc vượt qua tu luyện và cạn kiệt võ thuật"
+    ],
+    "meaning": "越修窮武錄 → Việt Tu Cùng Võ Lục. Không dịch nghĩa từng chữ."
+  },
+  {
+    "source_terms": [
+      "Record of Gazing Cultivation and Exceeding Martial Arts",
+      "Gazing Cultivation and Exceeding Martial Arts",
+      "眺修越武錄"
+    ],
+    "canonical_vi": "Điều Tu Việt Võ Lục",
+    "kind": "manual",
+    "priority": true,
+    "wrong_translations": [
+      "Kỷ Lục Ngắm Nhìn Tu Đạo và Vượt Qua Võ Thuật",
+      "Bản ghi về chiêm nghiệm tu luyện và vượt qua võ thuật",
+      "chiêm nghiệm tu luyện và vượt qua võ thuật"
+    ],
+    "meaning": "眺修越武錄 → Điều Tu Việt Võ Lục. Không dịch nghĩa Ngắm Nhìn/Vượt Qua."
+  },
+  {
+    "source_terms": ["Pinnacle Realm"],
+    "canonical_vi": "Cực Cảnh",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "cảnh giới đỉnh phong",
+      "Cảnh Giới Đỉnh Phong",
+      "giai đoạn đỉnh phong",
+      "Võ Giới Cực Cảnh",
+      "Cảnh Giới Đỉnh"
+    ],
+    "variants": ["Đỉnh Phong Cảnh"],
+    "meaning": "Pinnacle Realm (极境) → Cực Cảnh. Không dịch nghĩa 'đỉnh phong' dài dòng."
+  },
+  {
+    "source_terms": ["Qi Building", "Foundation Establishment"],
+    "canonical_vi": "Trúc Cơ",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Khí Xây",
+      "Xây Dựng Khí",
+      "Công Pháp Khí Xây",
+      "Tinh Khí khí Xây"
+    ],
+    "meaning": "Qi Building / 筑基 → Trúc Cơ. Không dịch nghĩa Xây Dựng Khí."
+  },
+  {
+    "source_terms": ["Entering Mountain", "入山"],
+    "canonical_vi": "Nhập Sơn",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Vào Núi",
+      "Ru Shan"
+    ],
+    "meaning": "入山 (form of Đoạn Sơn) → Nhập Sơn. Không dịch nghĩa Vào Núi."
+  },
+  {
+    "source_terms": ["Transcending Peaks", "Transcending Peaks Step", "越岳"],
+    "canonical_vi": "Việt Nhạc",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Vượt Núi",
+      "Vượt Qua Đỉnh",
+      "Bước Vượt Núi",
+      "vượt qua đỉnh núi",
+      "Yue Yue"
+    ],
+    "variants": ["Việt Nhạc Bộ"],
+    "meaning": "越岳 → Việt Nhạc (form đầu Đoạn Sơn). Không dịch nghĩa Vượt Núi."
+  },
+  {
+    "source_terms": ["Cheonji Heart Method", "Cheonji", "Heaven Earth Heart Method"],
+    "canonical_vi": "Thiên Địa Tâm Pháp",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Tâm Pháp Thiên Chỉ",
+      "Tâm Pháp Thiên Tịch",
+      "phương pháp Tâm Pháp Thiên Chỉ",
+      "phương pháp Tâm Pháp Thiên Tịch",
+      "Pháp môn Tâm Pháp Thiên Địa"
+    ],
+    "meaning": "Cheonji (天地) Heart Method → Thiên Địa Tâm Pháp."
+  },
+  {
+    "source_terms": ["Sword Silk"],
+    "canonical_vi": "Kiếm Ty",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "kiếm lụa",
+      "lụa kiếm",
+      "Kiếm Tơ",
+      "tơ kiếm"
+    ],
+    "meaning": "Sword Silk / 剑丝 → Kiếm Ty. Không dịch nghĩa lụa."
+  },
+  {
+    "source_terms": ["Makli Clan", "The Makli Clan", "Makli"],
+    "canonical_vi": "Tộc Mạc Lợi",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "Tộc Makli",
+      "họ Makli",
+      "Tông Makli",
+      "Makli Clan"
+    ],
+    "variants": ["Mạc Lợi", "Tông Mạc Lợi"],
+    "meaning": "Makli Clan → Tộc Mạc Lợi (âm Hán). Không để Latin Makli."
+  },
+  {
+    "source_terms": ["Qia River Sect"],
+    "canonical_vi": "Tông Khách Hà",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "Môn phái Qia River",
+      "Môn phái Qia",
+      "phái Qia",
+      "Qia River Sect",
+      "Qia River"
+    ],
+    "meaning": "Qia River Sect → Tông Khách Hà (âm hóa). Không để Latin Qia River."
+  },
+  {
+    "source_terms": ["Demon Slaying Sect"],
+    "canonical_vi": "Diệt Ma Tông",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "Môn Diệt Ma",
+      "Môn phái Diệt Ma",
+      "Tiêu Diệt Ma Môn",
+      "Tiêu Diệt Ma"
+    ],
+    "meaning": "Demon Slaying Sect → Diệt Ma Tông."
+  },
+  {
+    "source_terms": ["Extreme Heavenly Demon"],
+    "canonical_vi": "Cực Thiên Ma",
+    "kind": "title",
+    "priority": true,
+    "wrong_translations": [
+      "Thiên Ma Cực"
+    ],
+    "meaning": "Extreme Heavenly Demon → Cực Thiên Ma (không đảo Thiên Ma Cực)."
+  },
+  {
+    "source_terms": ["Dragon Fighting Stronghold"],
+    "canonical_vi": "Long Chiến Trại",
+    "kind": "place",
+    "priority": true,
+    "wrong_translations": [
+      "Trại Đánh Rồng",
+      "Long Đấu Trại"
+    ],
+    "variants": ["Long Chiến"],
+    "meaning": "Dragon Fighting Stronghold → Long Chiến Trại."
+  },
+  {
+    "source_terms": ["Four Stars Three Demons"],
+    "canonical_vi": "Tứ Tinh Tam Ma",
+    "kind": "title",
+    "priority": true,
+    "wrong_translations": [
+      "Bốn Sao Ba Quỷ",
+      "Bốn Sao"
+    ],
+    "meaning": "Four Stars Three Demons → Tứ Tinh Tam Ma."
   },
   {
     "source_terms": ["mortals", "mortal", "you mortals"],
