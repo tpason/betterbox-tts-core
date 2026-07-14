@@ -259,3 +259,10 @@ Added: 2026-07-14 | Source: regressor_auto_verify | Hits: 3
 Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
 Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
 Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=1
+
+---
+
+## [chapter-title,db,crawl] Duplicate chapter titles Chương N: Chương N
+Added: 2026-07-14 | Source: manual | Hits: 0
+
+Symptom: TOC/metadata showed Chương 1: Chương 1 (sometimes triple with UI prefix). Cause: crawl/import stored duplicated prefixes (~2.1k rows). Fix: scripts/story_pipeline/normalize_duplicate_chapter_titles.py --apply (only when marker appears ≥2×). Reader also normalizes on mapChapter / formatChapterLabel. Do not blindly rewrite Chapter→Chương for healthy EN titles.
