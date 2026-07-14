@@ -52,13 +52,21 @@ find_codex_agent() {
 import json, sys, os
 agents = json.load(sys.stdin)
 repo = os.path.realpath('${REPO_ROOT}')
-for a in agents:
-    atype = (a.get('type') or '').lower()
+codex = [a for a in agents if (a.get('type') or '').lower() == 'codex']
+# Prefer exact repo match (story_reader nested git vs parent BetterBox-TTS).
+for a in codex:
     proj_raw = a.get('projectPath') or a.get('cwd') or ''
     proj = os.path.realpath(proj_raw) if proj_raw else ''
-    if atype == 'codex' and proj and (proj == repo or proj.startswith(repo + os.sep) or 'BetterBox-TTS' in proj):
+    if proj == repo:
         print(a['name'])
         break
+else:
+    for a in codex:
+        proj_raw = a.get('projectPath') or a.get('cwd') or ''
+        proj = os.path.realpath(proj_raw) if proj_raw else ''
+        if proj and (proj.startswith(repo + os.sep) or repo.startswith(proj + os.sep)):
+            print(a['name'])
+            break
 " 2>/dev/null || true
 }
 

@@ -22,6 +22,7 @@ else
   PILOT_TO="${PILOT_TO:-2}"
 fi
 QUALITY_GATE="${QUALITY_GATE:-block}"
+TERM_FIX_PASS="${TERM_FIX_PASS:-auto}"
 export REGRESSOR_PILOT_SOFT_SAVE="${REGRESSOR_PILOT_SOFT_SAVE:-1}"
 export POLISH_CHAPTER_MAX_MINUTES="${POLISH_CHAPTER_MAX_MINUTES:-180}"
 INLINE_RETRIES="${QUALITY_INLINE_RETRIES:-0}"
@@ -34,7 +35,7 @@ else
 fi
 mkdir -p "$LOG_DIR"
 
-echo "[PHASE1] prepare ch${PILOT_FROM}-${PILOT_TO} gate=${QUALITY_GATE} soft_save=${REGRESSOR_PILOT_SOFT_SAVE} term_fix=off (post-verify via pilot term-fix)"
+echo "[PHASE1] prepare ch${PILOT_FROM}-${PILOT_TO} gate=${QUALITY_GATE} soft_save=${REGRESSOR_PILOT_SOFT_SAVE} term_fix=${TERM_FIX_PASS}"
 if [[ "${SKIP_PREPARE:-0}" != "1" ]]; then
   PREP=(--ollama-url "$OLLAMA" prepare --from-chapter "$PILOT_FROM" --to-chapter "$PILOT_TO")
   [[ "${SKIP_CHAR_MAP:-1}" == "1" ]] && PREP+=(--skip-char-map)
@@ -62,7 +63,7 @@ setsid env PYTHONUNBUFFERED=1 PYTHONPATH="$ROOT" \
   --story-id "$STORY_ID" \
   --claim-order fifo \
   --quality-gate "$QUALITY_GATE" \
-  --term-fix-pass off \
+  --term-fix-pass "$TERM_FIX_PASS" \
   --editor-pass sample \
   "${AUTO_QUALITY_REPAIR_FLAG[@]}" \
   --auto-quality-loop \

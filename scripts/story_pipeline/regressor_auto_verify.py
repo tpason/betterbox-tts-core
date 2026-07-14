@@ -186,19 +186,33 @@ def verify_chapter(
             issues=issues,
         )
         action = route_repair_action(issues)
-        rep = request_chapter_repair(
-            str(row["chapter_id"]),
-            issues,
-            action=action,
-            increment_attempts=False,
-        )
-        record["action"] = f"{action}:{rep.get('ok')}"
-        record["repair"] = rep
-        print(
-            f"[VERIFY] ch{ch} FAIL → learn + {action} "
-            f"ok={rep.get('ok')} blocking={result.blocking[:3]}",
-            flush=True,
-        )
+        if action == "soft_edit":
+            record["action"] = "soft_edit:enqueued"
+            record["repair"] = request_chapter_repair(
+                str(row["chapter_id"]),
+                issues,
+                action="soft_edit",
+                increment_attempts=False,
+            )
+            print(
+                f"[VERIFY] ch{ch} FAIL → soft_edit_chapter "
+                f"ok={record['repair'].get('ok')} blocking={result.blocking[:3]}",
+                flush=True,
+            )
+        else:
+            rep = request_chapter_repair(
+                str(row["chapter_id"]),
+                issues,
+                action=action,
+                increment_attempts=False,
+            )
+            record["action"] = f"{action}:{rep.get('ok')}"
+            record["repair"] = rep
+            print(
+                f"[VERIFY] ch{ch} FAIL → learn + {action} "
+                f"ok={rep.get('ok')} blocking={result.blocking[:3]}",
+                flush=True,
+            )
     elif result.passed:
         print(f"[VERIFY] ch{ch} PASS ({len(polished)} chars)", flush=True)
     else:

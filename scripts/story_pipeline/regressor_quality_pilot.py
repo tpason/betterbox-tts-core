@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -460,7 +461,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 def cmd_term_fix(args: argparse.Namespace) -> int:
     """Post-verify term/pronoun fix — only chapters that already passed pilot verify."""
     from story_memory import apply_seed_glossary_replacements, load_story_memory
-    from term_fix_pass import needs_term_fix_pass, run_term_fix_pass
+    from term_fix_pass import needs_term_fix_pass, resolve_quality_genre, run_term_fix_pass
 
     from_ch = args.from_chapter or PILOT_FROM
     to_ch = args.to_chapter or PILOT_TO
@@ -474,10 +475,15 @@ def cmd_term_fix(args: argparse.Namespace) -> int:
         char_map_file=char_map,
         title=str(story.get("title") or ""),
     )
+    quality_genre = resolve_quality_genre(genre, char_map, story_id=STORY_ID)
+    fix_genre = quality_genre or genre
     story_memory = apply_seed_glossary_replacements(
         load_story_memory(story_id=STORY_ID, slug=slug, char_map_file=char_map),
-        genre,
+        fix_genre,
     )
+    # Also merge western_fantasy seed for Magic/Mana term drift on cultivation stories.
+    if fix_genre == "korean_cultivation":
+        story_memory = apply_seed_glossary_replacements(story_memory, "western_fantasy")
     fix_args = argparse.Namespace(
         ollama_url=args.ollama_url,
         num_ctx=args.num_ctx,
@@ -490,24 +496,25 @@ def cmd_term_fix(args: argparse.Namespace) -> int:
         keep_alive="30m",
         min_output_ratio=0.70,
         story_memory_dir="",
+        deterministic_only=bool(getattr(args, "deterministic_only", False)),
     )
 
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, chapter_number, polished_text_content, quality_status
+            SELECT id, chapter_number, polished_text_content, raw_text_content, quality_status
             FROM chapters
             WHERE story_id = %s::uuid
               AND chapter_number BETWEEN %s AND %s
               AND is_polished = TRUE
-              AND quality_status = 'passed'
+              AND quality_status IN ('passed', 'pending_audit')
             ORDER BY chapter_number
             """,
             (STORY_ID, from_ch, to_ch),
         ).fetchall()
 
     if not rows:
-        print(f"[TERM_FIX] no passed polished chapters in ch{from_ch}-{to_ch}")
+        print(f"[TERM_FIX] no passed/pending_audit polished chapters in ch{from_ch}-{to_ch}")
         return 0
 
     fixed_count = 0
@@ -517,8 +524,15 @@ def cmd_term_fix(args: argparse.Namespace) -> int:
         if not text:
             print(f"[TERM_FIX] ch{ch} skip — empty polished text")
             continue
-        if not needs_term_fix_pass(text, story_memory=story_memory, genre=genre):
-            print(f"[TERM_FIX] ch{ch} skip — no story-memory issues")
+        if not needs_term_fix_pass(
+            text,
+            story_memory=story_memory,
+            genre=quality_genre or genre,
+            char_map_file=char_map,
+            story_id=STORY_ID,
+            story_slug=slug,
+        ):
+            print(f"[TERM_FIX] ch{ch} skip — no term-fixable quality issues")
             continue
 
         if args.dry_run:
@@ -530,21 +544,43 @@ def cmd_term_fix(args: argparse.Namespace) -> int:
         fixed = run_term_fix_pass(
             text,
             fix_args,
-            genre=genre,
+            genre=quality_genre or genre,
             char_map_file=char_map,
             story_id=STORY_ID,
             story_slug=slug,
             current_chapter=ch,
+            source_text=str(row.get("raw_text_content") or ""),
             log=print,
         )
         if fixed.strip() == text:
             print(f"[TERM_FIX] ch{ch} unchanged")
             continue
-        repo.update_chapter_text_outputs(
-            str(row["id"]),
-            polished_text_content=fixed.strip(),
-            clear_audio=True,
+        from chapter_save_guard import SaveGateError, commit_guarded_chapter_outputs
+
+        gate_args = argparse.Namespace(
+            llm_judge="warn",
+            quality_gate="block",
+            pilot_soft_save=bool(os.environ.get("REGRESSOR_PILOT_SOFT_SAVE", "1").strip().lower() in ("1", "true", "yes")),
         )
+        try:
+            commit_guarded_chapter_outputs(
+                str(row["id"]),
+                polished_text=fixed.strip(),
+                clear_audio=True,
+                verify_kwargs={
+                    "genre": quality_genre or genre,
+                    "story_id": STORY_ID,
+                    "slug": slug,
+                    "char_map": char_map,
+                    "source_language": str(story.get("language") or "en"),
+                    "story_memory_dir": "",
+                    "args": gate_args,
+                    "novel_engine": False,
+                },
+            )
+        except SaveGateError as exc:
+            print(f"[TERM_FIX] ch{ch} save blocked: {', '.join(exc.blocking)}")
+            continue
         fixed_count += 1
         print(f"[TERM_FIX] ch{ch} saved ({len(text)} → {len(fixed)} chars)")
 
@@ -966,14 +1002,18 @@ def main() -> int:
 
     tf = sub.add_parser(
         "term-fix",
-        help="Post-verify term/pronoun LLM pass on qa=passed chapters only",
+        help="Post-verify term/pronoun pass on qa=passed chapters (deterministic first, optional LLM)",
     )
     tf.add_argument("--from-chapter", type=int, default=PILOT_FROM)
     tf.add_argument("--to-chapter", type=int, default=PILOT_TO)
     tf.add_argument("--num-ctx", type=int, default=16384)
     tf.add_argument("--timeout", type=int, default=600)
     tf.add_argument("--dry-run", action="store_true")
-
+    tf.add_argument(
+        "--deterministic-only",
+        action="store_true",
+        help="Chỉ apply glossary/char-map replacements — không gọi Ollama (tiết kiệm GPU).",
+    )
     cp = sub.add_parser(
         "cursor-prep",
         help="Bootstrap char-map/glossary via Cursor pack (persist for headless Ollama)",

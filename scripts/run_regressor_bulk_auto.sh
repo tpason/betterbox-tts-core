@@ -65,6 +65,7 @@ echo "[BULK] worker enqueue_limit=${AUTO_ENQUEUE_LIMIT} (no auto-retranslate wip
 PILOT_FROM="$BULK_FROM" PILOT_TO="$BULK_TO" SKIP_PREPARE=1 START_VERIFY=0 \
   START_SUPERVISOR=0 \
   AUTO_ENQUEUE_LIMIT="$AUTO_ENQUEUE_LIMIT" \
+  TERM_FIX_PASS="${TERM_FIX_PASS:-auto}" \
   POLISH_AUTO_QUALITY_REPAIR=0 \
   bash scripts/start_regressor_phase1_worker.sh
 
