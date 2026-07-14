@@ -285,6 +285,94 @@ def _run_term_fix(from_ch: int, to_ch: int, ollama_url: str, state: dict[str, An
     _save_state(state)
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _run_soft_edit_improve(from_ch: int, to_ch: int, state: dict[str, Any]) -> None:
+    """Scan polished window for stiff surfaces → grow pack → optional DB apply.
+
+    Opt-in via SOFT_EDIT_IMPROVE=1. Bulk-safe: no retranslate.
+    """
+    if not _env_bool("SOFT_EDIT_IMPROVE", False):
+        return
+    every_n = max(1, int(os.environ.get("SOFT_EDIT_IMPROVE_EVERY_N", "10") or "10"))
+    window = max(every_n, int(os.environ.get("SOFT_EDIT_IMPROVE_WINDOW", "20") or "20"))
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT count(*) FILTER (WHERE is_polished)::int AS polished,
+                   coalesce(max(chapter_number) FILTER (WHERE is_polished), 0)::int AS max_pol
+            FROM chapters
+            WHERE story_id = %s::uuid AND chapter_number BETWEEN %s AND %s
+            """,
+            (STORY_ID, from_ch, to_ch),
+        ).fetchone()
+    polished = int(row["polished"] or 0)
+    max_pol = int(row["max_pol"] or 0)
+    last = int(state.get("soft_edit_improve_polished") or 0)
+    if last > 0 and (polished - last) < every_n:
+        return
+    if max_pol <= 0:
+        return
+    lo = max(from_ch, max_pol - window + 1)
+    hi = max_pol
+    append = _env_bool("SOFT_EDIT_IMPROVE_APPEND_SURFACES", False)
+    apply_text = _env_bool("SOFT_EDIT_IMPROVE_APPLY_TEXT", False)
+    _log(
+        f"soft-edit improve ch{lo}-{hi} polished={polished} "
+        f"append={int(append)} apply={int(apply_text)}"
+    )
+    cmd = [
+        sys.executable,
+        str(SCRIPT_DIR / "soft_edit_improve_loop.py"),
+        "--story-id",
+        STORY_ID,
+        "--from-chapter",
+        str(lo),
+        "--to-chapter",
+        str(hi),
+        "--min-count",
+        str(int(os.environ.get("SOFT_EDIT_IMPROVE_MIN_COUNT", "2") or "2")),
+        "--json",
+    ]
+    if append:
+        cmd.append("--append-surfaces")
+    if apply_text:
+        cmd.extend(["--apply-text", "--human-approved-overwrite"])
+    proc = subprocess.run(
+        cmd,
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        _log(f"soft-edit improve failed rc={proc.returncode}: {(proc.stderr or '')[:300]}")
+        return
+    try:
+        report = json.loads(proc.stdout.strip().split("\n")[-1] if proc.stdout else "{}")
+    except json.JSONDecodeError:
+        report = {}
+    state["soft_edit_improve_polished"] = polished
+    state["soft_edit_improve_at"] = datetime.now(timezone.utc).isoformat()
+    state["soft_edit_improve_last"] = {
+        "range": [lo, hi],
+        "candidates": len(report.get("candidates") or []),
+        "appended": len(report.get("appended") or []),
+        "written": (report.get("apply") or {}).get("written"),
+    }
+    _log(
+        f"soft-edit improve done candidates={state['soft_edit_improve_last']['candidates']} "
+        f"appended={state['soft_edit_improve_last']['appended']} "
+        f"written={state['soft_edit_improve_last']['written']}"
+    )
+
+
 def _reset_stale_jobs() -> int:
     if _process_running():
         return 0
@@ -521,6 +609,8 @@ def run_cycle(*, ollama_url: str, interval: int, auto_repair: bool = True) -> No
     _run_verify_once(from_ch, to_ch, ollama_url)
     state = _load_state()
     _run_term_fix(from_ch, to_ch, ollama_url, state)
+    _run_soft_edit_improve(from_ch, to_ch, state)
+    _save_state(state)
 
     stats = _stage_stats(from_ch, to_ch)
     if _maybe_auto_repair(from_ch, to_ch, ollama_url, stats, state, enabled=auto_repair):
