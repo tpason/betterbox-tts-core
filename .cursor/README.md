@@ -60,6 +60,19 @@ npx skills add https://github.com/addyosmani/agent-skills
 npx skills add https://github.com/DietrichGebert/ponytail
 ```
 
+### [VoltAgent/awesome-agent-skills](https://github.com/VoltAgent/awesome-agent-skills) — catalog (không cài nguyên repo)
+
+Đây là **danh mục** ~1500 skill (README + link), MIT, curated — **không** phải gói skill. `npx skills add` trực tiếp lên repo này sẽ báo "No valid skills found".
+
+**Cách dùng trong Cursor:**
+
+```bash
+npx skills find postgres          # tìm skill
+npx skills add supabase/agent-skills@supabase-postgres-best-practices -y  # cài từng skill
+```
+
+Skill routing: `awesome-agent-skills` (`.cursor/skills/awesome-agent-skills/SKILL.md`).
+
 ---
 
 ## Rules (luôn load hoặc theo glob)
@@ -79,14 +92,23 @@ npx skills add https://github.com/DietrichGebert/ponytail
 
 ## Skills inventory (47 total trong `.agents/skills/`)
 
-### BetterBox (project — `.cursor/skills/`, commit được)
+### BetterBox (project — `.cursor/skills/`, symlink → `.agents/skills/`)
+
+Cài/link: `bash scripts/install-cursor-skills.sh` (thay thế bản copy cũ bằng symlink).
 
 | Skill | Khi nào |
 |---|---|
 | `betterbox-implementation` | Feature/fix nhiều file + handoff Codex |
-| `betterbox-pipeline-ops` | Crawl, polish, TTS, enqueue audio |
+| `betterbox-pipeline-ops` | Crawl, polish worker, repolish, enqueue |
+| `betterbox-translate-qa` | QA, golden terms, audit, verify trước TTS |
+| `betterbox-regressor` | Pilot staged + **bulk** Regressor translate/polish |
+| `betterbox-agency-orchestrator` | End-to-end polish→QA→audio, pilot/bulk |
+| `betterbox-audio-ops` | VieNeu TTS, segment worker, stitch |
+| `betterbox-devops` | Docker compose, profiles, CI |
 | `betterbox-code-review` | Review thay Codex |
+| `pipeline-gotchas` | Pipeline bugs, Hermes-lite memory |
 | `multi-agent-handoff` | Giao việc qua ai-devkit |
+| `awesome-agent-skills` | Catalog `npx skills find` / `add` |
 
 ### [ponytail](https://github.com/DietrichGebert/ponytail) — YAGNI, ít code hơn
 

@@ -34,7 +34,8 @@ Inspired by [agency-agents orchestrator](https://github.com/msitarzewski/agency-
 - **Evidence before advance** — run commands, read exit codes, show counts
 - **DB-only text** — no legacy txt paths in production flow
 - **No bulk audio** without QA pass (or explicit user waiver)
-- **Regressor**: no `next-stage` until current window verifies pass
+- **Regressor pilot:** no `next-stage` until current window verifies pass
+- **Regressor bulk:** use `run_regressor_bulk_auto.sh`; no repair/retranslate unless user forces env overrides
 - **Code changes**: PLAN → implement → `request_codex_review.sh`
 
 ---
@@ -100,20 +101,48 @@ Read skill `betterbox-regressor` for full detail.
 ```text
 status → prepare → run worker → verify
   → PASS: next-stage (+2 ch) → repeat
-  → FAIL: analyze → improve → repair → term-fix → run → verify (max 3)
+  → FAIL (pilot only): analyze → improve → repair → term-fix → run → verify (max 3)
 ```
 
 **Start:**
 
 ```bash
 viterbox/venv/bin/python scripts/story_pipeline/regressor_quality_pilot.py status
+SKIP_PREPARE=1 bash scripts/start_regressor_phase1_worker.sh   # resume pilot stage
 ```
 
 **Gate per stage:** `verify --from-chapter F --to-chapter T` exit 0 for all chapters in range.
 
-**After final stage pass:** optional Workflow A for audio (ch1-N).
+**After final stage pass:** widen to bulk (Workflow B2) or Workflow A for audio.
 
-**Hands-off:** `regressor_auto_supervisor.py` when user wants autonomous loop.
+**Hands-off pilot:** `run_regressor_auto_pilot.sh` or `regressor_auto_supervisor.py`.
+
+---
+
+## Workflow B2 — Regressor bulk polish (production)
+
+After pilot passes or user widens to ch11+ bulk (`quality_pilot_status=bulk`):
+
+```text
+run_regressor_bulk_auto.sh → worker FIFO → supervisor (no range repair) → watch (monitor-only)
+```
+
+**Start / restart (keeps polished chapters):**
+
+```bash
+BULK_FROM=11 BULK_TO=835 AUTO_ENQUEUE_LIMIT=50 SKIP_METADATA=1 \
+  bash scripts/run_regressor_bulk_auto.sh
+```
+
+**Required env (bulk script sets these):** `BULK_MODE=1`, `VERIFY_REPAIR=0`, `POLISH_AUTO_QUALITY_REPAIR=0`
+
+**Bulk gates:**
+
+- Monitor: `regressor_quality_pilot.py status`, `run_regressor_watch.sh` / verify `--no-repair`
+- **Do not** run `improve --repair`, `verify --apply`, or pilot `prepare` during bulk unless user explicitly forces repair env vars
+- On shutdown: restart with `SKIP_METADATA=1` (do not reset metadata)
+
+**Fail handling in bulk:** log + term-fix on passed chapters only; manual fix for blocking chapters — **not** auto-retranslate wipe.
 
 ---
 
@@ -180,7 +209,7 @@ python story_db/apply_migrations.py
 
 ```
 - [ ] Read .agent/PROJECT_CONTEXT.md and .agent/STATUS.md
-- [ ] Identify workflow A/B/C/D
+- [ ] Identify workflow A / B / B2 / C / D
 - [ ] Load first specialist skill only (do not preload all)
 - [ ] Run first gate command before proposing changes
 ```

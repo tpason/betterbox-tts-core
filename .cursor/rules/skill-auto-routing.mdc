@@ -51,6 +51,7 @@ Cherry-picked from [agency-agents](https://github.com/msitarzewski/agency-agents
 | Simplify working code | `code-simplification` |
 | Security | `security-and-hardening` |
 | Unsure which skill | `using-agent-skills` |
+| Find / install external skill from catalog | `awesome-agent-skills` → `npx skills find` / `npx skills add` |
 
 ## UI taste ([taste-skill](https://github.com/Leonxlnx/taste-skill))
 

@@ -1,6 +1,6 @@
 ---
 name: betterbox-regressor
-description: Runs BetterBox regressor quality pilot — staged ch1-2 verify, analyze/improve/repair loop, next-stage widen, auto supervisor. Use when user mentions regressor, A Regressor's Tale, quality pilot, next-stage, regressor_auto, or staged translate/polish validation.
+description: Runs BetterBox regressor quality pilot — staged verify, bulk polish ch11+, analyze/improve/repair loop (pilot-only), next-stage, auto supervisor. Use when user mentions regressor, A Regressor's Tale, quality pilot, bulk polish, next-stage, regressor_auto, or staged translate/polish validation.
 ---
 
 # BetterBox Regressor Agent
@@ -13,12 +13,12 @@ Context: `.agent/STATUS.md`, `quality_improvement_flow.py`.
 
 ## Mission
 
-1. Monitor pilot status (ch1-2 → ch3-4 → … → bulk ch11+)
-2. Run closed loop: **analyze → improve → repair → re-translate/polish → verify**
+1. Monitor pilot status (ch1-2 → ch3-4 → … → **bulk ch11+**)
+2. **Pilot only:** closed loop **analyze → improve → repair → re-translate/polish → verify**
 3. Advance stage only when **every chapter in range passes** (`PASS_THRESHOLD = 1.0`)
 4. Coordinate with polish worker logs, not blind restarts
 
-## Staged flow
+## Staged flow (pilot only)
 
 ```text
 prepare → run (worker) → audit/verify
@@ -26,7 +26,42 @@ prepare → run (worker) → audit/verify
   → if fail: analyze → improve → term-fix → repair → run again
 ```
 
+## Bulk mode (ch11–835+ production)
+
+When `quality_pilot_status=bulk` in DB metadata or user runs bulk scripts:
+
+**Use bulk orchestrator — not pilot repair loop:**
+
+```bash
+BULK_FROM=11 BULK_TO=835 AUTO_ENQUEUE_LIMIT=50 SKIP_METADATA=1 \
+  bash scripts/run_regressor_bulk_auto.sh
+```
+
+**Required env (set by bulk script):**
+
+```bash
+BULK_MODE=1
+VERIFY_REPAIR=0              # watch/verify monitor-only
+POLISH_AUTO_QUALITY_REPAIR=0 # worker must not auto-retranslate on gate fail
+```
+
+**Bulk rules (critical):**
+
+- **Never** run `improve --repair`, `verify --apply`, or repair/retranslate during bulk unless user explicitly sets `FORCE_QUALITY_REPAIR=1` / `VERIFY_FORCE_REPAIR=1`
+- Restart after code fix or shutdown:
+  ```bash
+  SKIP_METADATA=1 BULK_FROM=11 BULK_TO=835 bash scripts/run_regressor_bulk_auto.sh
+  ```
+- Monitor only: `run_regressor_watch.sh` (default `--no-repair`)
+- `request_chapter_repair(retranslate)` **NULLs** `polished_text_content` — caused ch13↔ch15 wipe loop before guards
+- See `.agent/INVESTIGATE_BULK_WIPE_LOOPS.md` and `tests/story_pipeline/test_bulk_repair_guards.py`
+
+**Resume worker without bulk script (discouraged):** must pass all bulk env vars + `POLISH_AUTO_QUALITY_REPAIR=0` + `SKIP_PREPARE=1`
+
 ## Critical rules
+
+- **Pilot:** repair/retranslate on fail is OK (small window)
+- **Bulk:** monitor-only verify — **no auto-repair/retranslate** (see Bulk mode above)
 
 - **Do not widen pilot** until `regressor_quality_pilot.py verify` passes current range
 - Genre default: `korean_cultivation` — golden terms apply (`Hồi Quy`, not `Trọng Sinh`)
@@ -46,6 +81,8 @@ prepare → run (worker) → audit/verify
 | `quality_catchup.py` | Catch-up repolish for failed chapters |
 | `term_fix_pass.py` | Glossary/pronoun fix on passed chapters |
 | `repair_context_quality.py` | Char map + context repair |
+| `run_regressor_bulk_auto.sh` | Bulk polish + supervisor + watch (monitor-only) |
+| `run_regressor_watch.sh` | Status, watchdog, verify without repair |
 | `capture_ch1_snapshot.py` / `compare_ch1_snapshots.py` | Regression snapshots |
 
 ## Common commands
