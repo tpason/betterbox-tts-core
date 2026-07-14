@@ -29,6 +29,21 @@ NARRATIVE_KEYWORDS = (
     "anh ta", "cô ta", "hắn", "nàng", "thầm nghĩ", "mắt nhìn", "bước chân",
     "kể chuyện", "truyện", "chương", "sách",
 )
+# Stronger tiên hiệp / tu tiên prose signals (PhoAudiobook xianxia shortlist).
+XIANXIA_KEYWORDS = (
+    "tu luyện", "linh lực", "cảnh giới", "đan dược", "môn phái", "sư phụ", "đệ tử",
+    "kiếm khí", "pháp bảo", "linh khí", "ngưng khí", "trúc cơ", "kim đan", "nguyên anh",
+    "hắn", "nàng", "anh ta", "cô ta", "lão giả", "tiên hiệp", "tu tiên", "tu sĩ",
+    "ma đạo", "tiên tộc", "thần thông", "bí kíp", "động phủ", "linh thú",
+)
+# PhoAudiobook has no gender column — match slugified SachNoiViet / NgheAudio male narrators.
+KNOWN_MALE_NARRATOR_MARKERS = (
+    "lữ_thứ", "bách_diệp", "trần_vân", "mc_trần_vân", "hoàng_vinh", "lát_radio",
+    "minh_thiện", "mc_minh_thiện", "tuấn_anh", "lão_trần", "phi_tùng", "quàng_a_tũn",
+)
+KNOWN_FEMALE_NARRATOR_MARKERS = (
+    "lệ_quyên", "le_quyen", "ngọc_lan", "mỹ_duyên", "trúc_ly", "ngọc_linh",
+)
 NON_NARRATIVE_KEYWORDS = (
     "youtube", "facebook", "tiktok", "quảng cáo", "marketing", "startup",
     "crypto", "podcast", "unboxing", "đăng ký", "khóa học",
@@ -133,6 +148,22 @@ def narrative_text_score(text: str) -> float:
     return score
 
 
+def xianxia_text_score(text: str) -> float:
+    normalized = re.sub(r"\s+", " ", text).strip().lower()
+    if not normalized:
+        return -5.0
+    return min(12.0, sum(1.5 for kw in XIANXIA_KEYWORDS if kw in normalized))
+
+
+def speaker_likely_male(speaker: str) -> bool:
+    slug = slugify(speaker)
+    if any(marker in slug for marker in KNOWN_FEMALE_NARRATOR_MARKERS):
+        return False
+    if any(marker in slug for marker in KNOWN_MALE_NARRATOR_MARKERS):
+        return True
+    return True  # PhoAudiobook default: include unless known female marker
+
+
 def text_quality_score(text: str, duration: float) -> float:
     normalized = re.sub(r"\s+", " ", text).strip()
     if not normalized:
@@ -164,12 +195,18 @@ def combined_clip_score(text: str, duration: float) -> float:
     return text_quality_score(text, duration) + narrative_text_score(text)
 
 
-def speaker_passes_gender(row: dict[str, Any], gender_filter: str) -> bool:
+def speaker_passes_gender(row: dict[str, Any], gender_filter: str, *, dataset_id: str = "") -> bool:
     if gender_filter == "all":
         return True
     gender = str(row.get("gender") or "").strip().lower()
+    speaker = get_speaker(row)
     if not gender:
-        return True  # PhoAudiobook etc. — no gender column
+        # PhoAudiobook: no gender column — use known male narrator slug markers only.
+        if gender_filter == "male" and "phoaudiobook" in dataset_id.lower():
+            return speaker_likely_male(speaker)
+        if gender_filter == "female" and "phoaudiobook" in dataset_id.lower():
+            return not speaker_likely_male(speaker) and bool(speaker)
+        return gender_filter == "all"
     return gender == gender_filter
 
 
@@ -237,6 +274,136 @@ def load_stream(dataset_id: str):
     return ds.cast_column("audio", Audio(decode=False))
 
 
+def list_train_parquet_shards(dataset_id: str) -> list[str]:
+    try:
+        from huggingface_hub import HfApi
+    except ModuleNotFoundError as exc:
+        raise SystemExit("Missing dependency: huggingface_hub") from exc
+    api = HfApi()
+    return sorted(
+        sibling.rfilename
+        for sibling in api.dataset_info(dataset_id).siblings
+        if sibling.rfilename.startswith("data/train-") and sibling.rfilename.endswith(".parquet")
+    )
+
+
+def _should_stop_collecting(candidate_rows: list[dict[str, Any]], max_seconds: float) -> bool:
+    if len(candidate_rows) < 150:
+        return False
+    top = sorted(candidate_rows, key=lambda item: item["quality_score"], reverse=True)
+    return sum(item["duration_hint"] for item in top[:120]) >= max_seconds * 1.5
+
+
+def _try_append_candidate(
+    candidate_rows: list[dict[str, Any]],
+    row: dict[str, Any],
+    text: str,
+    audio_raw: Any,
+    args: argparse.Namespace,
+) -> None:
+    if not text or not audio_raw:
+        return
+    duration_hint = estimate_duration(text, get_duration_hint(row))
+    if duration_hint < args.min_seconds or duration_hint > args.max_seconds:
+        return
+    if not row_passes_text_filter(text, duration_hint, args.min_text_chars, args.max_text_chars):
+        return
+    candidate_rows.append({
+        "row": row,
+        "audio_raw": audio_raw,
+        "text": text,
+        "duration_hint": duration_hint,
+        "quality_score": combined_clip_score(text, duration_hint),
+    })
+
+
+def collect_candidates_stream(args: argparse.Namespace, max_seconds: float) -> list[dict[str, Any]]:
+    candidate_rows: list[dict[str, Any]] = []
+    scanned = 0
+    for row in load_stream(args.dataset):
+        scanned += 1
+        if get_speaker(row) != args.speaker:
+            if args.scan_limit and scanned >= args.scan_limit:
+                break
+            continue
+        _try_append_candidate(candidate_rows, row, get_text(row), row.get("audio"), args)
+        if _should_stop_collecting(candidate_rows, max_seconds):
+            break
+        if args.scan_limit and scanned >= args.scan_limit:
+            break
+        if scanned % 10000 == 0:
+            print(f"[export] scanned={scanned} candidates={len(candidate_rows)}", flush=True)
+    return candidate_rows
+
+
+def collect_candidates_parquet(args: argparse.Namespace, max_seconds: float) -> list[dict[str, Any]]:
+    try:
+        import pyarrow.parquet as pq
+        from huggingface_hub import hf_hub_download
+    except ModuleNotFoundError as exc:
+        raise SystemExit("Missing dependency: pyarrow — pip install pyarrow") from exc
+
+    all_shards = list_train_parquet_shards(args.dataset)
+    shards = all_shards[args.shard_start :]
+    if args.shard_end:
+        shards = shards[: args.shard_end]
+    candidate_rows: list[dict[str, Any]] = []
+    for offset, shard in enumerate(shards):
+        shard_num = args.shard_start + offset + 1
+        print(f"[parquet] shard {shard_num}/{len(all_shards)} {shard}", flush=True)
+        path = hf_hub_download(args.dataset, shard, repo_type="dataset")
+        speakers = pq.read_table(path, columns=["speaker"])["speaker"].to_pylist()
+        if args.speaker not in speakers:
+            continue
+        table = pq.read_table(path, columns=["audio", "text", "speaker"])
+        for row_idx in range(table.num_rows):
+            if table["speaker"][row_idx].as_py() != args.speaker:
+                continue
+            text = str(table["text"][row_idx].as_py() or "").strip()
+            audio_raw = table["audio"][row_idx].as_py()
+            row = {"speaker": args.speaker, "text": text}
+            _try_append_candidate(candidate_rows, row, text, audio_raw, args)
+        print(f"[parquet] candidates={len(candidate_rows)}", flush=True)
+        if _should_stop_collecting(candidate_rows, max_seconds):
+            print("[parquet] early stop — enough high-quality candidates", flush=True)
+            break
+    return candidate_rows
+
+
+def ranked_from_stats(stats: dict[str, dict[str, Any]], args: argparse.Namespace) -> list[tuple[str, dict[str, Any]]]:
+    def rank_key(item: tuple[str, dict[str, Any]]) -> tuple[float, float, float, float]:
+        _sp, info = item
+        avg_q = info["quality_sum"] / max(1, info["usable_count"])
+        xianxia = info["xianxia_hits"] if args.prefer_xianxia else 0
+        narrative = info["narrative_hits"] if args.prefer_narrative else 0
+        return (xianxia, narrative, info["usable_duration"] * avg_q, info["usable_duration"])
+
+    ranked = sorted(stats.items(), key=rank_key, reverse=True)
+    if args.min_xianxia_hits > 0:
+        ranked = [(sp, info) for sp, info in ranked if info["xianxia_hits"] >= args.min_xianxia_hits]
+    return ranked[: args.topn]
+
+
+def _write_survey_csv(ranked: list[tuple[str, dict[str, Any]]], csv_path: Path, args: argparse.Namespace) -> None:
+    header = (
+        "speaker,gender,usable_minutes,total_minutes,usable_clips,total_clips,"
+        "avg_quality,narrative_hits,xianxia_hits,profile_ready,example"
+    )
+    lines = [header]
+    for speaker, info in ranked:
+        example = " | ".join(info["examples"]).replace(",", ";")
+        avg_quality = info["quality_sum"] / max(1, info["usable_count"])
+        profile_ready = "yes" if info["usable_duration"] >= args.target_min_minutes * 60 else "no"
+        likely = "male?" if speaker_likely_male(speaker) else (info["gender"] or "unknown")
+        lines.append(
+            f"{speaker},{likely},{info['usable_duration'] / 60:.2f},"
+            f"{info['duration'] / 60:.2f},{info['usable_count']},{info['count']},"
+            f"{avg_quality:.2f},{info['narrative_hits']},{info['xianxia_hits']},{profile_ready},{example}"
+        )
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    csv_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def survey_speakers(args: argparse.Namespace) -> None:
     stats: dict[str, dict[str, Any]] = defaultdict(
         lambda: {
@@ -248,6 +415,7 @@ def survey_speakers(args: argparse.Namespace) -> None:
             "examples": [],
             "quality_sum": 0.0,
             "narrative_hits": 0,
+            "xianxia_hits": 0,
         }
     )
     scanned = 0
@@ -256,7 +424,7 @@ def survey_speakers(args: argparse.Namespace) -> None:
     for row in load_stream(args.dataset):
         scanned += 1
         speaker = get_speaker(row)
-        if not speaker or not speaker_passes_gender(row, args.gender):
+        if not speaker or not speaker_passes_gender(row, args.gender, dataset_id=args.dataset):
             continue
         text = get_text(row)
         duration = estimate_duration(text, get_duration_hint(row))
@@ -275,41 +443,37 @@ def survey_speakers(args: argparse.Namespace) -> None:
             item["quality_sum"] += q
             if narrative_text_score(text) >= 2.0:
                 item["narrative_hits"] += 1
+            if xianxia_text_score(text) >= 2.0:
+                item["xianxia_hits"] += 1
         if text and len(item["examples"]) < 2:
             item["examples"].append(text[:160])
         if args.scan_limit and scanned >= args.scan_limit:
             break
         if scanned % 5000 == 0:
             print(f"[survey] scanned={scanned} speakers={len(stats)}", flush=True)
+        if args.checkpoint_every and scanned > 0 and scanned % args.checkpoint_every == 0 and csv_path:
+            _write_survey_csv(ranked_from_stats(stats, args), csv_path, args)
+            print(f"[survey] checkpoint at scanned={scanned} -> {csv_path}", flush=True)
 
-    def rank_key(item: tuple[str, dict[str, Any]]) -> tuple[float, float, float]:
-        _sp, info = item
-        avg_q = info["quality_sum"] / max(1, info["usable_count"])
-        narrative = info["narrative_hits"] if args.prefer_narrative else 0
-        return (narrative, info["usable_duration"] * avg_q, info["usable_duration"])
-
-    ranked = sorted(stats.items(), key=rank_key, reverse=True)
+    ranked = ranked_from_stats(stats, args)
+    if csv_path:
+        _write_survey_csv(ranked, csv_path, args)
+        print(f"\n[survey] wrote {csv_path}", flush=True)
     header = (
         "speaker,gender,usable_minutes,total_minutes,usable_clips,total_clips,"
-        "avg_quality,narrative_hits,profile_ready,example"
+        "avg_quality,narrative_hits,xianxia_hits,profile_ready,example"
     )
     print(header)
-    lines = [header]
-    for speaker, info in ranked[: args.topn]:
+    for speaker, info in ranked:
         example = " | ".join(info["examples"]).replace(",", ";")
         avg_quality = info["quality_sum"] / max(1, info["usable_count"])
         profile_ready = "yes" if info["usable_duration"] >= args.target_min_minutes * 60 else "no"
-        line = (
-            f"{speaker},{info['gender']},{info['usable_duration'] / 60:.2f},"
+        likely = "male?" if speaker_likely_male(speaker) else (info["gender"] or "unknown")
+        print(
+            f"{speaker},{likely},{info['usable_duration'] / 60:.2f},"
             f"{info['duration'] / 60:.2f},{info['usable_count']},{info['count']},"
-            f"{avg_quality:.2f},{info['narrative_hits']},{profile_ready},{example}"
+            f"{avg_quality:.2f},{info['narrative_hits']},{info['xianxia_hits']},{profile_ready},{example}"
         )
-        print(line)
-        lines.append(line)
-    if csv_path:
-        csv_path.parent.mkdir(parents=True, exist_ok=True)
-        csv_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"\n[survey] wrote {csv_path}", flush=True)
 
 
 def export_speaker(args: argparse.Namespace) -> None:
@@ -320,38 +484,14 @@ def export_speaker(args: argparse.Namespace) -> None:
     manifest_rows: list[dict[str, str]] = []
     first_pair: tuple[Path, Path] | None = None
     max_seconds = args.profile_max_minutes * 60.0
-    candidate_rows: list[dict[str, Any]] = []
-    scanned = 0
-
-    for row in load_stream(args.dataset):
-        scanned += 1
-        if get_speaker(row) != args.speaker:
-            if args.scan_limit and scanned >= args.scan_limit:
-                break
-            continue
-        text = get_text(row)
-        audio_raw = row.get("audio")
-        if not text or not audio_raw:
-            continue
-        duration_hint = estimate_duration(text, get_duration_hint(row))
-        if duration_hint < args.min_seconds or duration_hint > args.max_seconds:
-            continue
-        if not row_passes_text_filter(text, duration_hint, args.min_text_chars, args.max_text_chars):
-            continue
-        candidate_rows.append({
-            "row": row,
-            "audio_raw": audio_raw,
-            "text": text,
-            "duration_hint": duration_hint,
-            "quality_score": combined_clip_score(text, duration_hint),
-        })
-        # Early stop: enough high-quality candidates to fill profile.
-        if len(candidate_rows) >= 150:
-            top = sorted(candidate_rows, key=lambda x: x["quality_score"], reverse=True)
-            if sum(x["duration_hint"] for x in top[:120]) >= max_seconds * 1.5:
-                break
-        if args.scan_limit and scanned >= args.scan_limit:
-            break
+    use_parquet = args.parquet or (
+        not args.no_parquet and "phoaudiobook" in args.dataset.lower()
+    )
+    if use_parquet:
+        print("[export] mode=parquet (shard scan, speaker pre-filter)", flush=True)
+        candidate_rows = collect_candidates_parquet(args, max_seconds)
+    else:
+        candidate_rows = collect_candidates_stream(args, max_seconds)
 
     if not candidate_rows:
         raise SystemExit(f"No usable clips for speaker={args.speaker!r}")
@@ -437,6 +577,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gender", choices=["all", "male", "female"], default="all")
     parser.add_argument("--topn", type=int, default=30)
     parser.add_argument("--scan-limit", type=int, default=0)
+    parser.add_argument(
+        "--checkpoint-every",
+        type=int,
+        default=0,
+        help="Write interim CSV every N scanned rows (requires --output-csv).",
+    )
     parser.add_argument("--out-dir", default="voice_bank/vieneu")
     parser.add_argument("--profile-max-minutes", type=float, default=25.0)
     parser.add_argument("--target-min-minutes", type=float, default=20.0)
@@ -455,6 +601,26 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-csv", default="")
     parser.add_argument("--prefer-narrative", action="store_true", default=True)
     parser.add_argument("--no-prefer-narrative", dest="prefer_narrative", action="store_false")
+    parser.add_argument("--prefer-xianxia", action="store_true", default=True)
+    parser.add_argument("--no-prefer-xianxia", dest="prefer_xianxia", action="store_false")
+    parser.add_argument(
+        "--min-xianxia-hits",
+        type=int,
+        default=0,
+        help="Only list speakers with at least this many xianxia-scored clips.",
+    )
+    parser.add_argument(
+        "--parquet",
+        action="store_true",
+        help="PhoAudiobook: scan HF parquet shards (default for thivux/phoaudiobook).",
+    )
+    parser.add_argument(
+        "--no-parquet",
+        action="store_true",
+        help="Force HF streaming instead of parquet shard scan.",
+    )
+    parser.add_argument("--shard-start", type=int, default=0, help="Parquet: skip first N shards.")
+    parser.add_argument("--shard-end", type=int, default=0, help="Parquet: process at most N shards.")
     return parser.parse_args()
 
 

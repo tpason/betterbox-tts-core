@@ -380,6 +380,60 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         tags=("xianxia", "male", "thriller", "narrator", "phoaudiobook", "clone"),
         notes="Large usable bank (~207 min); strong hắn-in-prose hits. Export on demand.",
     ),
+    "phoaudiobook_tran_van": VieneuVoiceProfile(
+        key="phoaudiobook_tran_van",
+        label="PhoAudiobook MC Trần Vân — tiên hiệp",
+        speaker="Trần_Vân",
+        gender="male",
+        ref_audio="voice_bank/phoaudiobook/trần_vân/vieneu_trần_vân_0000.wav",
+        ref_text=(
+            "học viện thánh tài này là nơi đám người được thừa kế tước vị của các đại thế tộc "
+            "mới có tư cách để vào học."
+        ),
+        source="thivux/phoaudiobook",
+        license="research-only",
+        tags=("xianxia", "male", "narrator", "phoaudiobook", "clone"),
+        notes=(
+            "NgheAudio/MC Trần Vân (Phàm Nhân Tu Tiên). PhoAudiobook survey 2026-06: "
+            "20 xianxia hits, ~102 min usable, profile_ready."
+        ),
+    ),
+    "phoaudiobook_lat_radio": VieneuVoiceProfile(
+        key="phoaudiobook_lat_radio",
+        label="PhoAudiobook Lát Radio — tiên hiệp tu tiên",
+        speaker="Lát_Radio",
+        gender="male",
+        ref_audio="voice_bank/phoaudiobook/lát_radio/vieneu_lát_radio_0000.wav",
+        ref_text=(
+            "cơ bản bó tay hết cách rồi dựa theo kết quả của một vài cường giả cùng nhau suy diễn; "
+            "dù là chân thần tới cũng khó mà cứu sống được nó nữa."
+        ),
+        source="thivux/phoaudiobook",
+        license="research-only",
+        tags=("xianxia", "male", "narrator", "phoaudiobook", "clone"),
+        notes=(
+            "SachNoiViet narrator (Phàm Nhân Tu Tiên). Survey 2026-06 top xianxia: "
+            "61 hits, ~203 min usable."
+        ),
+    ),
+    "phoaudiobook_hoang_vinh": VieneuVoiceProfile(
+        key="phoaudiobook_hoang_vinh",
+        label="PhoAudiobook Hoàng Vinh — tiên hiệp",
+        speaker="Hoàng_Vinh",
+        gender="male",
+        ref_audio="voice_bank/phoaudiobook/hoàng_vinh/vieneu_hoàng_vinh_0000.wav",
+        ref_text=(
+            "mà bất bại thì cũng chỉ là một nhân tài mới nổi thôi. tiến bộ có nhanh mấy "
+            "cũng không có dừng ở mức thánh tôn còn chưa đột phá thánh quân."
+        ),
+        source="thivux/phoaudiobook",
+        license="research-only",
+        tags=("xianxia", "male", "narrator", "phoaudiobook", "clone"),
+        notes=(
+            "SachNoiViet narrator (Ma Thiên, Đại Kiếp Chủ). Survey 2026-06: "
+            "12 xianxia hits, ~260 min usable — large bank."
+        ),
+    ),
     # ── VieNeu-TTS-140h voice bank — unregistered speakers ──────────────────────
     "vieneu_capybara1812_0027": VieneuVoiceProfile(
         key="vieneu_capybara1812_0027",
