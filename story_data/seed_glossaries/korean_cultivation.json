@@ -1791,17 +1791,66 @@
     "meaning": "spiritual root = Linh Căn (靈根), không dịch sát tinh thần/căn nguyên/căn cơ"
   },
   {
-    "source_terms": ["Upper Realm"],
+    "source_terms": ["Upper Realm", "Higher Realm", "Higher Realms", "higher realm", "higher realms"],
     "canonical_vi": "Thượng Giới",
     "kind": "realm",
     "priority": true,
     "wrong_translations": [
       "Giới Trên",
       "Thế Giới Trên",
-      "Thế Giới Cao Cấp"
+      "Thế Giới Cao Cấp",
+      "thế giới đỉnh cao",
+      "Thế Giới Đỉnh Cao",
+      "Thế Giới Cao Cả",
+      "Thế Giới Đỉnh Phong",
+      "Thế Giới Cao Cảm",
+      "cõi cao hơn",
+      "thế giới cao hơn"
     ],
     "variants": ["Thiên Giới"],
-    "meaning": "Upper Realm → Thượng Giới (hoặc Thiên Giới). Không dùng Giới Trên / Thế Giới Cao Cấp."
+    "meaning": "Upper/Higher Realm → Thượng Giới. Không dịch nghĩa thế giới đỉnh cao / cao cả / đỉnh phong."
+  },
+  {
+    "source_terms": [
+      "Severing Mountain Swordsmanship",
+      "Severing Mountain",
+      "Mountain Severing Swordsmanship"
+    ],
+    "canonical_vi": "Đoạn Sơn Kiếm Pháp",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Chém Núi",
+      "Cắt Núi",
+      "Phá Núi",
+      "Kiếm Pháp Chém Núi",
+      "Công Pháp Chém Núi",
+      "Vũ Pháp Chém Núi",
+      "Bộ Pháp Chém Núi",
+      "Bộ Pháp Cắt Núi",
+      "Thuật Kiếm Môn Chém Núi",
+      "Cắt Núi Kiếm Pháp",
+      "Phá Sơn Kiếm Pháp",
+      "Tiết Sơn Kiếm Pháp"
+    ],
+    "variants": ["Đoạn Sơn"],
+    "meaning": "Severing Mountain → Đoạn Sơn (Hán Việt). KHÔNG dịch nghĩa Chém/Cắt/Phá Núi. Short name: Đoạn Sơn."
+  },
+  {
+    "source_terms": [
+      "Severing Vein Saber Method",
+      "Severing Vein Saber"
+    ],
+    "canonical_vi": "Đoạn Mạch Đao Pháp",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Cắt Mạch Kiếm Pháp",
+      "Kiếm Pháp Cắt Mạch",
+      "Phương Pháp Đao Cắt Mạch"
+    ],
+    "variants": ["Đoạn Mạch"],
+    "meaning": "Severing Vein Saber → Đoạn Mạch Đao Pháp (Hán Việt). Không dịch nghĩa cắt mạch."
   },
   {
     "source_terms": ["mortals", "mortal", "you mortals"],

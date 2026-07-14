@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "description": "Code-owned soft-voice surfaces — bypass glossary overbroad filter. Expand here, not in catchup JSON.",
   "genres": [
     "korean_cultivation",
@@ -74,7 +74,27 @@
     {"from": "một cách bạo lực", "to": "bạo lực"},
     {"from": "một cách khác nữa", "to": "khác nữa"},
     {"from": "một cách không thể nhìn thấy được", "to": "không thể nhìn thấy"},
-    {"from": "phơi bày", "to": "lộ ra"}
+    {"from": "phơi bày", "to": "lộ ra"},
+    {"from": "Thuật Kiếm Môn Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Cắt Núi Kiếm Pháp", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Kiếm Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Công Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Vũ Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Bộ Pháp Chém Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Bộ Pháp Cắt Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Phá Sơn Kiếm Pháp", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Tiết Sơn Kiếm Pháp", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Lối Mài Dao Cắt Núi", "to": "Đoạn Sơn Ma Đao Lối"},
+    {"from": "Cắt Mạch Kiếm Pháp", "to": "Đoạn Mạch Đao Pháp"},
+    {"from": "Công Pháp Phá Núi", "to": "Đoạn Sơn Kiếm Pháp"},
+    {"from": "Chém Núi", "to": "Đoạn Sơn"},
+    {"from": "Cắt Núi", "to": "Đoạn Sơn"},
+    {"from": "Phá Núi", "to": "Đoạn Sơn"},
+    {"from": "Thế Giới Đỉnh Cao", "to": "Thượng Giới"},
+    {"from": "thế giới đỉnh cao", "to": "Thượng Giới"},
+    {"from": "Thế Giới Cao Cả", "to": "Thượng Giới"},
+    {"from": "Thế Giới Đỉnh Phong", "to": "Thượng Giới"},
+    {"from": "Thế Giới Cao Cảm", "to": "Thượng Giới"}
   ],
   "blocking_patterns": [
     {

@@ -52,6 +52,31 @@ _BUILTIN_ANCHORS: list[TermAnchor] = [
         ),
         hint="spiritual power → linh lực (không dịch word-for-word 'năng lượng tinh thần')",
     ),
+    TermAnchor(
+        anchor_id="severing_mountain",
+        source_re=re.compile(
+            r"\bSevering Mountain(?: Swordsmanship)?\b",
+            re.IGNORECASE,
+        ),
+        forbidden_vi=(
+            re.compile(r"\b(?:Kiếm Pháp |Công Pháp |Vũ Pháp |Bộ Pháp )?Chém Núi\b", re.IGNORECASE),
+            re.compile(r"\b(?:Bộ Pháp |Kiếm Pháp )?Cắt Núi\b", re.IGNORECASE),
+            re.compile(r"\bPhá Núi\b", re.IGNORECASE),
+            re.compile(r"\bPhá Sơn Kiếm Pháp\b", re.IGNORECASE),
+        ),
+        hint="Severing Mountain → Đoạn Sơn / Đoạn Sơn Kiếm Pháp (Hán Việt, không Chém/Cắt Núi)",
+    ),
+    TermAnchor(
+        anchor_id="higher_realm",
+        source_re=re.compile(r"\b(?:higher|upper)\s+realms?\b", re.IGNORECASE),
+        forbidden_vi=(
+            re.compile(r"\bthế giới đỉnh cao\b", re.IGNORECASE),
+            re.compile(r"\bThế Giới Cao Cả\b", re.IGNORECASE),
+            re.compile(r"\bThế Giới Đỉnh Phong\b", re.IGNORECASE),
+            re.compile(r"\bGiới Trên\b"),
+        ),
+        hint="Higher/Upper Realm → Thượng Giới (không dịch nghĩa đỉnh cao/cao cả)",
+    ),
 ]
 
 
@@ -126,6 +151,14 @@ def _anchors_from_glossary(genre: str, *, max_anchors: int = 24) -> list[TermAnc
 
 def _canonical_for_anchor(anchor: TermAnchor, genre: str) -> str:
     """Best-effort canonical VI for glossary-driven anchors."""
+    builtin = {
+        "hand_seal": "ấn quyết",
+        "spiritual_power": "linh lực",
+        "severing_mountain": "Đoạn Sơn Kiếm Pháp",
+        "higher_realm": "Thượng Giới",
+    }
+    if anchor.anchor_id in builtin:
+        return builtin[anchor.anchor_id]
     path = _seed_glossary_path(genre)
     if not path:
         return ""
