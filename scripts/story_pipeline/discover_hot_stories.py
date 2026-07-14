@@ -43,8 +43,8 @@ SOURCES = {
         "language": "vi",
     },
     "truyenfull_today": {
-        "name": "TruyenFull Today",
-        "base_url": "https://truyenfull.today",
+        "name": "TruyenFull",
+        "base_url": "https://truyenfull.live",
         "language": "vi",
     },
     "hako": {
@@ -99,32 +99,32 @@ DEFAULT_HAKO_URLS = [
 ]
 
 DEFAULT_TRUYENFULL_TODAY_URLS = [
-    "https://truyenfull.today/danh-sach/truyen-hot/",
-    "https://truyenfull.today/danh-sach/truyen-full/",
-    "https://truyenfull.today/danh-sach/tien-hiep-hay/",
-    "https://truyenfull.today/danh-sach/kiem-hiep-hay/",
-    "https://truyenfull.today/the-loai/tien-hiep/",
-    "https://truyenfull.today/the-loai/huyen-huyen/",
-    "https://truyenfull.today/the-loai/he-thong/",
-    "https://truyenfull.today/the-loai/kiem-hiep/",
-    "https://truyenfull.today/the-loai/di-gioi/",
-    "https://truyenfull.today/the-loai/khoa-huyen/",
-    "https://truyenfull.today/the-loai/do-thi/",
-    "https://truyenfull.today/the-loai/xuyen-khong/",
-    "https://truyenfull.today/the-loai/xuyen-nhanh/",
-    "https://truyenfull.today/the-loai/trong-sinh/",
-    "https://truyenfull.today/the-loai/mat-the/",
-    "https://truyenfull.today/the-loai/vong-du/",
+    "https://truyenfull.live/danh-sach/truyen-hot/",
+    "https://truyenfull.live/danh-sach/truyen-full/",
+    "https://truyenfull.live/danh-sach/tien-hiep-hay/",
+    "https://truyenfull.live/danh-sach/kiem-hiep-hay/",
+    "https://truyenfull.live/the-loai/tien-hiep/",
+    "https://truyenfull.live/the-loai/huyen-huyen/",
+    "https://truyenfull.live/the-loai/he-thong/",
+    "https://truyenfull.live/the-loai/kiem-hiep/",
+    "https://truyenfull.live/the-loai/di-gioi/",
+    "https://truyenfull.live/the-loai/khoa-huyen/",
+    "https://truyenfull.live/the-loai/do-thi/",
+    "https://truyenfull.live/the-loai/xuyen-khong/",
+    "https://truyenfull.live/the-loai/xuyen-nhanh/",
+    "https://truyenfull.live/the-loai/trong-sinh/",
+    "https://truyenfull.live/the-loai/mat-the/",
+    "https://truyenfull.live/the-loai/vong-du/",
 ]
 
 DEFAULT_TRUYENFULL_TODAY_AUTHOR_URLS = [
-    "https://truyenfull.today/tac-gia/nhi-can/",
-    "https://truyenfull.today/tac-gia/vong-ngu/",
-    "https://truyenfull.today/tac-gia/thien-tam-tho-dau/",
-    "https://truyenfull.today/tac-gia/than-dong/",
-    "https://truyenfull.today/tac-gia/mong-nhap-than-co/",
-    "https://truyenfull.today/tac-gia/yem-but-tieu-sinh/",
-    "https://truyenfull.today/tac-gia/phong-hoa-hi-chu-hau/",
+    "https://truyenfull.live/tac-gia/nhi-can/",
+    "https://truyenfull.live/tac-gia/vong-ngu/",
+    "https://truyenfull.live/tac-gia/thien-tam-tho-dau/",
+    "https://truyenfull.live/tac-gia/than-dong/",
+    "https://truyenfull.live/tac-gia/mong-nhap-than-co/",
+    "https://truyenfull.live/tac-gia/yem-but-tieu-sinh/",
+    "https://truyenfull.live/tac-gia/phong-hoa-hi-chu-hau/",
 ]
 
 TRUYENFULL_TODAY_AUTHOR_SLUGS = {
@@ -138,15 +138,14 @@ TRUYENFULL_TODAY_AUTHOR_SLUGS = {
 }
 
 DEFAULT_TRUYENFULL_TODAY_CLASSIC_STORY_URLS = [
-    "https://truyenfull.today/tien-nghich/",
-    "https://truyenfull.today/pham-nhan-tu-tien/",
-    "https://truyenfull.today/nhat-niem-vinh-hang/",
-    "https://truyenfull.today/cau-ma/",
-    "https://truyenfull.today/nga-duc-phong-thien/",
-    "https://truyenfull.today/quang-am-chi-ngoai/",
-    "https://truyenfull.today/dau-pha-thuong-khung/",
-    "https://truyenfull.today/the-gioi-hoan-my/",
-    "https://truyenfull.today/de-ba/",
+    "https://truyenfull.live/tien-nghich/",
+    "https://truyenfull.live/nhat-niem-vinh-hang/",
+    "https://truyenfull.live/cau-ma/",
+    "https://truyenfull.live/nga-duc-phong-thien/",
+    "https://truyenfull.live/quang-am-chi-ngoai/",
+    "https://truyenfull.live/dau-pha-thuong-khung/",
+    "https://truyenfull.live/the-gioi-hoan-my/",
+    "https://truyenfull.live/de-ba/",
 ]
 
 DEFAULT_NAVER_SERIES_URLS = [
@@ -750,7 +749,7 @@ def truyenfull_today_author_urls(author_values: list[str]) -> list[str]:
         key = value.strip().lower()
         slug = key if key in TRUYENFULL_TODAY_AUTHOR_SLUGS else slugify_vietnamese(value)
         if slug:
-            urls.append(f"https://truyenfull.today/tac-gia/{slug}/")
+            urls.append(f"https://truyenfull.live/tac-gia/{slug}/")
     return list(dict.fromkeys(urls))
 
 
@@ -1428,8 +1427,16 @@ def discover_royalroad(
                 )
                 tags = [
                     clean_text(tag.get_text(" ", strip=True))
-                    for tag in (container.select(".tags a, a[href*='tagsAdd='], .label") if container else [])
+                    for tag in (
+                        container.select(".tags a, a[href*='tagsAdd=']") if container else []
+                    )
                     if clean_text(tag.get_text(" ", strip=True))
+                ]
+                # Drop "N Chapters" / status chips that used to come from `.label`
+                tags = [
+                    tag
+                    for tag in tags
+                    if not re.fullmatch(r"\d+\s+chapters?", tag, flags=re.IGNORECASE)
                 ]
                 cover_node = container.select_one("img") if container else None
                 cover_image_url = ""

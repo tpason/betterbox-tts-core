@@ -254,7 +254,7 @@ def looks_like_story_url(url: str) -> bool:
     host = parsed.netloc.lower().removeprefix("www.")
     if host.startswith("manhwatv") and "truyen-tranh" in parts and path.endswith(".html"):
         return True
-    if len(parts) == 1 and host in {"truyenchuhay.vn", "truyenchuhay.org", "truyenfull.today", "wattpad.com.vn"}:
+    if len(parts) == 1 and host in {"truyenchuhay.vn", "truyenchuhay.org", "truyenfull.live", "wattpad.com.vn"}:
         return parts[0] not in KNOWN_CATEGORY_SEGMENTS
     return False
 

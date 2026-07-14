@@ -32,6 +32,8 @@ SOURCE_BY_HOST = {
     "truyenchuhay.org": ("truyenchuhay", "TruyenChuHay", "https://truyenchuhay.org"),
     "www.truyenhoangdung.xyz": ("truyenhoangdung", "TruyenHoangDung", "https://www.truyenhoangdung.xyz"),
     "truyenhoangdung.xyz": ("truyenhoangdung", "TruyenHoangDung", "https://www.truyenhoangdung.xyz"),
+    "truyenup.com": ("truyenup", "TruyenUp", "https://truyenup.com"),
+    "truyenfull.win": ("truyenfull_win", "TruyenFull Win", "https://truyenfull.win"),
 }
 
 
@@ -221,6 +223,7 @@ def extract_chapter_text(html: str) -> str:
         removable.decompose()
     title = compact_text(title_node.get_text(" ", strip=True)) if title_node else ""
     text = clean_text(node.get_text("\n", strip=True))
+    text = re.sub(r"\[Đọc truyện miễn phí tại [^\]]+\]", "", text, flags=re.IGNORECASE).strip()
     if title and not text.startswith(title):
         return f"{title}\n\n{text}".strip()
     return text

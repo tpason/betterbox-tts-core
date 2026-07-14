@@ -78,7 +78,7 @@ from scripts.story_pipeline.polish_worker import process_job as process_polish_j
 
 
 SUPPORTED_SOURCE_BASES = {
-    "truyenfull_today": "https://truyenfull.today",
+    "truyenfull_today": "https://truyenfull.live",
     "truyenyy": "https://truyenyy.vip",
     "docln": "https://docln.net",
     "hako": "https://ln.hako.vn",
@@ -130,8 +130,8 @@ def safe_slug(value: str) -> str:
 
 def detect_source(url: str) -> tuple[str, str, str]:
     host = urlparse(url).netloc.lower()
-    if "truyenfull.today" in host:
-        return "truyenfull_today", "TruyenFull Today", "https://truyenfull.today"
+    if "truyenfull.live" in host:
+        return "truyenfull_today", "TruyenFull", "https://truyenfull.live"
     if "truyenyy" in host:
         return "truyenyy", "TruyenYY", "https://truyenyy.vip"
     if "docln" in host or "hako.vn" in host:

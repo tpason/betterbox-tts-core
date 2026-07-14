@@ -15,7 +15,9 @@ from requests import Session
 from requests.adapters import HTTPAdapter
 
 
-DEFAULT_STORY_URL = "https://truyenfull.today/than-dao-dan-ton/"
+# Site moved: truyenfull.today redirects here. Keep source_code=truyenfull_today in DB.
+TRUYENFULL_BASE_URL = "https://truyenfull.live"
+DEFAULT_STORY_URL = f"{TRUYENFULL_BASE_URL}/than-dao-dan-ton/"
 
 HEADERS = {
     "User-Agent": (
@@ -27,6 +29,16 @@ HEADERS = {
     "Cache-Control": "no-cache",
     "Pragma": "no-cache",
 }
+
+
+def normalize_truyenfull_url(url: str) -> str:
+    """Rewrite legacy truyenfull.today hosts to the live domain."""
+    raw = (url or "").strip()
+    if not raw:
+        return raw
+    return raw.replace("://truyenfull.today", "://truyenfull.live").replace(
+        "://www.truyenfull.today", "://truyenfull.live"
+    )
 
 
 @dataclass
@@ -135,6 +147,7 @@ def collect_story_page_urls(soup: BeautifulSoup, story_url: str, max_pages: int)
 
 
 def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0, max_pages: int = 0) -> dict:
+    story_url = normalize_truyenfull_url(story_url)
     session = _make_session()
     try:
         first_html = fetch_html(story_url, timeout, retries, retry_sleep, session=session)
@@ -142,6 +155,8 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
 
         title_node = first_soup.select_one("h1, .title, .truyen-title")
         title = clean_text(title_node.get_text(" ", strip=True)) if title_node else story_slug(story_url)
+        if "/tim-kiem/" in urlparse(story_url).path or title.casefold().startswith("tìm truyện với từ khoá"):
+            raise ValueError(f"TruyenFull URL resolves to search, not a story page: {story_url}")
 
         author_node = (
             first_soup.select_one("a[href*='/tac-gia/']")
@@ -238,7 +253,7 @@ def extract_chapter_text(html: str) -> str:
 
 
 def fetch_chapter_text(url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0) -> str:
-    return extract_chapter_text(fetch_html(url, timeout, retries, retry_sleep))
+    return extract_chapter_text(fetch_html(normalize_truyenfull_url(url), timeout, retries, retry_sleep))
 
 
 def main() -> None:

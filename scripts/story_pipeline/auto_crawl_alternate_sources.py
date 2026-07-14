@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
+from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote, urljoin, urlparse
@@ -354,9 +355,248 @@ def normalize_text(value: str | None) -> str:
 
 VI_WORD_ALIASES.update({normalize_text(k): v for k, v in list(VI_WORD_ALIASES.items()) if normalize_text(k)})
 
+IDENTITY_THRESHOLD = 0.55
+
+# ponytail: hardcoded query seeds only for stories with known abbrev / multi-lang titles
+KNOWN_STORY_QUERY_SEEDS: dict[str, list[str]] = {
+    "1a1af87a-e85e-476f-87b7-1aeac2dadb1d": [
+        "A Regressor's Tale of Cultivation",
+        "ARTOC",
+        "RToC",
+        "회귀수선전",
+        "回歸修仙傳",
+    ],
+    "a-regressors-tale-of-cultivation": [
+        "A Regressor's Tale of Cultivation",
+        "ARTOC",
+        "RToC",
+    ],
+}
+
+_PLOT_STOP_WORDS = {
+    "about",
+    "after",
+    "also",
+    "been",
+    "being",
+    "from",
+    "have",
+    "into",
+    "just",
+    "like",
+    "more",
+    "most",
+    "novel",
+    "only",
+    "other",
+    "some",
+    "story",
+    "than",
+    "that",
+    "their",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "through",
+    "very",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "with",
+    "would",
+    "your",
+}
+
+_CHAR_MAP_NAME_RE = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
+
+
+@dataclass
+class StoryIdentity:
+    titles: list[str] = field(default_factory=list)
+    author: str = ""
+    descriptions: list[str] = field(default_factory=list)
+    slug: str = ""
+    character_names: list[str] = field(default_factory=list)
+    plot_phrases: list[str] = field(default_factory=list)
+
+
+def strip_possessive_for_slug(value: str) -> str:
+    """Regressor's -> Regressors before slugify (avoid a-regressor-s-tale)."""
+    return re.sub(r"(\w)['\u2019]s\b", r"\1s", value, flags=re.IGNORECASE)
+
 
 def slugify_ascii(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", normalize_text(value)).strip("-")
+    return re.sub(r"[^a-z0-9]+", "-", normalize_text(strip_possessive_for_slug(value))).strip("-")
+
+
+def extract_char_names_from_map(content: str, *, limit: int = 5) -> list[str]:
+    names: list[str] = []
+    for match in _CHAR_MAP_NAME_RE.finditer(content or ""):
+        name = match.group(1).strip()
+        if not name or name.startswith("#"):
+            continue
+        names.append(name)
+        if len(names) >= limit:
+            break
+    return names
+
+
+def extract_plot_phrases(*texts: str, limit: int = 8) -> list[str]:
+    combined = " ".join(text.strip() for text in texts if text and str(text).strip())
+    if not combined:
+        return []
+    normalized = normalize_text(combined)
+    phrases: list[str] = []
+    seen: set[str] = set()
+
+    def _add(phrase: str) -> None:
+        key = phrase.strip().lower()
+        if not key or key in seen or len(key) < 4:
+            return
+        seen.add(key)
+        phrases.append(phrase)
+
+    for match in re.finditer(r"\b\d+\s+[a-z]{3,}\b", normalized):
+        _add(match.group(0))
+    for match in re.finditer(r"\b[a-z]{4,}\s+[a-z]{4,}\b", normalized):
+        _add(match.group(0))
+    for word in normalized.split():
+        if len(word) >= 5 and word not in _PLOT_STOP_WORDS:
+            _add(word)
+    return phrases[:limit]
+
+
+def build_story_identity(story: dict[str, Any]) -> StoryIdentity:
+    metadata = story.get("metadata") or {}
+    titles: list[str] = []
+    for value in (
+        story.get("display_title"),
+        story.get("title"),
+        story.get("original_title"),
+        story.get("title_en"),
+        story.get("title_ko"),
+        story.get("title_zh"),
+        metadata.get("english_title"),
+        metadata.get("en_title"),
+        metadata.get("korean_title"),
+        metadata.get("ko_title"),
+        metadata.get("chinese_title"),
+        metadata.get("zh_title"),
+    ):
+        text = str(value or "").strip()
+        if text and text.lower() != "none":
+            titles.append(text)
+    titles.extend(metadata_aliases(story))
+
+    descriptions: list[str] = []
+    for value in (story.get("description"), metadata.get("source_description")):
+        text = str(value or "").strip()
+        if text:
+            descriptions.append(text)
+
+    slug = str(metadata.get("slug") or "").strip()
+    char_map = str(metadata.get("char_map_content") or "")
+    character_names = extract_char_names_from_map(char_map, limit=5)
+    plot_phrases = extract_plot_phrases(*descriptions, limit=8)
+
+    return StoryIdentity(
+        titles=list(dict.fromkeys(titles)),
+        author=str(story.get("author") or "").strip(),
+        descriptions=descriptions,
+        slug=slug,
+        character_names=character_names,
+        plot_phrases=plot_phrases,
+    )
+
+
+def identity_score(
+    *,
+    catalog_title: str,
+    catalog_description: str,
+    catalog_url: str,
+    identity: StoryIdentity,
+) -> float:
+    haystack = normalize_text(f"{catalog_title} {catalog_description}")
+    url_norm = (catalog_url or "").lower()
+
+    title_component = 0.0
+    for title in identity.titles:
+        title_component = max(title_component, title_score(title, catalog_title, catalog_url))
+    if not identity.titles:
+        title_component = 0.0
+
+    plot_component = 0.0
+    if identity.plot_phrases:
+        hits = sum(1 for phrase in identity.plot_phrases if normalize_text(phrase) in haystack)
+        plot_component = hits / len(identity.plot_phrases)
+
+    char_component = 0.0
+    for name in identity.character_names:
+        if normalize_text(name) in haystack:
+            char_component = 1.0
+            break
+
+    slug_component = 0.0
+    if identity.slug and identity.slug.lower() in url_norm:
+        slug_component = 1.0
+
+    return min(
+        1.0,
+        0.30 * title_component + 0.40 * plot_component + 0.20 * char_component + 0.10 * slug_component,
+    )
+
+
+def pick_best_candidate(
+    inspected: list[dict[str, Any]],
+    db_max_chapter: int,
+    *,
+    identity_threshold: float = IDENTITY_THRESHOLD,
+) -> dict[str, Any] | None:
+    same_story = [
+        item for item in inspected if float(item.get("identity_score") or 0) >= identity_threshold
+    ]
+    if not same_story:
+        return None
+    with_new = [item for item in same_story if item.get("has_new_chapters")]
+    if not with_new:
+        return None
+    return max(with_new, key=lambda item: int(item.get("catalog_total_chapters") or 0))
+
+
+def has_new_chapters(catalog_total: int, db_max_chapter: int, *, tail_unpolished: int | None = None) -> bool:
+    if catalog_total > db_max_chapter:
+        return True
+    return bool(tail_unpolished)
+
+
+def build_metadata_slug_candidates(story: dict[str, Any], args: argparse.Namespace) -> list[dict[str, Any]]:
+    if not args.direct_slug_candidates:
+        return []
+    providers = set(args.providers or [])
+    disabled = getattr(args, "_disabled_search_providers", set()) or set()
+    if "lightnovelpub" not in (providers - disabled):
+        return []
+    metadata = story.get("metadata") or {}
+    slug = str(metadata.get("slug") or "").strip()
+    if not slug:
+        return []
+    title = str(story.get("display_title") or story.get("title") or slug).strip()
+    return [
+        {
+            "source_code": "lightnovelpub",
+            "url": f"https://lightnovelpub.org/novel/{slug}/",
+            "title": title,
+            "score": 0.60,
+            "search_query": slug,
+            "provider": "metadata_slug",
+        }
+    ]
 
 
 def strip_title_noise(value: str) -> str:
@@ -478,14 +718,26 @@ def metadata_aliases(story: dict[str, Any]) -> list[str]:
 
 
 def story_queries(story: dict[str, Any], alias_map: dict[str, list[str]], *, include_heuristic: bool = True) -> list[str]:
+    metadata = story.get("metadata") or {}
     values = [
         story.get("display_title"),
         story.get("title"),
         story.get("original_title"),
+        story.get("title_en"),
+        story.get("title_ko"),
+        story.get("title_zh"),
+        metadata.get("english_title"),
+        metadata.get("korean_title"),
+        metadata.get("chinese_title"),
         *(alias_map.get(str(story.get("id")), [])),
         *(alias_map.get(str(story.get("title")), [])),
+        *(alias_map.get(str(metadata.get("slug") or ""), [])),
         *metadata_aliases(story),
+        *(KNOWN_STORY_QUERY_SEEDS.get(str(story.get("id")), [])),
+        *(KNOWN_STORY_QUERY_SEEDS.get(str(metadata.get("slug") or ""), [])),
     ]
+    char_names = extract_char_names_from_map(str(metadata.get("char_map_content") or ""), limit=3)
+    values.extend(char_names)
     cleaned: list[str] = []
     for value in values:
         if value is None:
@@ -904,7 +1156,7 @@ def discover_candidates(
         lang = PROVIDER_LANGUAGE.get(provider, "en")
         providers_by_lang.setdefault(lang, []).append(provider)
 
-    candidates: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = list(build_metadata_slug_candidates(story, args))
 
     for provider_lang, lang_providers in providers_by_lang.items():
         provider_queries = _queries_for_provider_lang(
@@ -995,7 +1247,13 @@ def build_alternate_args(args: argparse.Namespace, story: dict[str, Any]) -> Sim
     )
 
 
-def inspect_candidate(candidate: dict[str, Any], story: dict[str, Any], alt_args: SimpleNamespace) -> dict[str, Any] | None:
+def inspect_candidate(
+    candidate: dict[str, Any],
+    story: dict[str, Any],
+    alt_args: SimpleNamespace,
+    *,
+    identity: StoryIdentity | None = None,
+) -> dict[str, Any] | None:
     try:
         catalog = parse_catalog_for_source(candidate["source_code"], candidate["url"], alt_args)
     except Exception as exc:
@@ -1004,16 +1262,32 @@ def inspect_candidate(candidate: dict[str, Any], story: dict[str, Any], alt_args
     progress = repo.get_story_chapter_progress(story["id"])
     total = int(catalog.get("total_chapters") or len(catalog.get("chapters") or []) or 0)
     catalog_title = str(catalog.get("title") or candidate.get("title") or "")
-    score = max(float(candidate.get("score") or 0), title_score(candidate.get("search_query") or "", catalog_title, candidate["url"]))
+    catalog_description = str(
+        catalog.get("description") or catalog.get("synopsis") or catalog.get("summary") or ""
+    )
+    search_score = max(
+        float(candidate.get("score") or 0),
+        title_score(candidate.get("search_query") or "", catalog_title, candidate["url"]),
+    )
+    story_identity = identity or build_story_identity(story)
+    id_score = identity_score(
+        catalog_title=catalog_title,
+        catalog_description=catalog_description,
+        catalog_url=candidate["url"],
+        identity=story_identity,
+    )
+    tail_unpolished = progress["first_tail_unpolished_chapter"]
     return {
         **candidate,
         "catalog_title": catalog_title,
+        "catalog_description": catalog_description,
         "catalog_total_chapters": total,
         "target_max_chapter": progress["max_chapter"],
         "target_max_polished": progress["max_polished_chapter"],
-        "target_tail_unpolished": progress["first_tail_unpolished_chapter"],
-        "score": score,
-        "has_new_chapters": total > progress["max_chapter"] or bool(progress["first_tail_unpolished_chapter"]),
+        "target_tail_unpolished": tail_unpolished,
+        "score": search_score,
+        "identity_score": id_score,
+        "has_new_chapters": has_new_chapters(total, progress["max_chapter"], tail_unpolished=tail_unpolished),
     }
 
 
@@ -1121,7 +1395,8 @@ def main() -> None:
     parser.add_argument("--translate-check-timeout", type=float, default=3.0)
     parser.add_argument("--log-skipped-queries", action="store_true")
     parser.add_argument("--target-slug", default="")
-    parser.add_argument("--min-score", type=float, default=0.72)
+    parser.add_argument("--min-score", type=float, default=0.72, help="Legacy search score hint; selection uses --identity-threshold.")
+    parser.add_argument("--identity-threshold", type=float, default=IDENTITY_THRESHOLD)
     parser.add_argument("--max-candidates", type=int, default=5)
     parser.add_argument("--dry-run", action="store_true", default=True)
     parser.add_argument("--apply", action="store_true", help="Actually crawl selected alternate sources.")
@@ -1239,31 +1514,23 @@ def main() -> None:
             f"\n[STORY] {story['title']} | {story['source_code']} | "
             f"max={progress['max_chapter']} polished={progress['max_polished_chapter']} queries={queries[:4]}"
         )
+        story_identity = build_story_identity(story)
         candidates = discover_candidates(story, queries, args, translation_cache=translation_cache)
         alt_args = build_alternate_args(args, story)
         inspected: list[dict[str, Any]] = []
         for candidate in candidates[: args.max_candidates]:
-            details = inspect_candidate(candidate, story, alt_args)
+            details = inspect_candidate(candidate, story, alt_args, identity=story_identity)
             if details:
                 inspected.append(details)
                 log(
-                    f"[CANDIDATE] score={details['score']:.2f} total={details['catalog_total_chapters']} "
-                    f"new={details['has_new_chapters']} title={details['catalog_title']} url={details['url']}"
+                    f"[CANDIDATE] search={details['score']:.2f} identity={details['identity_score']:.2f} "
+                    f"total={details['catalog_total_chapters']} new={details['has_new_chapters']} "
+                    f"title={details['catalog_title']} url={details['url']}"
                 )
-        inspected.sort(
-            key=lambda item: (
-                float(item.get("score") or 0),
-                int(item.get("catalog_total_chapters") or 0),
-            ),
-            reverse=True,
-        )
-        selected = next(
-            (
-                item
-                for item in inspected
-                if float(item["score"]) >= args.min_score and item["has_new_chapters"]
-            ),
-            None,
+        selected = pick_best_candidate(
+            inspected,
+            progress["max_chapter"],
+            identity_threshold=args.identity_threshold,
         )
         if not selected:
             log("[SKIP] no confident source with new chapters")

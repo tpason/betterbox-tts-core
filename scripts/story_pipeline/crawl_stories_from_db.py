@@ -43,6 +43,12 @@ from scripts.story_pipeline.crawl_manhwatv_chapters import (
     fetch_chapter_text as fetch_manhwatv_text,
     parse_catalog as crawl_manhwatv_catalog,
 )
+from scripts.story_pipeline.crawl_fanqie_catalog import (
+    FanqieCrawlOptions,
+    fetch_chapter_text as fetch_fanqie_text,
+    parse_catalog as crawl_fanqie_catalog,
+)
+from scripts.story_pipeline.fanqie_mirror_api import fetch_chapter_text_mirror
 from scripts.story_pipeline.crawl_generic_vn_chapters import (
     fetch_chapter_text as fetch_generic_vn_text,
     parse_catalog as crawl_generic_vn_catalog,
@@ -58,7 +64,9 @@ from scripts.story_pipeline.crawl_royalroad_chapters import (
     safe_slug as royalroad_safe_slug,
 )
 from scripts.story_pipeline.crawl_truyenfull_today_chapters import (
+    TRUYENFULL_BASE_URL,
     fetch_chapter_text as fetch_truyenfull_today_text,
+    normalize_truyenfull_url,
     parse_catalog as crawl_truyenfull_today_catalog,
 )
 from scripts.story_pipeline.crawl_truyenyy_chapters import (
@@ -473,7 +481,7 @@ def _prefetch_chapters(
     *,
     is_eligible: Callable[[dict], bool] | None = None,
 ) -> dict[str, str | Exception]:
-    """Parallel-fetch chapter texts for chapters not yet on disk.
+    """Parallel-fetch chapter texts for chapters not yet on disk / filtered out.
 
     Returns {url: text_or_exception}. Returns {} (no-op) when
     chapter_workers <= 1 or all chapters are already downloaded.
@@ -527,6 +535,22 @@ def _prefetch_chapters(
                 print(f"[PREFETCH] {_done}/{len(pending)} done", flush=True)
 
     return results
+
+
+def _chapter_state_skip(
+    states: dict[int, dict[str, Any]],
+    chapter: dict[str, Any],
+    number: int,
+    *,
+    overwrite: bool,
+) -> str | None:
+    """Return skip reason when chapter should not be HTTP-fetched, else None."""
+    state = states.get(number) or {}
+    if state.get("is_locked") or chapter.get("is_locked") or chapter.get("need_pay"):
+        return "locked"
+    if not overwrite and (state.get("has_raw") or state.get("is_downloaded")):
+        return "downloaded"
+    return None
 
 
 def crawl_hako_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
@@ -684,14 +708,16 @@ def crawl_wattpad_story(story_row: dict[str, Any], args: argparse.Namespace) -> 
 
 
 def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
+    story_url = normalize_truyenfull_url(story_row["source_url"])
     catalog = crawl_truyenfull_today_catalog(
-        story_row["source_url"],
+        story_url,
         timeout=args.timeout,
         retries=args.retries,
         retry_sleep=args.retry_sleep,
     )
-    slug = catalog.get("slug") or Path(story_row["source_url"]).name
-    repo.upsert_source("truyenfull_today", "TruyenFull Today", "https://truyenfull.today")
+    slug = catalog.get("slug") or Path(story_url).name
+    canonical_url = normalize_truyenfull_url(catalog.get("story_url") or story_url)
+    repo.upsert_source("truyenfull_today", "TruyenFull", TRUYENFULL_BASE_URL)
     story = repo.upsert_story(
         "truyenfull_today",
         {
@@ -701,8 +727,10 @@ def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Names
             "category": ", ".join(catalog.get("tags") or []) or story_row.get("category"),
             "status": catalog.get("status") or story_row.get("status"),
             "language": "vi",
-            "source_url": story_row["source_url"],
-            "catalog_url": story_row.get("catalog_url") or story_row["source_url"],
+            "source_url": canonical_url,
+            "catalog_url": normalize_truyenfull_url(
+                story_row.get("catalog_url") or canonical_url
+            ),
             "description": catalog.get("description") or story_row.get("description"),
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
@@ -1375,6 +1403,121 @@ def crawl_qidian_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
         time.sleep(args.chapter_delay)
 
 
+def crawl_fanqie_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
+    catalog = crawl_fanqie_catalog(
+        story_row["source_url"],
+        timeout=args.timeout,
+        retries=args.retries,
+        retry_sleep=args.retry_sleep,
+    )
+    slug = catalog.get("slug") or f"fanqie-{catalog.get('book_id')}"
+    story = repo.upsert_story(
+        "fanqie",
+        {
+            "source_story_id": catalog.get("book_id") or slug,
+            "title": catalog.get("title") or story_row["title"],
+            "original_title": catalog.get("title") or story_row.get("original_title"),
+            "author": catalog.get("author") or story_row.get("author"),
+            "language": "zh",
+            "source_url": catalog.get("book_url") or story_row["source_url"],
+            "catalog_url": catalog.get("book_url") or story_row.get("catalog_url"),
+            "description": catalog.get("description") or story_row.get("description"),
+            "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
+            "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
+            "locked_chapters": catalog.get("locked_chapters") or 0,
+            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
+            in {"已完结", "完结", "completed", "complete", "full", "hoàn thành"},
+            "metadata": {
+                **(story_row.get("metadata") or {}),
+                "book_id": catalog.get("book_id"),
+                "slug": slug,
+                "source": "fanqie",
+            },
+        },
+    )
+    manifest_path = Path(args.catalog_output_root) / "fanqie" / str(catalog.get("book_id") or slug) / "chapters.json"
+    write_if_needed(manifest_path, json.dumps(catalog, ensure_ascii=False, indent=2), args.overwrite_catalog)
+
+    chapters = catalog.get("chapters") or []
+    if args.max_chapters:
+        chapters = chapters[: args.max_chapters]
+    use_mirror = getattr(args, "fanqie_mirror", True)
+    fanqie_options = FanqieCrawlOptions(
+        cookie_file=getattr(args, "fanqie_cookie_file", "") or "",
+        cookie_header=getattr(args, "fanqie_cookie_header", "") or "",
+    )
+    for chapter in chapters:
+        number = int(chapter.get("number") or chapter.get("position") or 0)
+        if not number:
+            continue
+        raw_path = chapter_path(Path(args.raw_zh_output_root), slug, number)
+        is_locked = bool(chapter.get("is_locked") or chapter.get("need_pay"))
+        if is_locked and not use_mirror and not fanqie_options.cookie_map():
+            repo.upsert_chapter(
+                story["id"],
+                {
+                    "source_chapter_id": str(chapter.get("item_id") or number),
+                    "chapter_number": number,
+                    "title": chapter.get("title") or f"chapter{number}",
+                    "source_url": chapter.get("url") or "",
+                    "volume": chapter.get("volume"),
+                    "is_locked": True,
+                    "lock_reason": "fanqie_paywall",
+                    "raw_language": "zh",
+                },
+            )
+            continue
+        if raw_path.exists() and not args.overwrite:
+            db_chapter = upsert_downloaded_chapter(
+                story,
+                source_chapter_id=str(chapter.get("item_id") or number),
+                chapter_number=number,
+                title=chapter.get("title") or raw_path.stem,
+                source_url=chapter.get("url") or "",
+                raw_language="zh",
+                raw_path=raw_path,
+                raw_text_content=raw_path.read_text(encoding="utf-8"),
+                volume=chapter.get("volume"),
+            )
+            enqueue_polish_for_args("fanqie", story, db_chapter, slug, raw_path, "zh", args)
+            continue
+        try:
+            item_id = str(chapter.get("item_id") or "")
+            if use_mirror and item_id:
+                content = fetch_chapter_text_mirror(item_id, timeout=args.timeout)
+            else:
+                content = fetch_fanqie_text(
+                    chapter["url"],
+                    timeout=args.timeout,
+                    retries=args.retries,
+                    retry_sleep=args.retry_sleep,
+                    options=fanqie_options,
+                )
+            if not content or len(content) < args.min_text_chars:
+                print(f"[SKIP] empty fanqie {slug}/chapter{number:04d}")
+                continue
+            title = chapter.get("title") or f"第{number}章"
+            write_if_needed(raw_path, f"{title}\n\n{content}", args.overwrite, persist=not getattr(args, "no_persist_files", False))
+            db_chapter = upsert_downloaded_chapter(
+                story,
+                source_chapter_id=str(chapter.get("item_id") or number),
+                chapter_number=number,
+                title=title,
+                source_url=chapter.get("url") or "",
+                raw_language="zh",
+                raw_path=raw_path,
+                raw_text_content=f"{title}\n\n{content}".strip() + "\n",
+                volume=chapter.get("volume"),
+                is_locked=False,
+            )
+            enqueue_polish_for_args("fanqie", story, db_chapter, slug, raw_path, "zh", args)
+        except PermissionError:
+            print(f"[SKIP] locked fanqie {slug}/chapter{number:04d}")
+        except Exception as exc:
+            print(f"[WARN] fanqie skip {chapter.get('url')}: {exc}")
+        time.sleep(args.chapter_delay)
+
+
 def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
     catalog = crawl_royalroad_catalog(
         story_row["source_url"],
@@ -1410,15 +1553,38 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _en_root = Path(args.raw_en_output_root)
+    states = repo.list_story_chapter_crawl_states(story["id"])
+
+    def _rr_eligible(ch: dict[str, Any]) -> bool:
+        number = int(ch.get("number") or 0)
+        return _chapter_state_skip(states, ch, number, overwrite=args.overwrite) is None
+
     prefetched = _prefetch_chapters(
         chapters,
         raw_path_fn=lambda n: chapter_path(_en_root, slug, n),
         fetch_fn=fetch_royalroad_text,
         args=args,
+        is_eligible=_rr_eligible,
     )
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
         raw_path = chapter_path(_en_root, slug, number)
+        skip_reason = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip_reason == "locked":
+            upsert_downloaded_chapter(
+                story,
+                source_chapter_id=str(chapter.get("source_chapter_id") or number),
+                chapter_number=number,
+                title=chapter.get("title") or f"Chapter {number}",
+                source_url=chapter.get("url") or "",
+                raw_language="en",
+                raw_path=raw_path,
+                is_locked=True,
+                lock_reason="locked_or_paywall",
+            )
+            continue
+        if skip_reason == "downloaded":
+            continue
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
                 story,
@@ -2001,6 +2167,65 @@ def crawl_scribblehub_story(story_row: dict[str, Any], args: argparse.Namespace)
     subprocess.run(command, check=True)
 
 
+def wetriedtls_series_slug(story_row: dict[str, Any]) -> str:
+    """Extract wetriedtls series slug from DB metadata or source_url."""
+    meta = story_row.get("metadata") or {}
+    slug = str(meta.get("slug") or "").strip()
+    if slug:
+        return slug
+    parts = [part for part in urlparse(str(story_row.get("source_url") or "")).path.split("/") if part]
+    if len(parts) >= 2 and parts[0].lower() == "series":
+        return parts[1]
+    if parts:
+        return parts[-1]
+    raise ValueError(f"Cannot derive wetriedtls series slug from story {story_row.get('id')}")
+
+
+def crawl_wetriedtls_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
+    """Dispatch to crawl_wetriedtls_chapters.py (standalone crawler, not inlined)."""
+    series_slug = wetriedtls_series_slug(story_row)
+    command = [
+        sys.executable,
+        str(ROOT / "scripts/story_pipeline/crawl_wetriedtls_chapters.py"),
+        "--series-slug",
+        series_slug,
+        "--timeout",
+        str(args.timeout),
+        "--retries",
+        str(args.retries),
+        "--retry-sleep",
+        str(args.retry_sleep),
+        "--chapter-delay",
+        str(args.chapter_delay),
+        "--min-text-chars",
+        str(args.min_text_chars),
+        "--raw-en-output-root",
+        args.raw_en_output_root,
+        "--translated-output-root",
+        getattr(args, "translated_output_root", "story_data/translated"),
+        "--polished-output-root",
+        args.polished_output_root,
+        "--translate-model",
+        args.translate_model,
+        "--polish-max-attempts",
+        str(args.polish_max_attempts),
+        "--post-translate",
+        args.post_translate,
+        "--upsert-db",
+        "--download-text",
+        "--no-write-files",
+    ]
+    if not getattr(args, "no_enqueue_polish", False):
+        command.append("--enqueue-polish")
+    if args.max_chapters:
+        command.extend(["--max-chapters", str(args.max_chapters)])
+    if args.overwrite:
+        command.append("--overwrite")
+    if args.stop_on_error:
+        command.append("--stop-on-error")
+    subprocess.run(command, check=True)
+
+
 def crawl_hostednovel_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
     command = [
         sys.executable,
@@ -2109,6 +2334,8 @@ def enqueue_polish_for_args(
     raw_language: str,
     args: argparse.Namespace,
 ) -> dict[str, Any] | None:
+    if getattr(args, "no_enqueue_polish", False):
+        return None
     if db_chapter.get("is_polished") and not args.requeue_done:
         return None
     return enqueue_polish(
@@ -2139,7 +2366,8 @@ def process_story(
                     f"\n[SKIP] host unavailable in this run: {source_code}: "
                     f"{story.get('title') or '<untitled>'} | {story.get('source_url') or ''}"
                 )
-                mark_story_needs_alternate_source(story)
+                # Do not mark every sibling story needs_alternate — only the story
+                # that actually failed should get the persistent flag.
                 return source_code, "skipped"
 
     print(f"\n[STORY] {source_code}: {story['title']} | {story['source_url']}")
@@ -2180,10 +2408,30 @@ def process_story(
                 source_name="TruyenHoangDung",
                 base_url="https://www.truyenhoangdung.xyz",
             )
+        elif source_code == "truyenup":
+            crawl_generic_vn_story(
+                story,
+                args,
+                source_code="truyenup",
+                source_name="TruyenUp",
+                base_url="https://truyenup.com",
+            )
+        elif source_code == "truyenfull_win":
+            crawl_generic_vn_story(
+                story,
+                args,
+                source_code="truyenfull_win",
+                source_name="TruyenFull Win",
+                base_url="https://truyenfull.win",
+            )
         elif source_code == "qidian":
             crawl_qidian_story(story, args)
+        elif source_code == "fanqie":
+            crawl_fanqie_story(story, args)
         elif source_code == "royalroad":
             crawl_royalroad_story(story, args)
+        elif source_code == "wetriedtls":
+            crawl_wetriedtls_story(story, args)
         elif source_code == "lightnovelpub":
             crawl_lightnovelpub_story(story, args)
         elif source_code == "novelbin":
@@ -2261,9 +2509,25 @@ def process_claimed_story(
     unavailable_hosts: set[str],
     host_lock: Lock,
 ) -> tuple[str, str]:
+    before = repo.get_story_chapter_progress(story["id"])
     try:
         source_code, status = process_story(story, args, unavailable_hosts, host_lock)
-        repo.release_story_claim(story["id"], worker_id=args.worker_id, status=status)
+        after = repo.get_story_chapter_progress(story["id"])
+        new_chapters = max(0, int(after.get("downloaded_count") or 0) - int(before.get("downloaded_count") or 0))
+        repo.release_story_claim(
+            story["id"],
+            worker_id=args.worker_id,
+            status=status,
+            new_chapters=new_chapters,
+            empty_backoff_hours=getattr(args, "empty_backoff_hours", 12),
+            fresh_backoff_hours=max(1, int(getattr(args, "min_catalog_check_hours", 0) or 1)),
+        )
+        if status == "ok":
+            print(
+                f"[BACKOFF] story={story.get('title') or story['id']} "
+                f"new_chapters={new_chapters} status={status}",
+                flush=True,
+            )
         return source_code, status
     except Exception:
         repo.release_story_claim(story["id"], worker_id=args.worker_id, status="failed")
@@ -2289,7 +2553,7 @@ def main() -> None:
         default=[],
         help=(
             "Ví dụ: hako wattpad_vn truyenfull_today truyenyy docln manhwatv "
-            "sttruyen truyenchuhay truyenhoangdung qidian royalroad lightnovelpub "
+            "sttruyen truyenchuhay truyenhoangdung truyenup truyenfull_win fanqie qidian royalroad lightnovelpub "
             "novelbin freewebnovel novelhub jadescrolls skydemonorder "
             "scribblehub hostednovel fenrirealm novelight. "
             "Bỏ trống = tất cả."
@@ -2319,6 +2583,15 @@ def main() -> None:
         help="Không claim lại story đã crawl xong trong N phút gần đây. 0 = tắt cooldown.",
     )
     parser.add_argument(
+        "--host-unavailable-reprobe-hours",
+        type=int,
+        default=12,
+        help=(
+            "Re-claim stories marked source_host_unavailable after N hours. "
+            "0 = không loại trừ theo flag (luôn eligible)."
+        ),
+    )
+    parser.add_argument(
         "--no-story-claims",
         action="store_true",
         help="Tắt cơ chế claim story, quay về cách lấy list một lần như cũ.",
@@ -2339,10 +2612,27 @@ def main() -> None:
         default=0,
         help="Chỉ check story chưa check trong N giờ gần đây. 0 = không lọc theo thời gian.",
     )
+    parser.add_argument(
+        "--empty-backoff-hours",
+        type=int,
+        default=12,
+        help=(
+            "Khi crawl ok nhưng không có chapter raw mới, hoãn next_catalog_check_at thêm N giờ. "
+            "0 = không set backoff theo empty."
+        ),
+    )
     parser.add_argument("--timeout", type=int, default=30)
     parser.add_argument("--retries", type=int, default=5)
     parser.add_argument("--retry-sleep", type=float, default=2.0)
     parser.add_argument("--max-catalog-pages", type=int, default=0, help="Giới hạn số trang catalog mỗi story nếu source có phân trang.")
+    parser.add_argument(
+        "--fanqie-mirror",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Dùng Fanqie mirror API để lấy full chapter không paywall (mặc định bật).",
+    )
+    parser.add_argument("--fanqie-cookie-file", default="", help="Cookie Fanqie chính thức khi tắt --no-fanqie-mirror.")
+    parser.add_argument("--fanqie-cookie-header", default="", help='Inline Cookie header Fanqie khi tắt --no-fanqie-mirror.')
     parser.add_argument("--chapter-delay", type=float, default=1.5)
     parser.add_argument(
         "--chapter-workers",
@@ -2364,6 +2654,11 @@ def main() -> None:
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--overwrite-catalog", action="store_true")
     parser.add_argument("--requeue-done", action="store_true")
+    parser.add_argument(
+        "--no-enqueue-polish",
+        action="store_true",
+        help="Chỉ crawl raw text vào DB, không enqueue polish/translate job.",
+    )
     parser.add_argument(
         "--stop-on-error",
         action="store_true",
@@ -2429,6 +2724,7 @@ def main() -> None:
                 limit=current_batch_size,
                 claim_ttl_minutes=args.claim_ttl_minutes,
                 finished_cooldown_minutes=args.claim_finished_cooldown_minutes,
+                host_unavailable_reprobe_hours=args.host_unavailable_reprobe_hours,
             )
             stories = [story for story in stories if story_matches_runtime_filters(story, args)]
             if not stories:
