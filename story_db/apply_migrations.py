@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
-from .story_pipeline_db.db import connect
+# Allow: `python story_db/apply_migrations.py` from repo root (not only `-m`).
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if __package__ in (None, "") and str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from story_db.story_pipeline_db.db import connect
 
 
 def collect_migration_files() -> list[Path]:
