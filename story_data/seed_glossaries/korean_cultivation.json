@@ -1465,232 +1465,525 @@
     "meaning": "bị triệu hồi/dịch chuyển sang thế giới khác — KHÔNG phải hạ cánh/đáp xuống (vật lý)"
   },
   {
-    "source_terms": ["마기", "魔气", "Demonic Qi", "Dark Qi", "Evil Qi"],
+    "source_terms": [
+      "마기",
+      "魔气",
+      "Demonic Qi",
+      "Dark Qi",
+      "Evil Qi"
+    ],
     "canonical_vi": "Ma Khí",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Khí Ma", "Năng Lượng Quỷ", "Khí Quỷ", "Năng Lượng Đen"],
+    "wrong_translations": [
+      "Khí Ma",
+      "Năng Lượng Quỷ",
+      "Khí Quỷ",
+      "Năng Lượng Đen"
+    ],
     "meaning": "năng lượng tối tỏa ra từ ma đạo tu sĩ hoặc quái vật ma"
   },
   {
-    "source_terms": ["도의", "刀意", "Blade Intent", "Saber Intent", "Sword Will"],
+    "source_terms": [
+      "도의",
+      "刀意",
+      "Blade Intent",
+      "Saber Intent",
+      "Sword Will"
+    ],
     "canonical_vi": "Đao Ý",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Ý Đao", "Ý Dao", "Ý Chí Kiếm", "Tâm Chí Đao"],
+    "wrong_translations": [
+      "Ý Đao",
+      "Ý Dao",
+      "Ý Chí Kiếm",
+      "Tâm Chí Đao"
+    ],
     "meaning": "ý niệm/ngộ đạo trong tu luyện đao pháp — cấp cao hơn Đao Khí"
   },
   {
-    "source_terms": ["영과", "灵果", "Spirit Fruit", "Spiritual Fruit", "Mystic Fruit"],
+    "source_terms": [
+      "영과",
+      "灵果",
+      "Spirit Fruit",
+      "Spiritual Fruit",
+      "Mystic Fruit"
+    ],
     "canonical_vi": "Linh Quả",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Quả Thần", "Quả Linh", "Trái Cây Linh", "Quả Tu Luyện"],
+    "wrong_translations": [
+      "Quả Thần",
+      "Quả Linh",
+      "Trái Cây Linh",
+      "Quả Tu Luyện"
+    ],
     "meaning": "quả linh thiêng có tác dụng tăng tu vi hoặc chữa thương"
   },
   {
-    "source_terms": ["영액", "灵液", "Spirit Liquid", "Spiritual Liquid", "Spirit Water"],
+    "source_terms": [
+      "영액",
+      "灵液",
+      "Spirit Liquid",
+      "Spiritual Liquid",
+      "Spirit Water"
+    ],
     "canonical_vi": "Linh Dịch",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Chất Lỏng Linh", "Nước Thần", "Dịch Linh"],
+    "wrong_translations": [
+      "Chất Lỏng Linh",
+      "Nước Thần",
+      "Dịch Linh"
+    ],
     "meaning": "chất lỏng linh thiêng chiết xuất từ Linh Thảo hoặc vật phẩm thiên nhiên"
   },
   {
-    "source_terms": ["비경", "秘境", "Secret Realm", "Hidden Realm", "Mystic Realm", "Secret Territory"],
+    "source_terms": [
+      "비경",
+      "秘境",
+      "Secret Realm",
+      "Hidden Realm",
+      "Mystic Realm",
+      "Secret Territory"
+    ],
     "canonical_vi": "Bí Cảnh",
     "kind": "place",
     "priority": true,
-    "wrong_translations": ["Vùng Bí Ẩn", "Khu Vực Bí Mật", "Cõi Bí Ẩn", "Địa Điểm Ẩn"],
+    "wrong_translations": [
+      "Vùng Bí Ẩn",
+      "Khu Vực Bí Mật",
+      "Cõi Bí Ẩn",
+      "Địa Điểm Ẩn"
+    ],
     "meaning": "không gian ẩn có thiên tài địa bảo, thường chỉ mở vào thời điểm nhất định"
   },
   {
-    "source_terms": ["동부", "洞府", "Cave Dwelling", "Cultivation Cave", "Spiritual Cave"],
+    "source_terms": [
+      "동부",
+      "洞府",
+      "Cave Dwelling",
+      "Cultivation Cave",
+      "Spiritual Cave"
+    ],
     "canonical_vi": "Động Phủ",
     "kind": "place",
     "priority": true,
-    "wrong_translations": ["Hang Động", "Phòng Hang", "Căn Cứ Động"],
+    "wrong_translations": [
+      "Hang Động",
+      "Phòng Hang",
+      "Căn Cứ Động"
+    ],
     "meaning": "nơi cư ngụ và tu luyện riêng của tu sĩ"
   },
   {
-    "source_terms": ["노조", "老祖", "Ancestor", "Grand Ancestor", "Founding Ancestor"],
+    "source_terms": [
+      "노조",
+      "老祖",
+      "Ancestor",
+      "Grand Ancestor",
+      "Founding Ancestor"
+    ],
     "canonical_vi": "Lão Tổ",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Ông Cụ Tổ", "Tổ Tiên", "Ông Già", "Tiền Nhân"],
+    "wrong_translations": [
+      "Ông Cụ Tổ",
+      "Tổ Tiên",
+      "Ông Già",
+      "Tiền Nhân"
+    ],
     "meaning": "tổ sư khai phái hoặc bậc trưởng lão cao nhất trong môn phái"
   },
   {
-    "source_terms": ["소주", "少主", "Young Master", "Young Lord", "Little Master"],
+    "source_terms": [
+      "소주",
+      "少主",
+      "Young Master",
+      "Young Lord",
+      "Little Master"
+    ],
     "canonical_vi": "Thiếu Chủ",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Chủ Nhỏ", "Cậu Chủ", "Thiếu Gia Nhỏ"],
+    "wrong_translations": [
+      "Chủ Nhỏ",
+      "Cậu Chủ",
+      "Thiếu Gia Nhỏ"
+    ],
     "meaning": "con trai trưởng hoặc người kế thừa của gia tộc/tông môn"
   },
   {
-    "source_terms": ["종주", "宗主", "Sect Leader", "Sect Master", "Patriarch"],
+    "source_terms": [
+      "종주",
+      "宗主",
+      "Sect Leader",
+      "Sect Master",
+      "Patriarch"
+    ],
     "canonical_vi": "Tông Chủ",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Chủ Tông Môn", "Lãnh Đạo Tông"],
+    "wrong_translations": [
+      "Chủ Tông Môn",
+      "Lãnh Đạo Tông"
+    ],
     "meaning": "người đứng đầu tông môn"
   },
   {
-    "source_terms": ["도심", "道心", "Dao Heart", "Heart of the Dao", "Martial Heart"],
+    "source_terms": [
+      "도심",
+      "道心",
+      "Dao Heart",
+      "Heart of the Dao",
+      "Martial Heart"
+    ],
     "canonical_vi": "Đạo Tâm",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Tâm Đạo", "Lòng Đạo", "Tâm Hồn Đạo"],
+    "wrong_translations": [
+      "Tâm Đạo",
+      "Lòng Đạo",
+      "Tâm Hồn Đạo"
+    ],
     "meaning": "tâm thái và ý chí kiên định trên con đường tu luyện"
   },
   {
-    "source_terms": ["도우", "道友", "Fellow Cultivator", "Dao Friend", "Martial Friend"],
+    "source_terms": [
+      "도우",
+      "道友",
+      "Fellow Cultivator",
+      "Dao Friend",
+      "Martial Friend"
+    ],
     "canonical_vi": "Đạo Hữu",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Bạn Đạo", "Hữu Nhân Tu Luyện", "Người Bạn Đạo"],
+    "wrong_translations": [
+      "Bạn Đạo",
+      "Hữu Nhân Tu Luyện",
+      "Người Bạn Đạo"
+    ],
     "meaning": "cách xưng hô lịch sự giữa các tu sĩ cùng con đường tu luyện"
   },
   {
-    "source_terms": ["입정", "入定", "Enter Meditation", "Deep Meditation", "Cultivation Trance"],
+    "source_terms": [
+      "입정",
+      "入定",
+      "Enter Meditation",
+      "Deep Meditation",
+      "Cultivation Trance"
+    ],
     "canonical_vi": "Nhập Định",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Vào Trạng Thái Tĩnh", "Thiền Định Sâu", "Vào Thiền"],
+    "wrong_translations": [
+      "Vào Trạng Thái Tĩnh",
+      "Thiền Định Sâu",
+      "Vào Thiền"
+    ],
     "meaning": "trạng thái thiền định sâu khi tu luyện — mất ý thức bên ngoài"
   },
   {
-    "source_terms": ["감오", "感悟", "Comprehension", "Enlightenment", "Epiphany", "Insight"],
+    "source_terms": [
+      "감오",
+      "感悟",
+      "Comprehension",
+      "Enlightenment",
+      "Epiphany",
+      "Insight"
+    ],
     "canonical_vi": "Cảm Ngộ",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Cảm Nhận", "Ngộ Nhận", "Hiểu Biết Mới"],
+    "wrong_translations": [
+      "Cảm Nhận",
+      "Ngộ Nhận",
+      "Hiểu Biết Mới"
+    ],
     "meaning": "khoảnh khắc ngộ ra chân lý trong tu luyện hoặc võ học"
   },
   {
-    "source_terms": ["천부", "天赋", "Heavenly Talent", "Natural Talent", "Innate Gift"],
+    "source_terms": [
+      "천부",
+      "天赋",
+      "Heavenly Talent",
+      "Natural Talent",
+      "Innate Gift"
+    ],
     "canonical_vi": "Thiên Phú",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Tài Năng Trời Phú", "Thiên Tài Bẩm Sinh"],
+    "wrong_translations": [
+      "Tài Năng Trời Phú",
+      "Thiên Tài Bẩm Sinh"
+    ],
     "meaning": "tài năng bẩm sinh trời ban — khác với Căn Cốt (thể chất tu luyện)"
   },
   {
-    "source_terms": ["자질", "资质", "Aptitude", "Cultivation Aptitude", "Talent Grade"],
+    "source_terms": [
+      "자질",
+      "资质",
+      "Aptitude",
+      "Cultivation Aptitude",
+      "Talent Grade"
+    ],
     "canonical_vi": "Tư Chất",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Chất Lượng", "Phẩm Chất", "Tố Chất"],
+    "wrong_translations": [
+      "Chất Lượng",
+      "Phẩm Chất",
+      "Tố Chất"
+    ],
     "meaning": "tiềm năng tu luyện đánh giá khả năng đạt cảnh giới cao"
   },
   {
-    "source_terms": ["위압", "威压", "Imposing Aura", "Oppressive Aura", "Domain Pressure"],
+    "source_terms": [
+      "위압",
+      "威压",
+      "Imposing Aura",
+      "Oppressive Aura",
+      "Domain Pressure"
+    ],
     "canonical_vi": "Uy Áp",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Áp Lực Uy Thế", "Oai Áp", "Uy Thế Áp Lực", "Sức Ép"],
+    "wrong_translations": [
+      "Áp Lực Uy Thế",
+      "Oai Áp",
+      "Uy Thế Áp Lực",
+      "Sức Ép"
+    ],
     "meaning": "áp lực tinh thần tỏa ra từ tu sĩ mạnh"
   },
   {
-    "source_terms": ["살의", "杀意", "Killing Intent", "Murder Intent", "Bloodlust"],
+    "source_terms": [
+      "살의",
+      "杀意",
+      "Killing Intent",
+      "Murder Intent",
+      "Bloodlust"
+    ],
     "canonical_vi": "Sát Ý",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Ý Định Giết", "Ý Chí Giết Người", "Ý Sát Hại"],
+    "wrong_translations": [
+      "Ý Định Giết",
+      "Ý Chí Giết Người",
+      "Ý Sát Hại"
+    ],
     "meaning": "sát ý tỏa ra khi quyết tâm giết đối thủ"
   },
   {
-    "source_terms": ["신혼", "神魂", "Divine Soul", "Spirit Soul"],
+    "source_terms": [
+      "신혼",
+      "神魂",
+      "Divine Soul",
+      "Spirit Soul"
+    ],
     "canonical_vi": "Thần Hồn",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Linh Hồn Thần", "Hồn Thần", "Hồn Linh"],
+    "wrong_translations": [
+      "Linh Hồn Thần",
+      "Hồn Thần",
+      "Hồn Linh"
+    ],
     "meaning": "linh hồn được tu luyện thành thần thức — cấp cao hơn Thần Thức"
   },
   {
-    "source_terms": ["법력", "法力", "Dharma Power", "Magical Power", "Spell Power"],
+    "source_terms": [
+      "법력",
+      "法力",
+      "Dharma Power",
+      "Magical Power",
+      "Spell Power"
+    ],
     "canonical_vi": "Pháp Lực",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Sức Mạnh Pháp", "Năng Lượng Pháp Thuật", "Lực Pháp"],
+    "wrong_translations": [
+      "Sức Mạnh Pháp",
+      "Năng Lượng Pháp Thuật",
+      "Lực Pháp"
+    ],
     "meaning": "năng lượng tu luyện dùng trong pháp thuật"
   },
   {
-    "source_terms": ["선배", "前辈", "Senior", "Senior Cultivator", "Predecessor"],
+    "source_terms": [
+      "선배",
+      "前辈",
+      "Senior",
+      "Senior Cultivator",
+      "Predecessor"
+    ],
     "canonical_vi": "Tiền Bối",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Tiến Bối", "Người Đi Trước", "Bậc Trên"],
+    "wrong_translations": [
+      "Tiến Bối",
+      "Người Đi Trước",
+      "Bậc Trên"
+    ],
     "meaning": "cách gọi tôn kính với tu sĩ đi trước hoặc cấp cao hơn"
   },
   {
-    "source_terms": ["대능", "大能", "Great Expert", "Powerful Cultivator", "Supreme Expert"],
+    "source_terms": [
+      "대능",
+      "大能",
+      "Great Expert",
+      "Powerful Cultivator",
+      "Supreme Expert"
+    ],
     "canonical_vi": "Đại Năng",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Đại Cường Giả", "Cường Giả Đại", "Bậc Đại Năng Lực"],
+    "wrong_translations": [
+      "Đại Cường Giả",
+      "Cường Giả Đại",
+      "Bậc Đại Năng Lực"
+    ],
     "meaning": "tu sĩ có thực lực cực mạnh ở cảnh giới rất cao"
   },
   {
-    "source_terms": ["영수", "灵兽", "Spirit Beast", "Spiritual Beast"],
+    "source_terms": [
+      "영수",
+      "灵兽",
+      "Spirit Beast",
+      "Spiritual Beast"
+    ],
     "canonical_vi": "Linh Thú",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Thú Linh", "Thú Tinh Thần", "Dã Thú Linh"],
+    "wrong_translations": [
+      "Thú Linh",
+      "Thú Tinh Thần",
+      "Dã Thú Linh"
+    ],
     "meaning": "dã thú có linh tính — thường có thể thuần hóa, khác Ma Thú"
   },
   {
-    "source_terms": ["비술", "秘术", "Secret Technique", "Secret Art", "Forbidden Technique"],
+    "source_terms": [
+      "비술",
+      "秘术",
+      "Secret Technique",
+      "Secret Art",
+      "Forbidden Technique"
+    ],
     "canonical_vi": "Bí Thuật",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Kỹ Thuật Bí Mật", "Phương Pháp Bí Ẩn", "Thuật Ẩn"],
+    "wrong_translations": [
+      "Kỹ Thuật Bí Mật",
+      "Phương Pháp Bí Ẩn",
+      "Thuật Ẩn"
+    ],
     "meaning": "bí thuật ẩn truyền, thường tiêu hao nhiều để đổi lấy sức mạnh đột biến"
   },
   {
-    "source_terms": ["Spiritual Root", "Spirit Root", "Root Bone", "靈根", "灵根"],
+    "source_terms": [
+      "Spiritual Root",
+      "Spirit Root",
+      "Root Bone",
+      "靈根",
+      "灵根"
+    ],
     "canonical_vi": "Linh Căn",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Rễ Linh Hồn", "Căn Linh", "Gốc Rễ Tinh Thần", "Spirit Root"],
+    "wrong_translations": [
+      "Rễ Linh Hồn",
+      "Căn Linh",
+      "Gốc Rễ Tinh Thần",
+      "Spirit Root"
+    ],
     "meaning": "tư chất tu luyện bẩm sinh — thuật ngữ tu tiên cốt lõi"
   },
   {
-    "source_terms": ["Inner Demon", "Heart Demon", "心魔"],
+    "source_terms": [
+      "Inner Demon",
+      "Heart Demon",
+      "心魔"
+    ],
     "canonical_vi": "Tâm Ma",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Con Quỷ Bên Trong", "Ma Tâm", "Quỷ Nội Tâm"],
+    "wrong_translations": [
+      "Con Quỷ Bên Trong",
+      "Ma Tâm",
+      "Quỷ Nội Tâm"
+    ],
     "meaning": "ẩn họa tâm trí khi tu luyện hoặc đột phá"
   },
   {
-    "source_terms": ["Ascension Path", "Path of Ascension", "Immortal Path", "Road to Immortality"],
+    "source_terms": [
+      "Ascension Path",
+      "Path of Ascension",
+      "Immortal Path",
+      "Road to Immortality"
+    ],
     "canonical_vi": "Đăng Tiên Chi Lộ",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Con Đường Thăng Tiên", "Lối Tu Tiên", "Đường Thăng Thiên"],
+    "wrong_translations": [
+      "Con Đường Thăng Tiên",
+      "Lối Tu Tiên",
+      "Đường Thăng Thiên"
+    ],
     "meaning": "con đường tu luyện hướng tới cảnh giới cao / thành tiên"
   },
   {
-    "source_terms": ["Heavenly Tribulation", "Lightning Tribulation", "天劫"],
+    "source_terms": [
+      "Heavenly Tribulation",
+      "Lightning Tribulation",
+      "天劫"
+    ],
     "canonical_vi": "Thiên Kiếp",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Kiếp Sét", "Tai Họa Trời", "Thiên Lôi Kiếp"],
+    "wrong_translations": [
+      "Kiếp Sét",
+      "Tai Họa Trời",
+      "Thiên Lôi Kiếp"
+    ],
     "meaning": "thiên kiếp khi đột phá cảnh giới — sét trời trừng phạt tu sĩ"
   },
   {
-    "source_terms": ["Hand Seal", "Hand Seals", "hand seal", "hand seals", "결인", "手印", "Seal Gesture"],
+    "source_terms": [
+      "Hand Seal",
+      "Hand Seals",
+      "hand seal",
+      "hand seals",
+      "결인",
+      "手印",
+      "Seal Gesture"
+    ],
     "canonical_vi": "Ấn Quyết",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Thế Kí", "Thế Kỷ", "thế kí", "thế kỷ", "Thế Kỉ", "Century"],
-    "variants": ["Kết Ấn", "ấn quyết", "kết ấn"],
+    "wrong_translations": [
+      "Thế Kí",
+      "Thế Kỷ",
+      "thế kí",
+      "thế kỷ",
+      "Thế Kỉ",
+      "Century"
+    ],
+    "variants": [
+      "Kết Ấn",
+      "ấn quyết",
+      "kết ấn"
+    ],
     "meaning": "hand seal tu tiên — ấn quyết/kết ấn, KHÔNG phải thế kỷ/thế kí"
   },
   {
-    "source_terms": ["Mr. Kim", "Director Kim", "Kim Young-hoon"],
+    "source_terms": [
+      "Mr. Kim",
+      "Director Kim",
+      "Kim Young-hoon"
+    ],
     "canonical_vi": "Giám đốc Kim",
     "kind": "name",
     "priority": true,
@@ -1702,7 +1995,11 @@
     "meaning": "Nhân vật trẻ/trung niên văn phòng — không gọi Ông/Tiến sĩ; dùng chức danh Giám đốc Kim (Kim Young-hoon)"
   },
   {
-    "source_terms": ["Manager Kim", "Kim Yeon", "Ms. Kim"],
+    "source_terms": [
+      "Manager Kim",
+      "Kim Yeon",
+      "Ms. Kim"
+    ],
     "canonical_vi": "Kim Yeon",
     "kind": "name",
     "priority": true,
@@ -1713,7 +2010,11 @@
     "meaning": "Kim Yeon còn trẻ — không gọi Bà Kim; dùng tên hoặc Quản lý Kim Yeon"
   },
   {
-    "source_terms": ["Seo Eun-hyun", "Deputy Manager Seo", "Mr. Seo"],
+    "source_terms": [
+      "Seo Eun-hyun",
+      "Deputy Manager Seo",
+      "Mr. Seo"
+    ],
     "canonical_vi": "Seo Eun-hyun",
     "kind": "name",
     "priority": true,
@@ -1724,7 +2025,11 @@
     "meaning": "MC còn trẻ — không gọi Ông Seo"
   },
   {
-    "source_terms": ["Jeon Myeong-hoon", "Section Chief Jeon", "Mr. Jeon"],
+    "source_terms": [
+      "Jeon Myeong-hoon",
+      "Section Chief Jeon",
+      "Mr. Jeon"
+    ],
     "canonical_vi": "Trưởng phòng Jeon",
     "kind": "name",
     "priority": true,
@@ -1735,7 +2040,11 @@
     "meaning": "Trưởng phòng Jeon — không gọi Ông Jeon (nghe như người già)"
   },
   {
-    "source_terms": ["Chief Oh", "Oh Hyun-seok", "Mr. Oh"],
+    "source_terms": [
+      "Chief Oh",
+      "Oh Hyun-seok",
+      "Mr. Oh"
+    ],
     "canonical_vi": "Giám đốc Oh",
     "kind": "name",
     "priority": true,
@@ -1746,7 +2055,10 @@
     "meaning": "Oh Hyun-seok — dùng chức danh, không Ông Oh"
   },
   {
-    "source_terms": ["Sea Dragon King", "Seo Hweol"],
+    "source_terms": [
+      "Sea Dragon King",
+      "Seo Hweol"
+    ],
     "canonical_vi": "Vua Hải Long",
     "kind": "name",
     "priority": true,
@@ -1754,11 +2066,18 @@
       "Vương Hải Long",
       "Vương Hải Long Seo Hweol"
     ],
-    "variants": ["Hải Long Vương", "Vua Hải Long Seo Hweol"],
+    "variants": [
+      "Hải Long Vương",
+      "Vua Hải Long Seo Hweol"
+    ],
     "meaning": "Sea Dragon King = Vua Hải Long / Hải Long Vương (đúng) — không đảo thành họ Vương; KHÔNG rút thành chỉ 'Hải Long'"
   },
   {
-    "source_terms": ["hunchbacked old man", "old man with a hunchback", "hunchback"],
+    "source_terms": [
+      "hunchbacked old man",
+      "old man with a hunchback",
+      "hunchback"
+    ],
     "canonical_vi": "ông lão gù lưng",
     "kind": "other",
     "priority": true,
@@ -1766,19 +2085,31 @@
       "người già gù",
       "người già gù lưng"
     ],
-    "variants": ["ông già gù lưng", "ông lão lưng gù"],
+    "variants": [
+      "ông già gù lưng",
+      "ông lão lưng gù"
+    ],
     "meaning": "Không rút thành 'người già gù' (cụt). Dùng ông lão gù lưng. Không thêm wrong 'ông lão gù' (prefix của canonical → double)."
   },
   {
-    "source_terms": ["buy favor", "buy Director Kim's favor"],
+    "source_terms": [
+      "buy favor",
+      "buy Director Kim's favor"
+    ],
     "canonical_vi": "lấy lòng",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["mua lòng"],
+    "wrong_translations": [
+      "mua lòng"
+    ],
     "meaning": "buy favor → lấy lòng (không dịch sát 'mua lòng')"
   },
   {
-    "source_terms": ["Spiritual Root", "spiritual roots", "Spirit Root"],
+    "source_terms": [
+      "Spiritual Root",
+      "spiritual roots",
+      "Spirit Root"
+    ],
     "canonical_vi": "Linh Căn",
     "kind": "other",
     "priority": true,
@@ -1795,7 +2126,13 @@
     "meaning": "spiritual root = Linh Căn (靈根), không dịch sát tinh thần/căn nguyên/căn cơ"
   },
   {
-    "source_terms": ["Upper Realm", "Higher Realm", "Higher Realms", "higher realm", "higher realms"],
+    "source_terms": [
+      "Upper Realm",
+      "Higher Realm",
+      "Higher Realms",
+      "higher realm",
+      "higher realms"
+    ],
     "canonical_vi": "Thượng Giới",
     "kind": "realm",
     "priority": true,
@@ -1811,7 +2148,9 @@
       "cõi cao hơn",
       "thế giới cao hơn"
     ],
-    "variants": ["Thiên Giới"],
+    "variants": [
+      "Thiên Giới"
+    ],
     "meaning": "Upper/Higher Realm → Thượng Giới. Không dịch nghĩa thế giới đỉnh cao / cao cả / đỉnh phong."
   },
   {
@@ -1837,7 +2176,9 @@
       "Phá Sơn Kiếm Pháp",
       "Tiết Sơn Kiếm Pháp"
     ],
-    "variants": ["Đoạn Sơn"],
+    "variants": [
+      "Đoạn Sơn"
+    ],
     "meaning": "Severing Mountain → Đoạn Sơn (Hán Việt). KHÔNG dịch nghĩa Chém/Cắt/Phá Núi. Short name: Đoạn Sơn."
   },
   {
@@ -1853,7 +2194,9 @@
       "Kiếm Pháp Cắt Mạch",
       "Phương Pháp Đao Cắt Mạch"
     ],
-    "variants": ["Đoạn Mạch"],
+    "variants": [
+      "Đoạn Mạch"
+    ],
     "meaning": "Severing Vein Saber → Đoạn Mạch Đao Pháp (Hán Việt). Không dịch nghĩa cắt mạch."
   },
   {
@@ -1872,7 +2215,9 @@
       "Kỷ Lục Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
       "Ký Sự Thăng Hoa và Cạn Kiệt Võ Thuật",
       "Ký ức về việc vượt qua tu luyện và kiệt sức võ công",
-      "chép về việc vượt qua tu luyện và cạn kiệt võ thuật"
+      "chép về việc vượt qua tu luyện và cạn kiệt võ thuật",
+      "Kỷ Lục Vượt Qua Tu Đạo",
+      "Kinh thư Bước qua Tu luyện và Hết sức Võ thuật"
     ],
     "meaning": "越修窮武錄 → Việt Tu Cùng Võ Lục. Không dịch nghĩa từng chữ."
   },
@@ -1880,7 +2225,9 @@
     "source_terms": [
       "Record of Gazing Cultivation and Exceeding Martial Arts",
       "Gazing Cultivation and Exceeding Martial Arts",
-      "眺修越武錄"
+      "眺修越武錄",
+      "Gazing Tu Tiên và Exceeding Martial Arts Scripture",
+      "Exceeding Martial Arts Scripture"
     ],
     "canonical_vi": "Điều Tu Việt Võ Lục",
     "kind": "manual",
@@ -1888,12 +2235,15 @@
     "wrong_translations": [
       "Kỷ Lục Ngắm Nhìn Tu Đạo và Vượt Qua Võ Thuật",
       "Bản ghi về chiêm nghiệm tu luyện và vượt qua võ thuật",
-      "chiêm nghiệm tu luyện và vượt qua võ thuật"
+      "chiêm nghiệm tu luyện và vượt qua võ thuật",
+      "Gazing Tu Tiên và Exceeding Martial Arts Scripture"
     ],
     "meaning": "眺修越武錄 → Điều Tu Việt Võ Lục. Không dịch nghĩa Ngắm Nhìn/Vượt Qua."
   },
   {
-    "source_terms": ["Pinnacle Realm"],
+    "source_terms": [
+      "Pinnacle Realm"
+    ],
     "canonical_vi": "Cực Cảnh",
     "kind": "realm",
     "priority": true,
@@ -1904,11 +2254,16 @@
       "Võ Giới Cực Cảnh",
       "Cảnh Giới Đỉnh"
     ],
-    "variants": ["Đỉnh Phong Cảnh"],
+    "variants": [
+      "Đỉnh Phong Cảnh"
+    ],
     "meaning": "Pinnacle Realm (极境) → Cực Cảnh. Không dịch nghĩa 'đỉnh phong' dài dòng."
   },
   {
-    "source_terms": ["Qi Building", "Foundation Establishment"],
+    "source_terms": [
+      "Qi Building",
+      "Foundation Establishment"
+    ],
     "canonical_vi": "Trúc Cơ",
     "kind": "realm",
     "priority": true,
@@ -1921,7 +2276,10 @@
     "meaning": "Qi Building / 筑基 → Trúc Cơ. Không dịch nghĩa Xây Dựng Khí."
   },
   {
-    "source_terms": ["Entering Mountain", "入山"],
+    "source_terms": [
+      "Entering Mountain",
+      "入山"
+    ],
     "canonical_vi": "Nhập Sơn",
     "kind": "technique",
     "priority": true,
@@ -1932,7 +2290,11 @@
     "meaning": "入山 (form of Đoạn Sơn) → Nhập Sơn. Không dịch nghĩa Vào Núi."
   },
   {
-    "source_terms": ["Transcending Peaks", "Transcending Peaks Step", "越岳"],
+    "source_terms": [
+      "Transcending Peaks",
+      "Transcending Peaks Step",
+      "越岳"
+    ],
     "canonical_vi": "Việt Nhạc",
     "kind": "technique",
     "priority": true,
@@ -1943,11 +2305,17 @@
       "vượt qua đỉnh núi",
       "Yue Yue"
     ],
-    "variants": ["Việt Nhạc Bộ"],
+    "variants": [
+      "Việt Nhạc Bộ"
+    ],
     "meaning": "越岳 → Việt Nhạc (form đầu Đoạn Sơn). Không dịch nghĩa Vượt Núi."
   },
   {
-    "source_terms": ["Cheonji Heart Method", "Cheonji", "Heaven Earth Heart Method"],
+    "source_terms": [
+      "Cheonji Heart Method",
+      "Cheonji",
+      "Heaven Earth Heart Method"
+    ],
     "canonical_vi": "Thiên Địa Tâm Pháp",
     "kind": "technique",
     "priority": true,
@@ -1961,7 +2329,9 @@
     "meaning": "Cheonji (天地) Heart Method → Thiên Địa Tâm Pháp."
   },
   {
-    "source_terms": ["Sword Silk"],
+    "source_terms": [
+      "Sword Silk"
+    ],
     "canonical_vi": "Kiếm Ty",
     "kind": "technique",
     "priority": true,
@@ -1974,7 +2344,11 @@
     "meaning": "Sword Silk / 剑丝 → Kiếm Ty. Không dịch nghĩa lụa."
   },
   {
-    "source_terms": ["Makli Clan", "The Makli Clan", "Makli"],
+    "source_terms": [
+      "Makli Clan",
+      "The Makli Clan",
+      "Makli"
+    ],
     "canonical_vi": "Tộc Mạc Lợi",
     "kind": "faction",
     "priority": true,
@@ -1984,11 +2358,16 @@
       "Tông Makli",
       "Makli Clan"
     ],
-    "variants": ["Mạc Lợi", "Tông Mạc Lợi"],
+    "variants": [
+      "Mạc Lợi",
+      "Tông Mạc Lợi"
+    ],
     "meaning": "Makli Clan → Tộc Mạc Lợi (âm Hán). Không để Latin Makli."
   },
   {
-    "source_terms": ["Qia River Sect"],
+    "source_terms": [
+      "Qia River Sect"
+    ],
     "canonical_vi": "Tông Khách Hà",
     "kind": "faction",
     "priority": true,
@@ -2002,7 +2381,9 @@
     "meaning": "Qia River Sect → Tông Khách Hà (âm hóa). Không để Latin Qia River."
   },
   {
-    "source_terms": ["Demon Slaying Sect"],
+    "source_terms": [
+      "Demon Slaying Sect"
+    ],
     "canonical_vi": "Diệt Ma Tông",
     "kind": "faction",
     "priority": true,
@@ -2015,7 +2396,9 @@
     "meaning": "Demon Slaying Sect → Diệt Ma Tông."
   },
   {
-    "source_terms": ["Extreme Heavenly Demon"],
+    "source_terms": [
+      "Extreme Heavenly Demon"
+    ],
     "canonical_vi": "Cực Thiên Ma",
     "kind": "title",
     "priority": true,
@@ -2025,7 +2408,9 @@
     "meaning": "Extreme Heavenly Demon → Cực Thiên Ma (không đảo Thiên Ma Cực)."
   },
   {
-    "source_terms": ["Dragon Fighting Stronghold"],
+    "source_terms": [
+      "Dragon Fighting Stronghold"
+    ],
     "canonical_vi": "Long Chiến Trại",
     "kind": "place",
     "priority": true,
@@ -2033,11 +2418,15 @@
       "Trại Đánh Rồng",
       "Long Đấu Trại"
     ],
-    "variants": ["Long Chiến"],
+    "variants": [
+      "Long Chiến"
+    ],
     "meaning": "Dragon Fighting Stronghold → Long Chiến Trại."
   },
   {
-    "source_terms": ["Four Stars Three Demons"],
+    "source_terms": [
+      "Four Stars Three Demons"
+    ],
     "canonical_vi": "Tứ Tinh Tam Ma",
     "kind": "title",
     "priority": true,
@@ -2048,7 +2437,11 @@
     "meaning": "Four Stars Three Demons → Tứ Tinh Tam Ma."
   },
   {
-    "source_terms": ["Dragon Vein Qi Method", "Dragon Vein", "龍脈氣功"],
+    "source_terms": [
+      "Dragon Vein Qi Method",
+      "Dragon Vein",
+      "龍脈氣功"
+    ],
     "canonical_vi": "Long Mạch Khí Công",
     "kind": "technique",
     "priority": true,
@@ -2057,35 +2450,59 @@
       "Pháp Khí Long Mạch",
       "Long Mạch Khí Pháp"
     ],
-    "variants": ["Long Mạch"],
+    "variants": [
+      "Long Mạch"
+    ],
     "meaning": "龍脈氣功 → Long Mạch Khí Công."
   },
   {
-    "source_terms": ["Ascending Vein", "登脈"],
+    "source_terms": [
+      "Ascending Vein",
+      "登脈"
+    ],
     "canonical_vi": "Đăng Mạch",
     "kind": "technique",
     "priority": true,
-    "wrong_translations": ["Thăng Mạch", "leo mạch", "Lên Mạch"],
+    "wrong_translations": [
+      "Thăng Mạch",
+      "leo mạch",
+      "Lên Mạch"
+    ],
     "meaning": "登脈 → Đăng Mạch (chiêu Đoạn Sơn)."
   },
   {
-    "source_terms": ["Deep Mountain", "深山"],
+    "source_terms": [
+      "Deep Mountain",
+      "深山"
+    ],
     "canonical_vi": "Thâm Sơn",
     "kind": "technique",
     "priority": true,
-    "wrong_translations": ["Núi Sâu", "Shen Shan"],
+    "wrong_translations": [
+      "Núi Sâu",
+      "Shen Shan"
+    ],
     "meaning": "深山 → Thâm Sơn. Không dịch nghĩa Núi Sâu."
   },
   {
-    "source_terms": ["Secluded Valley", "幽谷"],
+    "source_terms": [
+      "Secluded Valley",
+      "幽谷"
+    ],
     "canonical_vi": "U Cốc",
     "kind": "technique",
     "priority": true,
-    "wrong_translations": ["Yōgǔ", "Thung Lũng Ẩn", "Thung Lũng U Tịch"],
+    "wrong_translations": [
+      "Yōgǔ",
+      "Thung Lũng Ẩn",
+      "Thung Lũng U Tịch"
+    ],
     "meaning": "幽谷 → U Cốc."
   },
   {
-    "source_terms": ["Echoing Valley"],
+    "source_terms": [
+      "Echoing Valley"
+    ],
     "canonical_vi": "Hưởng Cốc",
     "kind": "technique",
     "priority": true,
@@ -2096,7 +2513,12 @@
     "meaning": "Echoing Valley → Hưởng Cốc (chiêu Đoạn Sơn)."
   },
   {
-    "source_terms": ["Qi Mountain, Heart Heaven", "Qi Mountain Heart Heaven", "Qi Mountain", "Heart Heaven"],
+    "source_terms": [
+      "Qi Mountain, Heart Heaven",
+      "Qi Mountain Heart Heaven",
+      "Qi Mountain",
+      "Heart Heaven"
+    ],
     "canonical_vi": "Khí Sơn Tâm Thiên",
     "kind": "technique",
     "priority": true,
@@ -2105,27 +2527,41 @@
       "Thiên Tâm",
       "Khí Sơn, Tâm Thiên"
     ],
-    "variants": ["Khí Sơn", "Tâm Thiên"],
+    "variants": [
+      "Khí Sơn",
+      "Tâm Thiên"
+    ],
     "meaning": "Qi Mountain Heart Heaven → Khí Sơn Tâm Thiên."
   },
   {
-    "source_terms": ["Mountain Tiger"],
+    "source_terms": [
+      "Mountain Tiger"
+    ],
     "canonical_vi": "Sơn Hổ",
     "kind": "technique",
     "priority": true,
-    "wrong_translations": ["Hổ Núi"],
+    "wrong_translations": [
+      "Hổ Núi"
+    ],
     "meaning": "Mountain Tiger → Sơn Hổ (không Hổ Núi)."
   },
   {
-    "source_terms": ["Layered Mountains"],
+    "source_terms": [
+      "Layered Mountains"
+    ],
     "canonical_vi": "Trùng Sơn",
     "kind": "technique",
     "priority": true,
-    "wrong_translations": ["Núi Lớp", "Núi Chồng"],
+    "wrong_translations": [
+      "Núi Lớp",
+      "Núi Chồng"
+    ],
     "meaning": "Layered Mountains → Trùng Sơn."
   },
   {
-    "source_terms": ["Joy of Mountains and Peaks"],
+    "source_terms": [
+      "Joy of Mountains and Peaks"
+    ],
     "canonical_vi": "Sơn Nhạc Chi Hỷ",
     "kind": "technique",
     "priority": true,
@@ -2137,7 +2573,11 @@
     "meaning": "Joy of Mountains and Peaks → Sơn Nhạc Chi Hỷ."
   },
   {
-    "source_terms": ["Mountain and Valley Transformation", "陵谷之變", "陵谷之變"],
+    "source_terms": [
+      "Mountain and Valley Transformation",
+      "陵谷之變",
+      "陵谷之變"
+    ],
     "canonical_vi": "Lăng Cốc Chi Biến",
     "kind": "technique",
     "priority": true,
@@ -2149,7 +2589,11 @@
     "meaning": "陵谷之變 → Lăng Cốc Chi Biến."
   },
   {
-    "source_terms": ["Mountain Lord Martial Arts", "Mountain Lord", "山君武"],
+    "source_terms": [
+      "Mountain Lord Martial Arts",
+      "Mountain Lord",
+      "山君武"
+    ],
     "canonical_vi": "Sơn Quân Võ",
     "kind": "technique",
     "priority": true,
@@ -2159,7 +2603,9 @@
       "Võ Pháp Chúa Núi",
       "Võ Chúa Núi"
     ],
-    "variants": ["Sơn Quân"],
+    "variants": [
+      "Sơn Quân"
+    ],
     "meaning": "山君武 → Sơn Quân Võ. Không dịch Chúa Núi."
   },
   {
@@ -2177,11 +2623,16 @@
       "Năm Khí về Nguyên",
       "Hội Nguyên Năm Khí"
     ],
-    "variants": ["Ngũ Khí"],
+    "variants": [
+      "Ngũ Khí"
+    ],
     "meaning": "五气朝元 → Ngũ Khí Hướng Nguyên."
   },
   {
-    "source_terms": ["Jin Clan", "The Jin Clan"],
+    "source_terms": [
+      "Jin Clan",
+      "The Jin Clan"
+    ],
     "canonical_vi": "Tộc Kim",
     "kind": "faction",
     "priority": true,
@@ -2194,23 +2645,35 @@
     "meaning": "Jin Clan → Tộc Kim (âm hóa). Không để Latin Jin."
   },
   {
-    "source_terms": ["Heavenly Lake"],
+    "source_terms": [
+      "Heavenly Lake"
+    ],
     "canonical_vi": "Thiên Hồ",
     "kind": "technique",
     "priority": true,
-    "wrong_translations": ["Hồ Thiên"],
+    "wrong_translations": [
+      "Hồ Thiên"
+    ],
     "meaning": "Heavenly Lake → Thiên Hồ (không đảo Hồ Thiên)."
   },
   {
-    "source_terms": ["Gang Qi", "The Gang Qi"],
+    "source_terms": [
+      "Gang Qi",
+      "The Gang Qi"
+    ],
     "canonical_vi": "Cương Khí",
     "kind": "term",
     "priority": true,
-    "wrong_translations": ["Khí Gang", "Gang Qi"],
+    "wrong_translations": [
+      "Khí Gang",
+      "Gang Qi"
+    ],
     "meaning": "罡气 → Cương Khí. Không Latin Gang."
   },
   {
-    "source_terms": ["Palace of Martial Extremity"],
+    "source_terms": [
+      "Palace of Martial Extremity"
+    ],
     "canonical_vi": "Võ Cực Điện",
     "kind": "faction",
     "priority": true,
@@ -2222,7 +2685,10 @@
     "meaning": "Palace of Martial Extremity → Võ Cực Điện."
   },
   {
-    "source_terms": ["Transcending Cultivation Formation", "越修陣"],
+    "source_terms": [
+      "Transcending Cultivation Formation",
+      "越修陣"
+    ],
     "canonical_vi": "Việt Tu Trận",
     "kind": "formation",
     "priority": true,
@@ -2234,15 +2700,24 @@
     "meaning": "越修陣 → Việt Tu Trận."
   },
   {
-    "source_terms": ["Azure Tiger Saint"],
+    "source_terms": [
+      "Azure Tiger Saint"
+    ],
     "canonical_vi": "Thanh Hổ Thánh",
     "kind": "title",
     "priority": true,
-    "wrong_translations": ["Hổ Xanh Thánh", "Thánh Hổ Xanh", "Azure Tiger Saint"],
+    "wrong_translations": [
+      "Hổ Xanh Thánh",
+      "Thánh Hổ Xanh",
+      "Azure Tiger Saint"
+    ],
     "meaning": "Azure Tiger Saint → Thanh Hổ Thánh."
   },
   {
-    "source_terms": ["peak master", "Peak Master"],
+    "source_terms": [
+      "peak master",
+      "Peak Master"
+    ],
     "canonical_vi": "cao thủ Cực Cảnh",
     "kind": "realm",
     "priority": true,
@@ -2254,7 +2729,9 @@
     "meaning": "peak master (Pinnacle Realm expert) → cao thủ Cực Cảnh. Tránh 'đỉnh phong' nghĩa-dịch."
   },
   {
-    "source_terms": ["Secrets of Gazing Cultivation and Exceeding Martial Arts"],
+    "source_terms": [
+      "Secrets of Gazing Cultivation and Exceeding Martial Arts"
+    ],
     "canonical_vi": "Bí Quyết Điều Tu Việt Võ",
     "kind": "manual",
     "priority": true,
@@ -2265,7 +2742,11 @@
     "meaning": "Secrets of 眺修越武錄 → Bí Quyết Điều Tu Việt Võ."
   },
   {
-    "source_terms": ["mortals", "mortal", "you mortals"],
+    "source_terms": [
+      "mortals",
+      "mortal",
+      "you mortals"
+    ],
     "canonical_vi": "phàm nhân",
     "kind": "other",
     "priority": true,
@@ -2275,43 +2756,73 @@
     "meaning": "mortal (凡人) trong tu tiên = phàm nhân. Tránh 'các bạn thường dân' (register đời thường)."
   },
   {
-    "source_terms": ["wrinkled his brow", "wrinkle his brow", "furrowed his brow"],
+    "source_terms": [
+      "wrinkled his brow",
+      "wrinkle his brow",
+      "furrowed his brow"
+    ],
     "canonical_vi": "nhíu mày",
     "kind": "other",
     "priority": true,
     "wrong_translations": [
       "gò má lại"
     ],
-    "variants": ["cau mày", "nhăn trán"],
+    "variants": [
+      "cau mày",
+      "nhăn trán"
+    ],
     "meaning": "wrinkled brow → nhíu mày/cau mày. Không dịch thành gò má lại."
   },
   {
-    "source_terms": ["you guys", "you lot"],
+    "source_terms": [
+      "you guys",
+      "you lot"
+    ],
     "canonical_vi": "bọn mày",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["các mày"],
+    "wrong_translations": [
+      "các mày"
+    ],
     "meaning": "Plural hostile 'you' → bọn mày (không 'các mày')."
   },
   {
-    "source_terms": ["cacophony of sounds", "cacophony"],
+    "source_terms": [
+      "cacophony of sounds",
+      "cacophony"
+    ],
     "canonical_vi": "tiếng ồn hỗn độn",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["hỗn loạn âm thanh"],
-    "variants": ["âm thanh hỗn độn", "tiếng động hỗn loạn"],
+    "wrong_translations": [
+      "hỗn loạn âm thanh"
+    ],
+    "variants": [
+      "âm thanh hỗn độn",
+      "tiếng động hỗn loạn"
+    ],
     "meaning": "cacophony → tiếng ồn hỗn độn (không calque 'hỗn loạn âm thanh')."
   },
   {
-    "source_terms": ["mortal nation", "mortal's nation", "mortal world nation"],
+    "source_terms": [
+      "mortal nation",
+      "mortal's nation",
+      "mortal world nation"
+    ],
     "canonical_vi": "quốc gia phàm nhân",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["quốc gia nhân thế"],
+    "wrong_translations": [
+      "quốc gia nhân thế"
+    ],
     "meaning": "mortal nation → quốc gia phàm nhân (không 'nhân thế')."
   },
   {
-    "source_terms": ["divine consciousness", "divine sense", "神识"],
+    "source_terms": [
+      "divine consciousness",
+      "divine sense",
+      "神识"
+    ],
     "canonical_vi": "thần thức",
     "kind": "other",
     "priority": true,
@@ -2320,47 +2831,114 @@
       "ý Thần Thức thánh",
       "thần thức thánh"
     ],
-    "variants": ["Thần Thức"],
+    "variants": [
+      "Thần Thức"
+    ],
     "meaning": "divine sense/consciousness = thần thức. Không nhân đôi 'thánh' từ divine."
   },
   {
-    "source_terms": ["Deputy Manager"],
+    "source_terms": [
+      "Deputy Manager"
+    ],
     "canonical_vi": "Phó quản lý",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Deputy Manager", "Phó Manager"],
+    "wrong_translations": [
+      "Deputy Manager",
+      "Phó Manager"
+    ],
     "meaning": "Việt hóa chức danh — không để nguyên tiếng Anh."
   },
   {
-    "source_terms": ["Section Chief"],
+    "source_terms": [
+      "Section Chief"
+    ],
     "canonical_vi": "Trưởng phòng",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Section Chief"],
+    "wrong_translations": [
+      "Section Chief"
+    ],
     "meaning": "Việt hóa chức danh."
   },
   {
-    "source_terms": ["Manager"],
+    "source_terms": [
+      "Manager"
+    ],
     "canonical_vi": "Quản lý",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Manager"],
+    "wrong_translations": [
+      "Manager"
+    ],
     "meaning": "Việt hóa chức danh. Manager Kim → ưu tiên tên/Quản lý Kim theo entry riêng."
   },
   {
-    "source_terms": ["Director"],
+    "source_terms": [
+      "Director"
+    ],
     "canonical_vi": "Giám đốc",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["Director"],
+    "wrong_translations": [
+      "Director"
+    ],
     "meaning": "Việt hóa chức danh."
   },
-    {
-    "source_terms": ["broad daylight", "daylight"],
+  {
+    "source_terms": [
+      "broad daylight",
+      "daylight"
+    ],
     "canonical_vi": "ánh nắng ban ngày",
     "kind": "other",
     "priority": true,
-    "wrong_translations": ["ánh năng ban ngày"],
+    "wrong_translations": [
+      "ánh năng ban ngày"
+    ],
     "meaning": "Typo fix: năng→nắng. 'ánh nắng ban ngày' là đúng cho broad daylight."
+  },
+  {
+    "source_terms": [
+      "Three Flowers Gather at the Summit",
+      "Three Flowers"
+    ],
+    "canonical_vi": "Tam Hoa Tụ Đỉnh",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "ba đóa hoa",
+      "Ba Hoa"
+    ],
+    "variants": [
+      "Tam Hoa"
+    ],
+    "meaning": "三花聚顶 → Tam Hoa Tụ Đỉnh (short: Tam Hoa). Không dịch Three Flowers."
+  },
+  {
+    "source_terms": [
+      "Shadow Guards"
+    ],
+    "canonical_vi": "Ảnh Vệ",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "Vệ Bóng",
+      "Bóng Vệ"
+    ],
+    "meaning": "Shadow Guards → Ảnh Vệ (Hán Việt)."
+  },
+  {
+    "source_terms": [
+      "Mountain Bird"
+    ],
+    "canonical_vi": "Sơn Điểu",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Chim Núi",
+      "Chim núi"
+    ],
+    "meaning": "Mountain Bird move → Sơn Điểu. Không dịch nghĩa Chim Núi."
   }
 ]

@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "description": "Code-owned soft-voice surfaces — bypass glossary overbroad filter. Expand here, not in catchup JSON.",
   "genres": [
     "korean_cultivation",
@@ -883,6 +883,66 @@
     {
       "from": "của Đỉnh Phong",
       "to": "của Cực Cảnh"
+    },
+    {
+      "from": "Gazing Tu Tiên và Exceeding Martial Arts Scripture",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "Gazing Cultivation and Exceeding Martial Arts Scripture",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "Gazing Cultivation and Exceeding Martial Arts",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "Exceeding Martial Arts Scripture",
+      "to": "Điều Tu Việt Võ Lục"
+    },
+    {
+      "from": "Kỷ Lục Vượt Qua Tu Đạo",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kỷ lục vượt qua tu luyện và kiệt sức võ thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Kinh thư Bước qua Tu luyện và Hết sức Võ thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Bước qua Tu luyện và Hết sức Võ thuật",
+      "to": "Việt Tu Cùng Võ Lục"
+    },
+    {
+      "from": "Three Flowers Gather at the Summit",
+      "to": "Tam Hoa Tụ Đỉnh"
+    },
+    {
+      "from": "Three Flowers",
+      "to": "Tam Hoa"
+    },
+    {
+      "from": "Bộ Vệ Shadow Guards",
+      "to": "Ảnh Vệ"
+    },
+    {
+      "from": "Shadow Guards",
+      "to": "Ảnh Vệ"
+    },
+    {
+      "from": "Bộ Vệ Ảnh Vệ",
+      "to": "Ảnh Vệ"
+    },
+    {
+      "from": "Mountain Bird",
+      "to": "Sơn Điểu"
+    },
+    {
+      "from": "Yonghyeol City",
+      "to": "thành phố Yonghyeol"
     }
   ],
   "blocking_patterns": [
