@@ -283,18 +283,20 @@ def _normalize_paragraph(p: str) -> str:
 
 
 def _has_repeated_content(
-    text: str, min_block: int = 120, near_dup_ratio: float = 0.92, window: int = 8
+    text: str, min_block: int = 60, near_dup_ratio: float = 0.92, window: int = 8
 ) -> bool:
-    """True if any paragraph of >= min_block chars repeats (model looping).
+    """True if longish paragraphs repeat, or a 3+ paragraph scene is copied.
 
-    Bắt cả exact-duplicate (sau normalize whitespace/punctuation/case) lẫn
-    near-duplicate: SequenceMatcher ratio >= near_dup_ratio so với các paragraph
-    trong sliding window `window` đoạn gần nhất — giữ O(n·window).
+    min_block default 60 (was 120): dialogue-heavy polish loops often repeat
+    short quoted lines that still form contiguous scene copies.
     """
+    raw_paras = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+    if _find_repeated_paragraph_runs(raw_paras, min_run=3):
+        return True
     paragraphs = [
         _normalize_paragraph(p)
-        for p in re.split(r"\n\s*\n", text)
-        if len(p.strip()) >= min_block
+        for p in raw_paras
+        if len(p) >= min_block
     ]
     seen: set[str] = set()
     for i, p in enumerate(paragraphs):
@@ -309,6 +311,92 @@ def _has_repeated_content(
             if SequenceMatcher(None, p, other).ratio() >= near_dup_ratio:
                 return True
     return False
+
+
+def _find_repeated_paragraph_runs(
+    paragraphs: list[str], *, min_run: int = 3
+) -> list[tuple[int, int, int]]:
+    """Return list of (first_idx, second_idx, run_len) for exact copied scenes."""
+    n = len(paragraphs)
+    found: list[tuple[int, int, int]] = []
+    i = 0
+    while i < n:
+        best: tuple[int, int, int] | None = None
+        max_run = min(50, n - i)
+        for run in range(max_run, min_run - 1, -1):
+            block = paragraphs[i : i + run]
+            for j in range(i + run, n - run + 1):
+                if paragraphs[j : j + run] == block:
+                    best = (i, j, run)
+                    break
+            if best:
+                break
+        if best:
+            found.append(best)
+            i = best[0] + best[2]
+        else:
+            i += 1
+    return found
+
+
+def dedupe_repeated_paragraph_runs(
+    text: str, *, min_run: int = 3
+) -> tuple[str, int]:
+    """Drop later exact copies of contiguous paragraph runs (scene stitching)."""
+    if not text:
+        return text, 0
+    parts = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    runs = _find_repeated_paragraph_runs(parts, min_run=min_run)
+    if not runs:
+        return text, 0
+    drop: set[int] = set()
+    for _i, j, run in runs:
+        for k in range(j, j + run):
+            drop.add(k)
+    kept = [p for idx, p in enumerate(parts) if idx not in drop]
+    return "\n\n".join(kept).strip(), len(drop)
+
+
+def dedupe_polished_repeats(
+    text: str, *, min_block: int = 60, min_run: int = 3
+) -> tuple[str, int]:
+    """Full polished cleanup: scene-run copies then longish paragraph dups."""
+    if not text:
+        return text, 0
+    text, removed_runs = dedupe_repeated_paragraph_runs(text, min_run=min_run)
+    parts = re.split(r"\n\s*\n", text.strip())
+    kept: list[str] = []
+    kept_norm: list[str] = []
+    removed = 0
+    near_dup_ratio = 0.92
+    window = 8
+    for part in parts:
+        paragraph = part.strip()
+        if not paragraph:
+            continue
+        if len(paragraph) < min_block:
+            kept.append(paragraph)
+            continue
+        norm = _normalize_paragraph(paragraph)
+        drop = False
+        if norm in kept_norm:
+            drop = True
+        else:
+            for other in kept_norm[-window:]:
+                if min(len(norm), len(other)) / max(len(norm), len(other), 1) < near_dup_ratio:
+                    continue
+                if SequenceMatcher(None, norm, other).ratio() >= near_dup_ratio:
+                    drop = True
+                    break
+        if drop:
+            removed += 1
+            continue
+        kept_norm.append(norm)
+        kept.append(paragraph)
+    total = removed_runs + removed
+    if not total:
+        return text, 0
+    return "\n\n".join(kept).strip(), total
 
 
 # ── Completeness / structure checks (warning-only until calibrated) ─────────

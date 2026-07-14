@@ -640,50 +640,11 @@ def _check_resources(args: argparse.Namespace, *, label: str = "", unloaded_mode
 # ─── End resource guard ────────────────────────────────────────────────────────
 
 
-def _dedupe_repeated_paragraphs(text: str, *, min_block: int = 120) -> tuple[str, int]:
-    """Remove exact/near-duplicate long paragraphs produced by model loops.
+def _dedupe_repeated_paragraphs(text: str, *, min_block: int = 60) -> tuple[str, int]:
+    """Remove scene-run copies + exact/near-duplicate paragraphs from model loops."""
+    from check_translation_quality import dedupe_polished_repeats
 
-    Matches the `repeated_content` quality gate (exact after normalize + near
-    SequenceMatcher >= 0.92 within a sliding window).
-    """
-    if not text:
-        return text, 0
-    from difflib import SequenceMatcher
-
-    from check_translation_quality import _normalize_paragraph
-
-    parts = re.split(r"\n\s*\n", text.strip())
-    kept: list[str] = []
-    kept_norm: list[str] = []
-    removed = 0
-    near_dup_ratio = 0.92
-    window = 8
-    for part in parts:
-        paragraph = part.strip()
-        if not paragraph:
-            continue
-        if len(paragraph) < min_block:
-            kept.append(paragraph)
-            continue
-        norm = _normalize_paragraph(paragraph)
-        drop = False
-        if norm in kept_norm:
-            drop = True
-        else:
-            for other in kept_norm[-window:]:
-                if min(len(norm), len(other)) / max(len(norm), len(other), 1) < near_dup_ratio:
-                    continue
-                if SequenceMatcher(None, norm, other).ratio() >= near_dup_ratio:
-                    drop = True
-                    break
-        if drop:
-            removed += 1
-            continue
-        kept_norm.append(norm)
-        kept.append(paragraph)
-    if not removed:
-        return text, 0
-    return "\n\n".join(kept).strip(), removed
+    return dedupe_polished_repeats(text, min_block=min_block)
 
 
 _CJK_PAREN_RE = re.compile(r"\s*[\(（][^\n()（）]{0,80}[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af][^\n()（）]{0,80}[\)）]")

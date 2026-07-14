@@ -63,13 +63,33 @@ def test_repeated_content() -> None:
         _has_repeated_content(f"{VI_PARA}\n\n{VI_PARA_NEAR}"),
     )
     check(
-        "đoạn ngắn (< min_block) không tính",
+        "đoạn ngắn đơn (< min_block) không tính",
         not _has_repeated_content("Ngắn.\n\nNgắn."),
     )
     check(
         "hai đoạn khác hẳn nhau → False",
         not _has_repeated_content(f"{VI_PARA}\n\n{VI_OTHER}\n\n{VI_PARA[:80]}{VI_OTHER[80:]}"),
     )
+    # Scene stitching: short dialogue run copied later
+    scene = '"A đi đâu?"\n\n"Vào trong đi."\n\nTôi giải thích nhanh.\n\n'
+    filler = "Họ nhìn nhau một lúc.\n\nKhông khí trở nên nặng nề hơn.\n\n"
+    check(
+        "scene run short dialogue → True",
+        _has_repeated_content(scene + filler + scene + "Phần khác."),
+    )
+
+
+def test_dedupe_polished_scene_runs() -> None:
+    from check_translation_quality import dedupe_polished_repeats
+
+    print("\n[dedupe_polished_repeats]")
+    scene = '"A đi đâu?"\n\n"Vào trong đi."\n\nTôi giải thích nhanh.'
+    filler = "Họ nhìn nhau một lúc."
+    text = f"{scene}\n\n{filler}\n\n{scene}\n\nKết thúc."
+    out, n = dedupe_polished_repeats(text)
+    check("removed > 0", n >= 3)
+    check("second scene gone", out.count('"Vào trong đi."') == 1)
+    check("gate clear", not _has_repeated_content(out))
 
 
 def test_completeness() -> None:
@@ -422,6 +442,7 @@ def test_en_title_and_stiff_calque() -> None:
 
 def main() -> int:
     test_repeated_content()
+    test_dedupe_polished_scene_runs()
     test_completeness()
     test_blocking_split_and_hints()
     test_llm_judge_offline()
