@@ -2048,6 +2048,223 @@
     "meaning": "Four Stars Three Demons → Tứ Tinh Tam Ma."
   },
   {
+    "source_terms": ["Dragon Vein Qi Method", "Dragon Vein", "龍脈氣功"],
+    "canonical_vi": "Long Mạch Khí Công",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Khí Công Long",
+      "Pháp Khí Long Mạch",
+      "Long Mạch Khí Pháp"
+    ],
+    "variants": ["Long Mạch"],
+    "meaning": "龍脈氣功 → Long Mạch Khí Công."
+  },
+  {
+    "source_terms": ["Ascending Vein", "登脈"],
+    "canonical_vi": "Đăng Mạch",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": ["Thăng Mạch", "leo mạch", "Lên Mạch"],
+    "meaning": "登脈 → Đăng Mạch (chiêu Đoạn Sơn)."
+  },
+  {
+    "source_terms": ["Deep Mountain", "深山"],
+    "canonical_vi": "Thâm Sơn",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": ["Núi Sâu", "Shen Shan"],
+    "meaning": "深山 → Thâm Sơn. Không dịch nghĩa Núi Sâu."
+  },
+  {
+    "source_terms": ["Secluded Valley", "幽谷"],
+    "canonical_vi": "U Cốc",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": ["Yōgǔ", "Thung Lũng Ẩn", "Thung Lũng U Tịch"],
+    "meaning": "幽谷 → U Cốc."
+  },
+  {
+    "source_terms": ["Echoing Valley"],
+    "canonical_vi": "Hưởng Cốc",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Tiếng Vang Thung Lũng",
+      "Tiếng Vang Thung"
+    ],
+    "meaning": "Echoing Valley → Hưởng Cốc (chiêu Đoạn Sơn)."
+  },
+  {
+    "source_terms": ["Qi Mountain, Heart Heaven", "Qi Mountain Heart Heaven", "Qi Mountain", "Heart Heaven"],
+    "canonical_vi": "Khí Sơn Tâm Thiên",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Núi Khí",
+      "Thiên Tâm",
+      "Khí Sơn, Tâm Thiên"
+    ],
+    "variants": ["Khí Sơn", "Tâm Thiên"],
+    "meaning": "Qi Mountain Heart Heaven → Khí Sơn Tâm Thiên."
+  },
+  {
+    "source_terms": ["Mountain Tiger"],
+    "canonical_vi": "Sơn Hổ",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": ["Hổ Núi"],
+    "meaning": "Mountain Tiger → Sơn Hổ (không Hổ Núi)."
+  },
+  {
+    "source_terms": ["Layered Mountains"],
+    "canonical_vi": "Trùng Sơn",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": ["Núi Lớp", "Núi Chồng"],
+    "meaning": "Layered Mountains → Trùng Sơn."
+  },
+  {
+    "source_terms": ["Joy of Mountains and Peaks"],
+    "canonical_vi": "Sơn Nhạc Chi Hỷ",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Hỷ Cử Núi Đỉnh",
+      "Vui Sướng Núi Đỉnh",
+      "Niềm Vui Núi Đỉnh"
+    ],
+    "meaning": "Joy of Mountains and Peaks → Sơn Nhạc Chi Hỷ."
+  },
+  {
+    "source_terms": ["Mountain and Valley Transformation", "陵谷之變", "陵谷之變"],
+    "canonical_vi": "Lăng Cốc Chi Biến",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Núi Và Thung Lũng Biến Đổi",
+      "Biến Đổi Núi Thung",
+      "Shanshui Huà"
+    ],
+    "meaning": "陵谷之變 → Lăng Cốc Chi Biến."
+  },
+  {
+    "source_terms": ["Mountain Lord Martial Arts", "Mountain Lord", "山君武"],
+    "canonical_vi": "Sơn Quân Võ",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Chúa Núi",
+      "Chủ Núi",
+      "Võ Pháp Chúa Núi",
+      "Võ Chúa Núi"
+    ],
+    "variants": ["Sơn Quân"],
+    "meaning": "山君武 → Sơn Quân Võ. Không dịch Chúa Núi."
+  },
+  {
+    "source_terms": [
+      "Five Energies Converging to the Origin",
+      "Five Energies Converging",
+      "Five Energies"
+    ],
+    "canonical_vi": "Ngũ Khí Hướng Nguyên",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Five Energies",
+      "Năm Khí Hội Nguyên",
+      "Năm Khí về Nguyên",
+      "Hội Nguyên Năm Khí"
+    ],
+    "variants": ["Ngũ Khí"],
+    "meaning": "五气朝元 → Ngũ Khí Hướng Nguyên."
+  },
+  {
+    "source_terms": ["Jin Clan", "The Jin Clan"],
+    "canonical_vi": "Tộc Kim",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "gia tộc Jin",
+      "Jin Clan",
+      "họ Jin",
+      "Tộc Jin"
+    ],
+    "meaning": "Jin Clan → Tộc Kim (âm hóa). Không để Latin Jin."
+  },
+  {
+    "source_terms": ["Heavenly Lake"],
+    "canonical_vi": "Thiên Hồ",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": ["Hồ Thiên"],
+    "meaning": "Heavenly Lake → Thiên Hồ (không đảo Hồ Thiên)."
+  },
+  {
+    "source_terms": ["Gang Qi", "The Gang Qi"],
+    "canonical_vi": "Cương Khí",
+    "kind": "term",
+    "priority": true,
+    "wrong_translations": ["Khí Gang", "Gang Qi"],
+    "meaning": "罡气 → Cương Khí. Không Latin Gang."
+  },
+  {
+    "source_terms": ["Palace of Martial Extremity"],
+    "canonical_vi": "Võ Cực Điện",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "Cung Điện Võ Cực",
+      "Cung Võ Cực Hạn",
+      "Palace of Martial Extremity"
+    ],
+    "meaning": "Palace of Martial Extremity → Võ Cực Điện."
+  },
+  {
+    "source_terms": ["Transcending Cultivation Formation", "越修陣"],
+    "canonical_vi": "Việt Tu Trận",
+    "kind": "formation",
+    "priority": true,
+    "wrong_translations": [
+      "Trận Việt Tu",
+      "trận pháp Vượt Tu Luyện",
+      "Transcending Cultivation Formation"
+    ],
+    "meaning": "越修陣 → Việt Tu Trận."
+  },
+  {
+    "source_terms": ["Azure Tiger Saint"],
+    "canonical_vi": "Thanh Hổ Thánh",
+    "kind": "title",
+    "priority": true,
+    "wrong_translations": ["Hổ Xanh Thánh", "Thánh Hổ Xanh", "Azure Tiger Saint"],
+    "meaning": "Azure Tiger Saint → Thanh Hổ Thánh."
+  },
+  {
+    "source_terms": ["peak master", "Peak Master"],
+    "canonical_vi": "cao thủ Cực Cảnh",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "đại sư đỉnh phong",
+      "cao thủ đỉnh phong",
+      "peak master"
+    ],
+    "meaning": "peak master (Pinnacle Realm expert) → cao thủ Cực Cảnh. Tránh 'đỉnh phong' nghĩa-dịch."
+  },
+  {
+    "source_terms": ["Secrets of Gazing Cultivation and Exceeding Martial Arts"],
+    "canonical_vi": "Bí Quyết Điều Tu Việt Võ",
+    "kind": "manual",
+    "priority": true,
+    "wrong_translations": [
+      "Secrets of Gazing Cultivation and Exceeding Martial Arts",
+      "Bí Mật Ngắm Nhìn Tu Đạo"
+    ],
+    "meaning": "Secrets of 眺修越武錄 → Bí Quyết Điều Tu Việt Võ."
+  },
+  {
     "source_terms": ["mortals", "mortal", "you mortals"],
     "canonical_vi": "phàm nhân",
     "kind": "other",
