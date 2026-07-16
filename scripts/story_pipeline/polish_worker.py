@@ -69,6 +69,20 @@ from ollama_context import OllamaContextTracker, cap_repair_hints, resolve_num_c
 from quality_remediation import build_repair_hints
 
 
+def _reader_prose_preserve_enabled() -> bool:
+    """Keep reading-voice punctuation in polished DB text (TTS cleans at audio time)."""
+    raw = os.environ.get("READER_PROSE_PRESERVE", "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
+
+
+def _text_for_polished_store(text: str) -> str:
+    """Save path for polished_text_content — default preserves reader prose."""
+    body = (text or "").strip()
+    if _reader_prose_preserve_enabled():
+        return body
+    return clean_for_audiobook_tts(body).strip()
+
+
 def story_slug_for_job(job: dict, input_path: Path) -> str:
     payload = job.get("payload") or {}
     return str(payload.get("story_slug") or input_path.parent.name)
@@ -1251,7 +1265,14 @@ def _quality_check(
 
 
 # Style/surface leftovers after deterministic soft_voice — soft_edit, not polish_file rewrite.
-_STYLE_SURFACE_PREFIXES = ("en_title_leak", "stiff_calque", "stiff_style")
+_STYLE_SURFACE_PREFIXES = (
+    "en_title_leak",
+    "stiff_calque",
+    "stiff_style",
+    "stiff_prose",
+    "dry_rhythm",
+    "monologue_misquote",
+)
 
 
 def _is_style_surface_issue(issue: str) -> bool:
@@ -1945,7 +1966,7 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
             gate_issues = collect_pipeline_blocking_issues(pipeline_result)
             detail = pipeline_result.error or ", ".join(gate_issues[:5]) or "unknown"
             raise QualityGateError(f"novel pipeline: {detail}", issues=gate_issues)
-        polished_text_content = clean_for_audiobook_tts(pipeline_result.polished_text).strip()
+        polished_text_content = _text_for_polished_store(pipeline_result.polished_text)
         translated_text_content = clean_for_audiobook_tts(pipeline_result.translated_text).strip()
         output_path.write_text(polished_text_content + "\n", encoding="utf-8")
         polished_text_content = _polish_output_with_postfix(

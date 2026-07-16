@@ -16,8 +16,12 @@ MAX_REPAIR_ATTEMPTS = int(os.environ.get("QUALITY_MAX_REPAIR_ATTEMPTS", "3"))
 _SOFT_EDIT_PREFIXES = (
     "stiff_calque",
     "stiff_style",
+    "stiff_prose",
+    "dry_rhythm",
     "en_title_leak",
+    "monologue_misquote",
 )
+_READING_VOICE_PREFIXES = ("stiff_prose", "dry_rhythm")
 _SOFT_EDIT_JUDGE_SUBS = frozenset({"unnatural", "word_for_word"})
 
 # Issues that only need VI polish pass on existing translation.
@@ -209,13 +213,23 @@ def enqueue_soft_edit_chapter(
             or os.environ.get("POLISH_VI_MODEL")
             or "qwen3.5:9b"
         ).strip()
-        max_edit_ratio = float(os.environ.get("SOFT_EDIT_MAX_RATIO", "0.10"))
+        reading_voice = any(
+            str(i).startswith(p) or str(i).split(":", 1)[0] == p
+            for i in issues
+            for p in _READING_VOICE_PREFIXES
+        )
+        edit_mode = "prose_soften" if reading_voice else "stiff_paragraphs"
+        if reading_voice:
+            max_edit_ratio = float(os.environ.get("SOFT_EDIT_PROSE_RATIO", "0.20"))
+        else:
+            max_edit_ratio = float(os.environ.get("SOFT_EDIT_MAX_RATIO", "0.10"))
         fp = soft_edit_fingerprint(
             chapter_id=chapter_id,
             polished=polished,
             model=model,
             max_edit_ratio=max_edit_ratio,
             voice_sha=voice_brief_sha(meta),
+            mode=edit_mode,
         )
 
         existing = conn.execute(
@@ -241,6 +255,19 @@ def enqueue_soft_edit_chapter(
                     "overwrite": False,
                     "message": "soft_edit_job_deduped",
                     "issues": list(issues),
+                    "edit_mode": edit_mode,
+                }
+            if old_fp == fp and st == "failed":
+                return {
+                    "ok": False,
+                    "action": "soft_edit",
+                    "skipped": True,
+                    "job_id": str(existing["id"]),
+                    "status": st,
+                    "fingerprint": fp,
+                    "message": "soft_edit_same_fingerprint_failed",
+                    "issues": list(issues),
+                    "edit_mode": edit_mode,
                 }
 
         if dry_run:
@@ -251,6 +278,8 @@ def enqueue_soft_edit_chapter(
                 "fingerprint": fp,
                 "overwrite": bool(overwrite),
                 "issues": list(issues),
+                "edit_mode": edit_mode,
+                "max_edit_ratio": max_edit_ratio,
             }
 
         payload = {
@@ -261,8 +290,9 @@ def enqueue_soft_edit_chapter(
             # Auto path from polish quality-gate: worker may write if SOFT_EDIT_AUTO_APPLY_ON_GATE
             # (default 1) and soft-edit auto_gate passes (incl. stiff drop when applicable).
             "auto_apply_on_gate": True,
-            "edit_mode": "stiff_paragraphs",
+            "edit_mode": edit_mode,
             "max_edit_ratio": max_edit_ratio,
+            "attempt": 1,
             "chapter_number": int(row["chapter_number"] or 0),
             "story_slug": row.get("slug") or "",
             "issues": list(issues)[:20],

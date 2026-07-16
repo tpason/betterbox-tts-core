@@ -277,6 +277,11 @@ def prepare_text_for_tts(text: str) -> str:
     return text
 
 
+def reader_prose_to_tts_input(text: str) -> str:
+    """Canonical reader polished prose → TTS input (shared by all VieNeu/Viterbox paths)."""
+    return prepare_text_for_tts(text)
+
+
 # ── Text quality evaluation ────────────────────────────────────────────────────
 
 _EN_WORD_RE = re.compile(r"\b([A-Za-z]{5,})\b")  # ≥5 pure-ASCII chars (short words are likely Vietnamese)

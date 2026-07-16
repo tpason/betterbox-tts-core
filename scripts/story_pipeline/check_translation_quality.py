@@ -90,6 +90,12 @@ BLOCKING_QUALITY_ISSUES: frozenset[str] = frozenset({
     "forbidden_term",  # dùng từ bị cấm trong char map
 })
 
+# Reading-voice stiffness — block when QUALITY_BLOCK_READING_VOICE=1 (default).
+_READING_VOICE_BLOCKING_PREFIXES = (
+    "stiff_prose",
+    "dry_rhythm",
+)
+
 # Promoted via split_blocking_warnings when QUALITY_BLOCK_COMPLETENESS=1 (default).
 _COMPLETENESS_BLOCKING_PREFIXES = (
     "length_ratio_low",
@@ -116,6 +122,12 @@ _LENGTH_RATIO_FLOOR_FALLBACK = 0.7
 def completeness_blocking_enabled() -> bool:
     """When True (default), length/structure completeness issues block save/gate."""
     raw = os.environ.get("QUALITY_BLOCK_COMPLETENESS", "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
+
+
+def reading_voice_blocking_enabled() -> bool:
+    """When True (default), stiff_prose (dry/hard reading voice) blocks the gate."""
+    raw = os.environ.get("QUALITY_BLOCK_READING_VOICE", "1").strip().lower()
     return raw not in {"0", "false", "off", "no"}
 
 
@@ -157,6 +169,19 @@ def issue_to_repair_hint(issue: str) -> str:
             f"Cụm dịch cứng/calque ({label}) — viết lại tiếng Việt tự nhiên theo glossary."
             if label else
             "Còn cụm dịch cứng/calque — viết lại tiếng Việt tự nhiên."
+        )
+    if base == "stiff_prose":
+        label = issue.split(":", 1)[1].strip() if ":" in issue else ""
+        return (
+            f"Giọng văn khi đọc còn cứng ({label}) — viết lại câu mềm, nhịp ngắn–dài xen kẽ, "
+            "bỏ cấu trúc EN sát từ; giữ nghĩa và thuật ngữ đúng."
+            if label else
+            "Giọng văn khi đọc còn cứng/khô — làm mềm câu, tăng nhịp đọc; giữ nghĩa."
+        )
+    if base == "dry_rhythm":
+        return (
+            "Nhịp đọc khô (đoạn dài / ít ngắt / thiếu thoại) — tách câu, thêm ngắt đoạn tự nhiên, "
+            "giữ thoại/nội tâm; không tóm tắt."
         )
     if base == "untranslated_slang":
         terms = issue.split(":", 1)[1].strip() if ":" in issue else ""
@@ -586,6 +611,12 @@ def split_blocking_warnings(
     """Phân issues thành (blocking, warnings) theo BLOCKING_QUALITY_ISSUES + completeness."""
     blocking = [i for i in issues if any(i.startswith(b) for b in BLOCKING_QUALITY_ISSUES)]
     warnings = [i for i in issues if i not in blocking]
+
+    if reading_voice_blocking_enabled():
+        for issue in list(warnings):
+            if any(issue.startswith(p) for p in _READING_VOICE_BLOCKING_PREFIXES):
+                blocking.append(issue)
+        warnings = [i for i in issues if i not in blocking]
 
     if not completeness_blocking_enabled():
         return blocking, warnings

@@ -1307,7 +1307,21 @@ def reset_stale_running_jobs(job_type: str, *, stale_after_minutes: int = 120) -
             """,
             (job_type, stale_after_minutes),
         ).fetchall()
-        return len(rows)
+        # Heal zombies: pending but attempts exhausted → never claimable (attempts < max filter).
+        zombies = conn.execute(
+            """
+            UPDATE story_jobs
+            SET status = 'failed',
+                last_error = COALESCE(last_error, '') || ' [closed: attempts exhausted while pending]',
+                updated_at = now()
+            WHERE job_type = %s
+              AND status = 'pending'
+              AND attempts >= max_attempts
+            RETURNING id
+            """,
+            (job_type,),
+        ).fetchall()
+        return len(rows) + len(zombies)
 
 
 def fail_story_job(job_id: str, error: str, *, retry_delay_seconds: int = 60) -> dict[str, Any]:
@@ -1399,6 +1413,43 @@ def update_chapter_text_outputs(
         ).fetchone()
         assert row is not None
         return dict(row)
+
+
+def update_chapter_polished_if_unchanged(
+    chapter_id: str,
+    *,
+    expected_polished_text: str,
+    polished_text_content: str,
+    clear_audio: bool = True,
+) -> dict[str, Any] | None:
+    """Atomically update polished text only if DB content still equals ``expected_polished_text``.
+
+    Returns the updated row, or None if content changed (stale / concurrent write).
+    Does not clear audio when no row matches.
+    """
+    with connect() as conn:
+        row = conn.execute(
+            """
+            UPDATE chapters
+            SET polished_text_content = %(polished_text_content)s::text,
+                is_polished = TRUE,
+                is_audio_generated = CASE WHEN %(clear_audio)s THEN FALSE ELSE is_audio_generated END,
+                audio_path = CASE WHEN %(clear_audio)s THEN NULL ELSE audio_path END,
+                polished_at = now(),
+                text_content_backfilled_at = now(),
+                updated_at = now()
+            WHERE id = %(chapter_id)s
+              AND coalesce(polished_text_content, '') = %(expected_polished_text)s::text
+            RETURNING *
+            """,
+            {
+                "chapter_id": chapter_id,
+                "expected_polished_text": expected_polished_text or "",
+                "polished_text_content": polished_text_content,
+                "clear_audio": bool(clear_audio),
+            },
+        ).fetchone()
+        return dict(row) if row is not None else None
 
 
 def update_chapter_polished_by_raw_path(

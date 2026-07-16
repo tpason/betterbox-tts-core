@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "updated_at": "2026-07-15",
+  "source": {
+    "label": "DocLN AI-dịch Hồi Quy Tu Tiên Truyện (tham khảo giọng + thuật ngữ)",
+    "url": "https://docln.net/ai-dich/23471-hoi-quy-tu-tien-truyen",
+    "notes": [
+      "Chỉ dùng làm style/term reference — không paste nguyên chương vào DB/git.",
+      "DocLN cũng AI; đối chiếu trước khi đưa vào golden/canonical.",
+      "Ưu tiên nhịp LN Việt + Hán Việt cảnh giới; không bắt buộc danh xưng chức vụ DocLN (Trợ lý)."
+    ]
+  },
+  "style_principles": [
+    "Viết lại câu EN sát từ thành tiếng Việt đời / LN: ưu tiên thành ngữ ngắn (Đang yên đang lành; ra nông nỗi này) hơn calque cú pháp (vừa mới đang…; tôi không khỏi…).",
+    "Nội tâm / độc thoại nội tâm: dùng ‘…’ hoặc không ngoặc — không để sai thành thoại \"…\".",
+    "Thoại thô / sỉ vả: cho phép mày/tao/thằng khi đúng vai (Jeon, côn đồ); bạn/hyung/mentor vẫn cậu/anh/em.",
+    "Tượng thanh ngắn được phép khi khớp cảnh (Bốp!, Xoẹt!, Ầm!) — một nhịp, không spam.",
+    "Câu ngắn–dài xen kẽ; tránh chuỗi phụ ngữ EN kiểu who/which nối dài.",
+    "Chức danh văn phòng: giữ chuỗi series BetterBox (Phó quản lý / Trưởng phòng / Giám đốc) trừ khi soft-edit chỉ làm mềm câu.",
+    "Thuật ngữ tu luyện / võ đạo giữ Hán Việt; không dịch nghĩa từng chữ EN."
+  ],
+  "prompt_rules_vi": [
+    {
+      "text": "DocLN-style (Regressor): làm mềm calque EN → tiếng Việt đời/LN; nội tâm ‘…’ không nhầm thoại; cho phép tượng thanh ngắn; giữ thuật ngữ Hán Việt (Luyện Khí N Tinh, Trúc Cơ, Kết Đan/Kim Đan, Nguyên Anh, Thiên Nhân, Tam Hoa Tụ Đỉnh, Ngũ Khí Triều/Hướng Nguyên, Hiển Hóa).",
+      "genres": ["korean_cultivation", "korean_cultivation_regressor"]
+    },
+    {
+      "text": "Regressor ART: cấp Luyện Khí dùng hệ Tinh (Nhất…Thập Tứ Tinh / Vô Tận Linh Vân) — KHÔNG 'Luyện Khí Tầng N'. Võ đạo: Tam Lưu→Nhị Lưu→Nhất Lưu→Tuyệt Đỉnh→Tam Hoa Tụ Đỉnh→Ngũ Khí Triều Nguyên→Đăng Phong Tạo Cực→Hiển Hóa.",
+      "genres": ["korean_cultivation", "korean_cultivation_regressor"]
+    }
+  ],
+  "stiff_openers": [
+    {
+      "from": "Chúng ta vừa mới đang trên đường",
+      "to": "Đang yên đang lành trên đường",
+      "note": "DocLN ch1 opener soften — meaning-preserving"
+    },
+    {
+      "from": "Tôi không khỏi sốc",
+      "to": "Tôi giật mình",
+      "note": "calque không khỏi"
+    },
+    {
+      "from": "Tôi không khỏi",
+      "to": "Không trách tôi",
+      "note": "only when natural; soft-edit LLM decides context"
+    },
+    {
+      "from": "sau 50 năm nguyên vẹn",
+      "to": "sau nửa thế kỷ xa cách",
+      "note": "DocLN rhythm"
+    },
+    {
+      "from": "quay nhìn quanh rồi đứng dậy",
+      "to": "ngơ ngác nhìn quanh rồi đứng dậy",
+      "note": "less robotic"
+    }
+  ],
+  "cultivation_realms_immortal": [
+    {"vi": "Tụ Khí", "en": ["Qi Gathering"], "han": "丹修/聚气"},
+    {"vi": "Luyện Khí", "en": ["Qi Refining"], "han": "練氣", "level_format": "Luyện Khí Nhất…Thập Tứ Tinh"},
+    {"vi": "Trúc Cơ", "en": ["Qi Building", "Foundation Establishment"], "han": "築基"},
+    {"vi": "Kết Đan", "en": ["Core Formation"], "han": "結丹", "alias_vi": ["Kim Đan"]},
+    {"vi": "Nguyên Anh", "en": ["Nascent Soul"], "han": "元嬰"},
+    {"vi": "Thiên Nhân", "en": ["Heavenly Being"], "han": "天人"},
+    {"vi": "Tứ Trúc", "en": ["Four Pillars"], "optional": true},
+    {"vi": "Hợp Thể", "en": ["Integration"], "han": "合体"},
+    {"vi": "Toái Tinh", "en": ["Star Shattering"], "han": "碎星"},
+    {"vi": "Thánh Bàn", "en": ["Sacred Vessel"], "han": "星槃"},
+    {"vi": "Nhập Niết", "en": ["Entering Nirvana"], "optional": true},
+    {"vi": "Thi Giải Tiên", "en": ["Vestige Liberation Immortal"], "han": "尸解仙"},
+    {"vi": "Thượng Tiên", "en": ["Upper Immortal"], "han": "上仙"},
+    {"vi": "Đại La Tiên", "en": ["Great Net Immortal"], "han": "大羅"},
+    {"vi": "Tiên Quân", "en": ["Immortal Lord"], "han": "仙君"},
+    {"vi": "Tối Thượng Thần", "en": ["Supreme Deity"], "han": "至上神"},
+    {"vi": "Thiên Tôn", "en": ["Heavenly Venerable"], "han": "天尊"},
+    {"vi": "Chân Đế", "en": ["True Emperor"], "optional": true}
+  ],
+  "martial_realms": [
+    {"vi": "Tam Lưu", "han": "三流"},
+    {"vi": "Nhị Lưu", "han": "二流"},
+    {"vi": "Nhất Lưu", "han": "一流"},
+    {"vi": "Tuyệt Đỉnh", "han": "絕頂"},
+    {"vi": "Tam Hoa Tụ Đỉnh", "han": "三花聚頂"},
+    {"vi": "Ngũ Khí Triều Nguyên", "han": "五氣朝元", "alias_vi": ["Ngũ Khí Hướng Nguyên"]},
+    {"vi": "Đăng Phong Tạo Cực", "han": "登峰造極"},
+    {"vi": "Hiển Hóa", "en": ["Manifestation"], "stages": ["Sơ Giai", "Nhị Giai", "Tam Giai", "…", "Thất Giai"]},
+    {"vi": "Ngự Tiền", "stages": ["Nhất Bộ", "Nhị Bộ", "Tam Bộ"]}
+  ],
+  "arcs": [
+    {"slug": "arc-1-thien-tu-bi-troi-ruong-bo", "title_vi": "Thiên Tư Bị Trời Ruồng Bỏ"},
+    {"slug": "arc-2-thien-ngoai-chi-dao", "title_vi": "Thiên Ngoại Chi Đạo"},
+    {"slug": "arc-3-tu-chien-voi-huyet-moc-chan-nhan", "title_vi": "Tử Chiến Với Huyết Mộc Chân Nhân"},
+    {"slug": "arc-4-khoi-loi-chi-sinh-dai-tuong-seo", "title_vi": "Khởi Lôi Chi Sinh — Đại Tướng Seo"},
+    {"slug": "arc-5-hoi-bo-chi-hoa", "title_vi": "Hồi Bộ Chi Hoa"},
+    {"slug": "arc-6-phan-boi", "title_vi": "Phản Bội"},
+    {"slug": "arc-7-cuu-tru", "title_vi": "Cứu Trợ"},
+    {"slug": "arc-8-trinh-ly-thien-loi-ky", "title_vi": "Trình Lý Thiên Lôi Kỳ"},
+    {"slug": "arc-9-cho-seo-huong-toi-seo", "title_vi": "Cho Seo, Hướng Tới Seo"},
+    {"slug": "arc-10-vo-cuc-giao", "title_vi": "Vô Cực Giao"},
+    {"slug": "arc-11-nhan-sinh-ha-so-song-tieu-duy-nhu-doc-tieu", "title_vi": "Nhân Sinh Hà Sổ — Song Tiếu Duy Như Độc Tiếu"},
+    {"slug": "arc-12-giang-than", "title_vi": "Giáng Thần"},
+    {"slug": "arc-13-dem-truoc-tan-the", "title_vi": "Đêm Trước Tận Thế"},
+    {"slug": "arc-14-tuyet-tung-tinh-chi-than", "title_vi": "Tuyệt Tung Tinh Chi Thần"},
+    {"slug": "arc-15-luu-ly-kinh-gioi", "title_vi": "Lưu Ly Kinh Giới"},
+    {"slug": "arc-16-xa-nhat-phu-dinh-quang-minh", "title_vi": "Xa Nhất Phù Đình Quang Minh"},
+    {"slug": "arc-17-giai-thoat-dao-vien-thon", "title_vi": "Giải Thoát Đạo Viên Thôn"},
+    {"slug": "arc-18-truy-sat-thien-ton", "title_vi": "Truy Sát Thiên Tôn"}
+  ],
+  "conflicts_with_betterbox": [
+    {
+      "topic": "Ngũ Khí reading",
+      "docln": "Ngũ Khí Triều Nguyên",
+      "betterbox_seed": "Ngũ Khí Hướng Nguyên",
+      "policy": "Both accepted; soft-edit/prompt may prefer Triều (classical 朝). Do NOT bulk-replace Hướng→Triều."
+    },
+    {
+      "topic": "Core Formation",
+      "docln": "Kết Đan",
+      "betterbox_seed": "Kim Đan",
+      "policy": "Both accepted; entity lock keep existing Kim Đan. Surface mop may fix EN calques → either."
+    },
+    {
+      "topic": "Office title",
+      "docln": "Trợ lý / Trưởng ban",
+      "betterbox": "Phó quản lý / Trưởng phòng",
+      "policy": "Keep BetterBox office chain for series consistency."
+    }
+  ],
+  "glossary_pages": [
+    "t33187-canh-gioi-tu-luyen",
+    "t34492-cac-thuat-ngu-tu-raw-han"
+  ]
+}

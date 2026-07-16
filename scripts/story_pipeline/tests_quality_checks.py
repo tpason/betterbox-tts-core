@@ -139,8 +139,8 @@ def test_blocking_split_and_hints() -> None:
         blocking == [
             "not_vietnamese",
             "output_too_short",
-            "length_ratio_low:0.45<0.75",
             "wrong_pronoun:5",
+            "length_ratio_low:0.45<0.75",
         ],
     )
     check(
@@ -354,12 +354,23 @@ def test_seed_glossary_and_terms() -> None:
     original_sync = trans._sync_translated_to_db
 
     def fake_call_ollama(**kwargs):
+        from ollama_context import OllamaContextMetrics
+
         captured["source"] = kwargs["text"]
-        return (
-            "Đây là đoạn văn tiếng Việt đủ dài để kiểm tra rằng thuật ngữ Magic "
+        # Use VI wrong surface (Phép Thuật) — ASCII EN "Magic" is overbroad-filtered
+        # and no longer auto-replaced by seed_glossary_replacements.
+        text = (
+            "Đây là đoạn văn tiếng Việt đủ dài để kiểm tra rằng thuật ngữ Phép Thuật "
             "được chuẩn hóa sau khi dịch, không phải trước khi gửi source vào model. "
             "Nhân vật bước vào hầm ngục và tiếp tục cuộc hành trình."
         )
+        # Production call_ollama returns (text, metrics).
+        metrics = OllamaContextMetrics(
+            prompt_eval_count=100,
+            num_ctx=int(kwargs.get("num_ctx") or 8192),
+            estimated_chars=len(kwargs.get("text") or ""),
+        )
+        return text, metrics
 
     try:
         trans.call_ollama = fake_call_ollama
@@ -440,6 +451,296 @@ def test_en_title_and_stiff_calque() -> None:
     check("mat_the không block en title", not any(i.startswith("en_title_leak") for i in blocking_wf))
 
 
+def test_rough_pronoun_overuse() -> None:
+    print("\n[mày/tao overuse]")
+    from soft_voice import (
+        apply_rough_pronoun_artifact_fixes,
+        count_rough_pronouns,
+        detect_stiff_style,
+    )
+
+    eye = "Tôi nhíu mày rồi cau mày nhìn quanh. "
+    rough = ('"Mày cút đi!" ' * 8) + ('"Tao không tha!" ' * 6)
+    may_n, tao_n = count_rough_pronouns(eye + rough)
+    check("nhíu/cau mày không tính pronoun", may_n == 8 and tao_n == 6)
+    labels = detect_stiff_style(eye + rough, genre="korean_cultivation")
+    check("overuse warn", any(x.startswith("mày/tao overuse:") for x in labels))
+    fixed, corr = apply_rough_pronoun_artifact_fixes("Tao tao xin lỗi. Mày mày nghe chưa?")
+    check("artifact mop", fixed == "Tao xin lỗi. Mày nghe chưa?" and bool(corr))
+
+
+def test_regressor_calque_regression() -> None:
+    """Known Regressor word-by-word calques must mop clean and not re-block."""
+    print("\n[regressor calque regression]")
+    from soft_voice import (
+        apply_post_polish_deterministic_fixes,
+        load_soft_voice_pack,
+        soft_voice_quality_issues,
+    )
+
+    load_soft_voice_pack.cache_clear()
+    genre = "korean_cultivation"
+    samples = [
+        "Phương Pháp Dao Mạch, Động 9, Núi Rồng.",
+        "Gang linh khí trong thế giới Ngũ Năng",
+        "tu sĩ luyện khôi hình và chất thần",
+        "thoát khỏi mệnh số trời định",
+        "Ký ức tu tiên và hết sức võ công",
+        "quái vật cực hạn và gia tộc thiên sứ",
+        "lấy dụng cụ anh ta tế",
+        "vươn lên đến thế giới tiếp theo",
+        "thoát khỏi vị trí hàng đầu",
+        "môn võ thân thể và Bước Mạo Núi",
+        "Thuật Đoạn Sơn. Động 20. Chín Núi Tám Biển",
+        "tu sĩ Khí Xưởng và Cốt Hành",
+        "Chúng ta vừa mới đang trên đường đi workshop. Tôi không khỏi sốc. Luyện Khí Tầng 7.",
+    ]
+    leftovers = (
+        "Dao Mạch",
+        "Núi Rồng",
+        "Gang linh",
+        "thế giới Ngũ",
+        "khôi hình",
+        "chất thần",
+        "mệnh số trời",
+        "hết sức võ",
+        "quái vật cực hạn",
+        "thiên sứ",
+        "dụng cụ anh ta tế",
+        "thế giới tiếp theo",
+        "vị trí hàng đầu",
+        "võ thân thể",
+        "Bước Mạo",
+        "Chín Núi Tám",
+        "Khí Xưởng",
+        "Cốt Hành",
+        "vừa mới đang",
+        "không khỏi sốc",
+        "Luyện Khí Tầng",
+    )
+    for raw in samples:
+        out, _corr = apply_post_polish_deterministic_fixes(raw, genre=genre)
+        bad = [x for x in leftovers if x.casefold() in out.casefold()]
+        check(f"mop clean: {raw[:40]}…", not bad)
+        if bad:
+            print(f"    leftover {bad} in {out!r}")
+        issues = soft_voice_quality_issues(out, genre=genre)
+        stiff = [i for i in issues if i.startswith("stiff_calque:")]
+        check(f"no stiff after mop: {raw[:28]}…", not stiff)
+        if stiff:
+            print(f"    stiff {stiff} in {out!r}")
+
+    # Gate still catches unmopped remnant
+    blocking_raw = soft_voice_quality_issues(
+        "Anh ta phóng Gang linh khí trong thế giới Ngũ Năng.",
+        genre=genre,
+    )
+    check(
+        "blocking catches unrepaired Gang/thế giới",
+        any("Gang" in i or "thế giới" in i or "Ngũ" in i for i in blocking_raw),
+    )
+
+
+def test_docln_style_reference_merge() -> None:
+    print("\n[docln style reference]")
+    from soft_voice import (
+        apply_monologue_quote_fixes,
+        apply_post_polish_deterministic_fixes,
+        detect_monologue_misquotes,
+        load_docln_style_reference,
+        load_soft_voice_pack,
+        soft_prompt_rules_block,
+        soft_voice_quality_issues,
+    )
+
+    load_soft_voice_pack.cache_clear()
+    load_docln_style_reference.cache_clear()
+    ref = load_docln_style_reference()
+    check("docln reference loads", bool(ref.get("arcs")) and bool(ref.get("cultivation_realms_immortal")))
+    pack = load_soft_voice_pack()
+    check("soft_voice pack >= v40", int(pack.get("version") or 0) >= 40)
+    rules = soft_prompt_rules_block("korean_cultivation")
+    check(
+        "reading-voice rules in soft prompt",
+        "Giọng văn khi đọc" in rules or "giọng đọc" in rules.lower() or "hệ Tinh" in rules,
+    )
+
+    # Negative: DocLN opener / ART technique mop must NOT fire outside cultivation genres.
+    plain = (
+        "Chúng ta vừa mới đang trên đường về nhà. Tôi không khỏi sốc. "
+        "Luyện Khí Tầng 7. Truyện có địa danh Núi Rồng và Chín Núi Tám Biển."
+    )
+    out_wf, corr_wf = apply_post_polish_deterministic_fixes(plain, genre="western_fantasy")
+    check(
+        "DocLN/ART surfaces genre-gated (western_fantasy untouched)",
+        "vừa mới đang" in out_wf
+        and "Luyện Khí Tầng 7" in out_wf
+        and "Núi Rồng" in out_wf
+        and "Chín Núi Tám Biển" in out_wf
+        and not corr_wf.get("Luyện Khí Tầng 7")
+        and not corr_wf.get("Núi Rồng"),
+    )
+    out_kc, corr_kc = apply_post_polish_deterministic_fixes(plain, genre="korean_cultivation")
+    check(
+        "DocLN/ART surfaces apply on korean_cultivation",
+        "vừa mới đang" not in out_kc
+        and "Luyện Khí Thất Tinh" in out_kc
+        and "Núi Rồng" not in out_kc
+        and bool(corr_kc),
+    )
+
+    # stiff_openers merge: quay nhìn quanh…
+    opener = "Giám đốc Kim quay nhìn quanh rồi đứng dậy."
+    out_op, corr_op = apply_post_polish_deterministic_fixes(opener, genre="korean_cultivation")
+    check(
+        "DocLN stiff_opener quay nhìn quanh mopped",
+        "ngơ ngác nhìn quanh rồi đứng dậy" in out_op
+        and bool(corr_op.get("quay nhìn quanh rồi đứng dậy")),
+    )
+
+    mono_src = (
+        'Narration trước.\n\n'
+        '"Bây giờ khi đã hồi quy, tôi nên sống như thế nào?"\n\n'
+        '"Ê, Phó quản lý Seo."\n\n'
+        "Narration sau."
+    )
+    check("detect monologue misquote", len(detect_monologue_misquotes(mono_src)) >= 1)
+    mono_fixed, mono_corr = apply_monologue_quote_fixes(mono_src, genre="korean_cultivation")
+    check(
+        "monologue mop converts thought quotes",
+        "'Bây giờ khi đã hồi quy, tôi nên sống như thế nào?'" in mono_fixed
+        and '"Ê, Phó quản lý Seo."' in mono_fixed
+        and bool(mono_corr.get("monologue_quotes")),
+    )
+    issues = soft_voice_quality_issues(mono_src, genre="korean_cultivation")
+    check("monologue_misquote issue code", any(i.startswith("monologue_misquote:") for i in issues))
+
+
+def test_escalate_force_chapter() -> None:
+    """Without debt, escalate no-ops unless force_chapter runs chapter soft-edit."""
+    from unittest.mock import patch
+
+    from soft_edit_pass import escalate_soft_edit_text
+
+    clean = (
+        "Tôi mở mắt trong căn phòng quen thuộc. Giám đốc Kim ngồi đối diện, vẻ mặt bình thản.\n\n"
+        "Không trách tôi hơi chững lại. Lần này, ta sẽ sống khác đi."
+    )
+    common = dict(
+        genre="korean_cultivation",
+        voice_brief="brief",
+        model="mock",
+        ollama_url="http://127.0.0.1:11434",
+        max_edit_ratio=0.2,
+        num_ctx=2048,
+        timeout=30,
+        temperature=0.2,
+        keep_alive="0",
+    )
+
+    with (
+        patch("soft_edit_pass.soft_edit_stiff_paragraphs_only") as stiff,
+        patch("soft_edit_pass.soft_edit_chapter_text") as chapter,
+    ):
+        stiff.return_value = {"status": "skip", "text": clean, "edit_ratio": 0.0}
+        chapter.return_value = {
+            "status": "ok",
+            "text": clean.replace("hơi chững lại", "khựng người một nhịp"),
+            "edit_ratio": 0.04,
+            "length_ratio": 1.0,
+        }
+        skipped = escalate_soft_edit_text(clean, force_chapter=False, **common)
+        check("escalate without force skips chapter call", chapter.call_count == 0)
+        check("escalate without force early ok", skipped.get("status") == "ok")
+        check("escalate without force no chapter step", not any(
+            str(s).startswith("chapter_ollama:") for s in (skipped.get("escalate_steps") or [])
+        ))
+
+        forced = escalate_soft_edit_text(clean, force_chapter=True, **common)
+        check("escalate force calls chapter", chapter.call_count == 1)
+        check("escalate force status ok", forced.get("status") == "ok")
+        check(
+            "escalate force rewrote",
+            "khựng người một nhịp" in str(forced.get("text") or ""),
+        )
+        check(
+            "escalate force records step",
+            "force_chapter:1" in (forced.get("escalate_steps") or []),
+        )
+
+
+def test_parse_chapter_spec() -> None:
+    from soft_edit_pass import parse_chapter_spec
+
+    check(
+        "chapter spec ranges",
+        parse_chapter_spec("2,3,5,7-9,15-16") == [2, 3, 5, 7, 8, 9, 15, 16],
+    )
+
+
+def test_reading_voice_qa() -> None:
+    print("\n[reading voice QA]")
+    from quality_remediation import route_repair_action as route
+    from soft_voice import (
+        detect_dry_rhythm,
+        detect_stiff_prose,
+        load_soft_voice_pack,
+        soft_voice_quality_issues,
+    )
+    from story_text_markup import reader_prose_to_tts_input
+
+    load_soft_voice_pack.cache_clear()
+    stiff = (
+        "Việc hấp thụ và lĩnh hội thông tin từ mọi không gian tôi đi qua không phải là điều dễ dàng. "
+        "Tôi tự hỏi liệu mình có thể tham gia các trận đấu. Đặc biệt khi kết hợp với việc duy trì kiếm khí."
+    )
+    labels = detect_stiff_prose(stiff, genre="korean_cultivation")
+    check("stiff_prose detects EN-shaped VI", bool(labels))
+    issues = soft_voice_quality_issues(stiff, genre="korean_cultivation")
+    check("soft_voice emits stiff_prose", any(i.startswith("stiff_prose:") for i in issues))
+    check("stiff_prose routes to soft_edit", route(issues) == "soft_edit")
+
+    soft = "Tôi khựng lại một nhịp.\n\n'Đành chịu thôi.'\n\nNgày hôm sau, tôi đối mặt với con cáo."
+    check(
+        "soft sample no stiff_prose",
+        not detect_stiff_prose(soft, genre="korean_cultivation"),
+    )
+
+    # dry rhythm: long wall, few breaks
+    wall = ("Đây là một đoạn tường thuật dài. " * 40 + "\n") * 3
+    dry = detect_dry_rhythm(wall, genre="korean_cultivation")
+    check("dry_rhythm flags low breaks", bool(dry))
+
+    # reader prose keeps ellipsis; TTS path flattens
+    prose = "Nhóc... bao nhiêu tuổi?\n\n'Tôi nên đi thôi.'"
+    tts = reader_prose_to_tts_input(prose)
+    check("reader keeps ellipsis source", "..." in prose or "…" in prose)
+    check("TTS normalize runs", isinstance(tts, str) and len(tts) > 0)
+    # clean_for_audiobook turns ... into , or .
+    check("TTS flattens hesitation ellipsis", "..." not in tts)
+
+    from check_translation_quality import split_blocking_warnings
+
+    dry_issue = ["dry_rhythm:low_breaks:8.0/1k"]
+    blocking, warnings = split_blocking_warnings(dry_issue)
+    check("dry_rhythm blocks by default", "dry_rhythm:low_breaks:8.0/1k" in blocking)
+    check("dry_rhythm not only warning", "dry_rhythm:low_breaks:8.0/1k" not in warnings)
+
+    # Fingerprint stale guard: atomic helper returns None when expected text mismatches
+    from story_pipeline_db.repository import update_chapter_polished_if_unchanged
+    import inspect
+
+    src = inspect.getsource(update_chapter_polished_if_unchanged)
+    check(
+        "atomic polished update uses WHERE coalesce match",
+        "coalesce(polished_text_content" in src and "expected_polished_text" in src,
+    )
+    check(
+        "atomic polished update returns None on miss",
+        "return dict(row) if row is not None else None" in src,
+    )
+
+
 def main() -> int:
     test_repeated_content()
     test_dedupe_polished_scene_runs()
@@ -451,6 +752,12 @@ def main() -> int:
     test_seed_glossary_and_terms()
     test_untranslated_slang_warning()
     test_en_title_and_stiff_calque()
+    test_rough_pronoun_overuse()
+    test_regressor_calque_regression()
+    test_docln_style_reference_merge()
+    test_escalate_force_chapter()
+    test_parse_chapter_spec()
+    test_reading_voice_qa()
     print(f"\n{PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

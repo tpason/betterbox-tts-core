@@ -1,6 +1,6 @@
 {
-  "version": 9,
-  "description": "Code-owned soft-voice surfaces — bypass glossary overbroad filter. Expand here, not in catchup JSON.",
+  "version": 40,
+  "description": "Code-owned soft-voice surfaces — bypass glossary overbroad filter. v40: reading-voice (giọng văn khi đọc) QA + prose_soften.",
   "genres": [
     "korean_cultivation",
     "korean_cultivation_regressor",
@@ -45,6 +45,22 @@
   ],
   "surface_fixes": [
     {
+      "from": "mày mày",
+      "to": "mày"
+    },
+    {
+      "from": "Mày mày",
+      "to": "Mày"
+    },
+    {
+      "from": "tao tao",
+      "to": "tao"
+    },
+    {
+      "from": "Tao tao",
+      "to": "Tao"
+    },
+    {
       "from": "các mày",
       "to": "bọn mày"
     },
@@ -62,19 +78,35 @@
     },
     {
       "from": "căn cơ tinh thần",
-      "to": "Linh Căn"
+      "to": "Linh Căn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "ý Thần Thức thánh",
-      "to": "thần thức"
+      "to": "thần thức",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thần Thức thánh",
-      "to": "thần thức"
+      "to": "thần thức",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "thần thức thánh",
-      "to": "thần thức"
+      "to": "thần thức",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "mua lòng",
@@ -86,7 +118,11 @@
     },
     {
       "from": "Giới Trên",
-      "to": "Thượng Giới"
+      "to": "Thượng Giới",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "ánh năng ban ngày",
@@ -170,7 +206,11 @@
     },
     {
       "from": "một cách không dao động",
-      "to": "không chút dao động"
+      "to": "không chút dao động",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "một cách đại khái",
@@ -186,7 +226,11 @@
     },
     {
       "from": "một cách có ý thức",
-      "to": "có ý thức"
+      "to": "có ý thức",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "một cách cụ thể",
@@ -246,7 +290,11 @@
     },
     {
       "from": "một cách vô thức",
-      "to": "vô thức"
+      "to": "vô thức",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "một cách bạo lực",
@@ -266,683 +314,3623 @@
     },
     {
       "from": "Thuật Kiếm Môn Chém Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Cắt Núi Kiếm Pháp",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kiếm Pháp Chém Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Công Pháp Chém Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vũ Pháp Chém Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bộ Pháp Chém Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bộ Pháp Cắt Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Phá Sơn Kiếm Pháp",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tiết Sơn Kiếm Pháp",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Lối Mài Dao Cắt Núi",
-      "to": "Đoạn Sơn Ma Đao Lối"
+      "to": "Đoạn Sơn Ma Đao Lối",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Cắt Mạch Kiếm Pháp",
-      "to": "Đoạn Mạch Đao Pháp"
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Công Pháp Phá Núi",
-      "to": "Đoạn Sơn Kiếm Pháp"
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Chém Núi",
-      "to": "Đoạn Sơn"
+      "to": "Đoạn Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Cắt Núi",
-      "to": "Đoạn Sơn"
+      "to": "Đoạn Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Phá Núi",
-      "to": "Đoạn Sơn"
+      "to": "Đoạn Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thế Giới Đỉnh Cao",
-      "to": "Thượng Giới"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "thế giới đỉnh cao",
-      "to": "Thượng Giới"
+      "to": "Thượng Giới",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thế Giới Cao Cả",
-      "to": "Thượng Giới"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thế Giới Đỉnh Phong",
-      "to": "Thượng Giới"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thế Giới Cao Cảm",
-      "to": "Thượng Giới"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Sự Vượt Qua Tu Luyện và Hết Hạn Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Ức Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Sự Thăng Hoa và Cạn Kiệt Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Ngắm Nhìn Tu Đạo và Vượt Qua Võ Thuật",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bản ghi về chiêm nghiệm tu luyện và vượt qua võ thuật",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "chiêm nghiệm tu luyện và vượt qua võ thuật",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vượt Qua Tu Đạo và Cạn Kiệt Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vượt Qua Tu Luyện và Hết Hạn Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "vượt qua tu luyện và cạn kiệt võ thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "vượt qua tu luyện và kiệt sức võ công",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Công Pháp Khí Xây",
-      "to": "Trúc Cơ"
+      "to": "Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tinh Khí khí Xây",
-      "to": "Trúc Cơ"
+      "to": "Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Xây Dựng Khí",
-      "to": "Trúc Cơ"
+      "to": "Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Khí Xây",
-      "to": "Trúc Cơ"
+      "to": "Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Hạch Hình",
-      "to": "Kim Đan"
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "phương pháp Tâm Pháp Thiên Chỉ",
-      "to": "Thiên Địa Tâm Pháp"
+      "to": "Thiên Địa Tâm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "phương pháp Tâm Pháp Thiên Tịch",
-      "to": "Thiên Địa Tâm Pháp"
+      "to": "Thiên Địa Tâm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Pháp môn Tâm Pháp Thiên Địa",
-      "to": "Thiên Địa Tâm Pháp"
+      "to": "Thiên Địa Tâm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tâm Pháp Thiên Chỉ",
-      "to": "Thiên Địa Tâm Pháp"
+      "to": "Thiên Địa Tâm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tâm Pháp Thiên Tịch",
-      "to": "Thiên Địa Tâm Pháp"
+      "to": "Thiên Địa Tâm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bước Vượt Núi",
-      "to": "Việt Nhạc Bộ"
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "vượt qua đỉnh núi",
-      "to": "Việt Nhạc"
+      "to": "Việt Nhạc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vượt Qua Đỉnh",
-      "to": "Việt Nhạc"
+      "to": "Việt Nhạc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vượt Núi",
-      "to": "Việt Nhạc"
+      "to": "Việt Nhạc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vào Núi",
-      "to": "Nhập Sơn"
+      "to": "Nhập Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Võ Giới Cực Cảnh",
-      "to": "Cực Cảnh"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "cảnh giới đỉnh phong",
-      "to": "Cực Cảnh"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Cảnh Giới Đỉnh Phong",
-      "to": "Cực Cảnh"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "giai đoạn đỉnh phong",
-      "to": "Cực Cảnh"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Cảnh Giới Đỉnh",
-      "to": "Cực Cảnh"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Môn phái Qia River",
-      "to": "Tông Khách Hà"
+      "to": "Tông Khách Hà",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Môn phái Qia",
-      "to": "Tông Khách Hà"
+      "to": "Tông Khách Hà",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Qia River Sect",
-      "to": "Tông Khách Hà"
+      "to": "Tông Khách Hà",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Qia River",
-      "to": "Khách Hà"
+      "to": "Khách Hà",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "phái Qia",
-      "to": "Tông Khách Hà"
+      "to": "Tông Khách Hà",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tộc Makli",
-      "to": "Tộc Mạc Lợi"
+      "to": "Tộc Mạc Lợi",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "họ Makli",
-      "to": "Tộc Mạc Lợi"
+      "to": "Tộc Mạc Lợi",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tông Makli",
-      "to": "Tông Mạc Lợi"
+      "to": "Tông Mạc Lợi",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Makli Clan",
-      "to": "Tộc Mạc Lợi"
+      "to": "Tộc Mạc Lợi",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Makli",
-      "to": "Mạc Lợi"
+      "to": "Mạc Lợi",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tiêu Diệt Ma Môn",
-      "to": "Diệt Ma Tông"
+      "to": "Diệt Ma Tông",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Môn phái Diệt Ma",
-      "to": "Diệt Ma Tông"
+      "to": "Diệt Ma Tông",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Môn Diệt Ma",
-      "to": "Diệt Ma Tông"
+      "to": "Diệt Ma Tông",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thiên Ma Cực",
-      "to": "Cực Thiên Ma"
+      "to": "Cực Thiên Ma",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Trại Đánh Rồng",
-      "to": "Long Chiến Trại"
+      "to": "Long Chiến Trại",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "kiếm lụa",
-      "to": "Kiếm Ty"
+      "to": "Kiếm Ty",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "lụa kiếm",
-      "to": "Kiếm Ty"
+      "to": "Kiếm Ty",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kiếm Tơ",
-      "to": "Kiếm Ty"
+      "to": "Kiếm Ty",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ru Shan",
-      "to": "Nhập Sơn"
+      "to": "Nhập Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Yue Yue",
-      "to": "Việt Nhạc"
+      "to": "Việt Nhạc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Chân và Cạn Kiệt Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Chân Và Hết Hạn Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Ức Vượt Qua Tu Chân và Hết Mạnh Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Chân và Tân Pháp Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Công Pháp Thăng Hoa và Cạn Kiệt Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Chân và Hết Môn Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "vượt qua quá trình tu luyện và cạn kiệt võ thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Secrets of Gazing Cultivation and Exceeding Martial Arts",
-      "to": "Bí Quyết Điều Tu Việt Võ"
+      "to": "Bí Quyết Điều Tu Việt Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bí Mật Ngắm Nhìn Tu Đạo",
-      "to": "Bí Quyết Điều Tu Việt Võ"
+      "to": "Bí Quyết Điều Tu Việt Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Dragon Vein Qi Method",
-      "to": "Long Mạch Khí Công"
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Pháp Khí Long Mạch",
-      "to": "Long Mạch Khí Công"
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Khí Công Long",
-      "to": "Long Mạch Khí Công"
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Long Mạch Khí Pháp",
-      "to": "Long Mạch Khí Công"
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ascending Vein",
-      "to": "Đăng Mạch"
+      "to": "Đăng Mạch",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thăng Mạch",
-      "to": "Đăng Mạch"
+      "to": "Đăng Mạch",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Deep Mountain",
-      "to": "Thâm Sơn"
+      "to": "Thâm Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Núi Sâu",
-      "to": "Thâm Sơn"
+      "to": "Thâm Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Shen Shan",
-      "to": "Thâm Sơn"
+      "to": "Thâm Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Secluded Valley",
-      "to": "U Cốc"
+      "to": "U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Yōgǔ",
-      "to": "U Cốc"
+      "to": "U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tiếng Vang Thung Lũng",
-      "to": "Hưởng Cốc"
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tiếng Vang Thung",
-      "to": "Hưởng Cốc"
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Echoing Valley",
-      "to": "Hưởng Cốc"
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Qi Mountain, Heart Heaven",
-      "to": "Khí Sơn Tâm Thiên"
+      "to": "Khí Sơn Tâm Thiên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Qi Mountain Heart Heaven",
-      "to": "Khí Sơn Tâm Thiên"
+      "to": "Khí Sơn Tâm Thiên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Núi Khí",
-      "to": "Khí Sơn"
+      "to": "Khí Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thiên Tâm",
-      "to": "Tâm Thiên"
+      "to": "Tâm Thiên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Hổ Núi",
-      "to": "Sơn Hổ"
+      "to": "Sơn Hổ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Mountain Tiger",
-      "to": "Sơn Hổ"
+      "to": "Sơn Hổ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Núi Lớp",
-      "to": "Trùng Sơn"
+      "to": "Trùng Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Layered Mountains",
-      "to": "Trùng Sơn"
+      "to": "Trùng Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Hỷ Cử Núi Đỉnh",
-      "to": "Sơn Nhạc Chi Hỷ"
+      "to": "Sơn Nhạc Chi Hỷ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Vui Sướng Núi Đỉnh",
-      "to": "Sơn Nhạc Chi Hỷ"
+      "to": "Sơn Nhạc Chi Hỷ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Joy of Mountains and Peaks",
-      "to": "Sơn Nhạc Chi Hỷ"
+      "to": "Sơn Nhạc Chi Hỷ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Mountain and Valley Transformation",
-      "to": "Lăng Cốc Chi Biến"
+      "to": "Lăng Cốc Chi Biến",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Shanshui Huà",
-      "to": "Lăng Cốc Chi Biến"
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Võ Pháp Chúa Núi",
-      "to": "Sơn Quân Võ"
+      "to": "Sơn Quân Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Mountain Lord Martial Arts",
-      "to": "Sơn Quân Võ"
+      "to": "Sơn Quân Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Chúa Núi",
-      "to": "Sơn Quân"
+      "to": "Sơn Quân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Chủ Núi",
-      "to": "Sơn Quân"
+      "to": "Sơn Quân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Five Energies Converging to the Origin",
-      "to": "Ngũ Khí Hướng Nguyên"
+      "to": "Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Five Energies Converging",
-      "to": "Ngũ Khí Hướng Nguyên"
+      "to": "Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Five Energies",
-      "to": "Ngũ Khí"
+      "to": "Ngũ Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Năm Khí Hội Nguyên",
-      "to": "Ngũ Khí Hướng Nguyên"
+      "to": "Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Năm Khí về Nguyên",
-      "to": "Ngũ Khí Hướng Nguyên"
+      "to": "Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "gia tộc Jin",
-      "to": "Tộc Kim"
+      "to": "Tộc Kim",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Tộc Jin",
-      "to": "Tộc Kim"
+      "to": "Tộc Kim",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Jin Clan",
-      "to": "Tộc Kim"
+      "to": "Tộc Kim",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "họ Jin",
-      "to": "Tộc Kim"
+      "to": "Tộc Kim",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Hồ Thiên",
-      "to": "Thiên Hồ"
+      "to": "Thiên Hồ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Heavenly Lake",
-      "to": "Thiên Hồ"
+      "to": "Thiên Hồ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Khí Gang",
-      "to": "Cương Khí"
+      "to": "Cương Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Gang Qi",
-      "to": "Cương Khí"
+      "to": "Cương Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Palace of Martial Extremity",
-      "to": "Võ Cực Điện"
+      "to": "Võ Cực Điện",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Transcending Cultivation Formation",
-      "to": "Việt Tu Trận"
+      "to": "Việt Tu Trận",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "越修陣",
-      "to": "Việt Tu Trận"
+      "to": "Việt Tu Trận",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Azure Tiger Saint",
-      "to": "Thanh Hổ Thánh"
+      "to": "Thanh Hổ Thánh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Thánh Hổ Xanh",
-      "to": "Thanh Hổ Thánh"
+      "to": "Thanh Hổ Thánh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "đại sư đỉnh phong",
-      "to": "cao thủ Cực Cảnh"
+      "to": "cao thủ Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "cao thủ đỉnh phong",
-      "to": "cao thủ Cực Cảnh"
+      "to": "cao thủ Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "peak master",
-      "to": "cao thủ Cực Cảnh"
+      "to": "cao thủ Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Dantian",
-      "to": "Đan Điền"
+      "to": "Đan Điền",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ghi Chép Vượt Qua Tu Chân và Hết Sức Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Ức Vượt Qua Tu Chân Và Hết Hồn Hết Vía",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Hồn Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Sức Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Sự Vượt Qua Tu Đạo và Hết Sức Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ Nghệ",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Môn Võ",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo và Hết Mất Võ Thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Ký Sự Vượt Qua Tu Đạo Và Vượt Qua Võ Lâm",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Tu Luyện Vượt Qua và Cạn",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Hình Thành Vượt Qua Tu Chân",
-      "to": "Việt Tu Trận"
+      "to": "Việt Tu Trận",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Trận hình Vượt Qua Tu Đạo",
-      "to": "Việt Tu Trận"
+      "to": "Việt Tu Trận",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Trận Pháp Bước Qua Tu Chân",
-      "to": "Việt Tu Trận"
+      "to": "Việt Tu Trận",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "trận pháp Tu Chân",
-      "to": "Việt Tu Trận"
+      "to": "Việt Tu Trận",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "vũ trụ Đỉnh Phong",
-      "to": "Cực Cảnh"
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "giai đoạn trung kỳ Đỉnh Phong",
-      "to": "trung kỳ Cực Cảnh"
+      "to": "trung kỳ Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "giai đoạn trung cấp Đỉnh Phong",
-      "to": "trung cấp Cực Cảnh"
+      "to": "trung cấp Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "lên Đỉnh Phong",
-      "to": "lên Cực Cảnh"
+      "to": "lên Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "ở Đỉnh Phong",
-      "to": "ở Cực Cảnh"
+      "to": "ở Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "của Đỉnh Phong",
-      "to": "của Cực Cảnh"
+      "to": "của Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Gazing Tu Tiên và Exceeding Martial Arts Scripture",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Gazing Cultivation and Exceeding Martial Arts Scripture",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Gazing Cultivation and Exceeding Martial Arts",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Exceeding Martial Arts Scripture",
-      "to": "Điều Tu Việt Võ Lục"
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ Lục Vượt Qua Tu Đạo",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kỷ lục vượt qua tu luyện và kiệt sức võ thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Kinh thư Bước qua Tu luyện và Hết sức Võ thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bước qua Tu luyện và Hết sức Võ thuật",
-      "to": "Việt Tu Cùng Võ Lục"
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Three Flowers Gather at the Summit",
-      "to": "Tam Hoa Tụ Đỉnh"
+      "to": "Tam Hoa Tụ Đỉnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Three Flowers",
-      "to": "Tam Hoa"
+      "to": "Tam Hoa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bộ Vệ Shadow Guards",
-      "to": "Ảnh Vệ"
+      "to": "Ảnh Vệ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Shadow Guards",
-      "to": "Ảnh Vệ"
+      "to": "Ảnh Vệ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Bộ Vệ Ảnh Vệ",
-      "to": "Ảnh Vệ"
+      "to": "Ảnh Vệ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Mountain Bird",
-      "to": "Sơn Điểu"
+      "to": "Sơn Điểu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     },
     {
       "from": "Yonghyeol City",
-      "to": "thành phố Yonghyeol"
+      "to": "thành phố Yonghyeol",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "một cách ổn định",
+      "to": "ổn định"
+    },
+    {
+      "from": "một cách tàn khốc",
+      "to": "tàn khốc"
+    },
+    {
+      "from": "một cách tinh xảo",
+      "to": "tinh xảo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "một cách chậm hơn",
+      "to": "chậm hơn"
+    },
+    {
+      "from": "một cách khác để",
+      "to": "khác để"
+    },
+    {
+      "from": "một cách lỏng lẻo",
+      "to": "lỏng lẻo"
+    },
+    {
+      "from": "năng lượng kiếm",
+      "to": "kiếm khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Năng lượng kiếm",
+      "to": "Kiếm khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Năng Lượng Kiếm",
+      "to": "Kiếm khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thế Giới Tối Cao",
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới tối cao",
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "ý thức không gian",
+      "to": "thần thức không gian",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ý thức không gian",
+      "to": "Thần thức không gian",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đẳng cấp nhất cấp thấp",
+      "to": "nhất phẩm hạ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đẳng cấp nhất phẩm",
+      "to": "nhất phẩm",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đẳng cấp nhất",
+      "to": "nhất phẩm",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đẳng cấp nhất",
+      "to": "Nhất phẩm",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "mạnh nhất dưới trời",
+      "to": "thiên hạ đệ nhất nhân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mạnh nhất dưới trời",
+      "to": "Thiên hạ đệ nhất nhân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đạo nhân luyện hạch",
+      "to": "tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đạo nhân luyện hạch",
+      "to": "Tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "luyện hạch",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Hạch",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hình Thành Hồn Cốt Tu Sĩ",
+      "to": "tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hình Thành Hạch",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hạch Hành Tu Sĩ",
+      "to": "tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thiên Chiến Sĩ",
+      "to": "Thiên Võ Giả",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "năng lượng linh",
+      "to": "linh khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "năng lượng tinh thần",
+      "to": "tinh thần lực",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Võ Lâm Yanguo",
+      "to": "Võ Lâm nước Yan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "người thiên hạ đệ nhất nhân",
+      "to": "thiên hạ đệ nhất nhân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Người thiên hạ đệ nhất nhân",
+      "to": "Thiên hạ đệ nhất nhân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "nhiều kiếp đầu thai",
+      "to": "nhiều lần hồi quy",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Nhều kiếp đầu thai",
+      "to": "Nhiều lần hồi quy",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "kiếp đầu thai",
+      "to": "lần hồi quy",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đầu thai",
+      "to": "hồi quy",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đầu thai",
+      "to": "Hồi quy",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Pinnacle Realm",
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "pinnacle realm",
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "cảnh giới tối cao",
+      "to": "Cực Cảnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "nụ cười đắng đót",
+      "to": "nụ cười đắng"
+    },
+    {
+      "from": "mỉm cười đắng đót",
+      "to": "mỉm cười đắng"
+    },
+    {
+      "from": "cười đắng đót",
+      "to": "cười đắng"
+    },
+    {
+      "from": "đắng đót",
+      "to": "đắng"
+    },
+    {
+      "from": "Thứ mười hai Chín Ánh Sáng Nổi Lên Núi",
+      "to": "Thức thứ mười hai: Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thứ mười hai Chín Ánh Sáng Nổi Lên Núi",
+      "to": "thức thứ mười hai: Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Chín Ánh Sáng Nổi Lên Núi",
+      "to": "Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mười Hai Ánh Sáng Mọc Núi",
+      "to": "Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mười Hai Ánh Sáng Nổi Lên Núi",
+      "to": "Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đỉnh Sáng Chín Ánh Sáng",
+      "to": "Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Kiếm Pháp. Thứ mười hai",
+      "to": "Kiếm Pháp. Thức thứ mười hai",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "kiếm pháp. Thứ mười hai",
+      "to": "kiếm pháp. Thức thứ mười hai",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thứ mười bảy Biến Hóa Núi Rừng Bùng, Đùng Đùng!",
+      "to": "Thức thứ chín: Sơn Thủy Họa!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Biến Hóa Núi Rừng Bùng, Đùng Đùng!",
+      "to": "Sơn Thủy Họa!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Biến Hóa Núi Rừng Bùng",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Biến Hóa Núi Rừng! Bùng!",
+      "to": "Sơn Thủy Họa! Bùng!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Biến Hóa Núi Rừng!",
+      "to": "Sơn Thủy Họa!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Biến Hóa Núi Rừng",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Biến Hóa Núi Thung",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Landscape Painting",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tranh Sơn Thủy",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Văn cảnh xung quanh",
+      "to": "Địa thế xung quanh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "văn cảnh xung quanh",
+      "to": "địa thế xung quanh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Văn cảnh",
+      "to": "Địa thế",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước thứ tám, Tiếng Gào Thanh Sơn",
+      "to": "Thức thứ tám: Sơn Khiếu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tiếng Gào Thanh Sơn",
+      "to": "Sơn Khiếu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tiếng gào thanh sơn",
+      "to": "Sơn Khiếu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mountain Scream",
+      "to": "Sơn Khiếu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thứ mười tám Hưởng Cốc Vù!",
+      "to": "Thức thứ mười tám: Hưởng Cốc!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hưởng Cốc Vù!",
+      "to": "Hưởng Cốc!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hưởng Cốc Vù",
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hưởng Cố Vù",
+      "to": "Hưởng Cốc!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thung Lũng Tiếng Vang",
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thung Lũng Vang Dội!",
+      "to": "Hưởng Cốc!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thung lũng Vang Dội",
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thung Lũng Vang Dội",
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thung lũng vang dội",
+      "to": "Hưởng Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Phá Sơn. Động 19. Vang Sơn, Đáp Thung.",
+      "to": "Đoạn Sơn Kiếm Pháp. Thức thứ mười chín: Sơn Minh Cốc Ứng.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Phá Sơn. Động 19. Vang Sơn, Đáp Thung",
+      "to": "Đoạn Sơn Kiếm Pháp. Thức thứ mười chín: Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Núi vang, thung lũng đáp lại",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Vang Sơn, Đáp Thung",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Vang Sơn Đáp Thung",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mountain Echoes, Valley Responds",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mountain Echoes, Valley Respond",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Phá Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Kiếm Phá Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Dao Mạch, Động 9, Núi Rồng.",
+      "to": "Đoạn Mạch Đao Pháp, Thức thứ chín: Long Khâu.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Dao Mạch, Động 9, Núi Rồng",
+      "to": "Đoạn Mạch Đao Pháp, Thức thứ chín: Long Khâu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Dao Mạch",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công Pháp Dao Mạch Hủy",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công Pháp Dao Mạch",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phá Mạch Kiếm Pháp",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Kiếm Phá Mạch",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Dao Mổ Núi Nhập Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp, Nhập Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Dao Mổ Xuyên Mạch Gió Núi",
+      "to": "Đoạn Mạch Đao Pháp, Sơn Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Kiếm Mạch Cắt Mở Núi",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Cắt Mạch, Núi Rồng",
+      "to": "Đoạn Mạch, Long Khâu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phá Mạch, Bước Thứ Tư, Gió Núi.",
+      "to": "Đoạn Mạch Đao Pháp, Thức thứ tư: Sơn Phong.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phá Mạch, Bước Thứ Tư, Gió Núi",
+      "to": "Đoạn Mạch Đao Pháp, Thức thứ tư: Sơn Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Lưỡi Dao Cắt Mạch, Gió Núi",
+      "to": "Đoạn Mạch Đao Pháp, Sơn Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Lưỡi Dao Đoạn Mạch, Long Khâu",
+      "to": "Đoạn Mạch Đao Pháp, Long Khâu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đoạn Mạch Đao Pháp. Gió Núi.",
+      "to": "Đoạn Mạch Đao Pháp. Sơn Phong.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "với \"Gió Núi.\"",
+      "to": "với \"Sơn Phong.\"",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đòn đâm của Gió Núi",
+      "to": "Đòn đâm của Sơn Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Đoạn Sơn. Động 20. Chín Núi Tám Biển.",
+      "to": "Đoạn Sơn Kiếm Pháp. Thức thứ hai mươi: Cửu Sơn Bát Hải.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Đoạn Sơn. Động 20. Chín Núi Tám Biển",
+      "to": "Đoạn Sơn Kiếm Pháp. Thức thứ hai mươi: Cửu Sơn Bát Hải",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Chín Núi Tám Biển",
+      "to": "Cửu Sơn Bát Hải",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Chín Núi, Tám Biển",
+      "to": "Cửu Sơn Bát Hải",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Nine Mountains, Eight Seas",
+      "to": "Cửu Sơn Bát Hải",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thuật Đoạn Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "vươn lên đến thế giới tiếp theo",
+      "to": "vươn lên đến cảnh giới tiếp theo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "bước vào thế giới tiếp theo",
+      "to": "bước vào cảnh giới tiếp theo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "dẫn đến thế giới tiếp theo",
+      "to": "dẫn đến cảnh giới tiếp theo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới tiếp theo",
+      "to": "cảnh giới tiếp theo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thoát khỏi vị trí hàng đầu",
+      "to": "thoát khỏi bậc nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "vật lộn suốt cuộc đời để thoát khỏi vị trí hàng đầu",
+      "to": "vật lộn suốt cuộc đời để thoát khỏi bậc nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "võ giả hàng đầu",
+      "to": "võ giả nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "võ sĩ hàng đầu",
+      "to": "võ sĩ nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đỉnh cao và hàng đầu",
+      "to": "đỉnh phong và nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "hàng đầu và đỉnh cao",
+      "to": "nhất lưu và đỉnh phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "first-rate",
+      "to": "nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "môn võ thân thể",
+      "to": "môn võ luyện thể",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "võ thân thể",
+      "to": "võ luyện thể",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước Mạo Núi",
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "bước mạo núi",
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước Qua Đỉnh",
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước Qua Núi Thật",
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước Núi Thần",
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Transcending Peaks Step",
+      "to": "Việt Nhạc Bộ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tu sĩ luyện khôi hình",
+      "to": "tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "luyện khôi hình",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "khôi hình",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đạt được chất thần",
+      "to": "đạt được linh tính",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "chất thần linh",
+      "to": "linh tính",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "chất thần",
+      "to": "linh tính",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thoát khỏi mệnh số trời định",
+      "to": "thoát khỏi thiên mệnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "mệnh số trời định",
+      "to": "thiên mệnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "destiny set by the heavens",
+      "to": "thiên mệnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "spiritual quality",
+      "to": "linh tính",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "lấy dụng cụ anh ta tế",
+      "to": "lấy dụng cụ y tế",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đạo sĩ luyện hình cốt",
+      "to": "đạo sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "luyện hình cốt",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tu sĩ hóa cốt",
+      "to": "tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "hóa cốt",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tu sĩ Cốt Hành",
+      "to": "tu sĩ Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Cốt Hành",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tu sĩ Khí Xưởng",
+      "to": "tu sĩ Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Khí Xưởng",
+      "to": "Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "giai đoạn Cốt Khí",
+      "to": "cảnh giới Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Cốt Khí",
+      "to": "Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Giai Đoạn Tinh Khí",
+      "to": "cảnh giới Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "giai đoạn Tinh Khí",
+      "to": "cảnh giới Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đạo sĩ Tinh Khí",
+      "to": "đạo sĩ Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tu sĩ Giai Đoạn Tinh Khí",
+      "to": "tu sĩ Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tu sĩ luyện hóa tinh khí",
+      "to": "tu sĩ Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tinh Khí Tinh luyện",
+      "to": "Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tinh Khí cấp",
+      "to": "Luyện Khí Tầng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "của Tinh Khí",
+      "to": "của Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "là Tinh Khí",
+      "to": "là Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "gọi là Tinh Khí",
+      "to": "gọi là Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tinh Khí.",
+      "to": "Luyện Khí.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tinh Khí!",
+      "to": "Luyện Khí!",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "công pháp Tinh Khí",
+      "to": "công pháp Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tinh khí 4 sao",
+      "to": "Luyện Khí 4 sao",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "tinh khí 1, 2, 3 sao",
+      "to": "Luyện Khí 1, 2, 3 sao",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "chữ 'tinh khí'",
+      "to": "chữ 'Luyện Khí'",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Gang linh khí",
+      "to": "Cương Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Gang Linh Khí",
+      "to": "Cương Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Gang Khí",
+      "to": "Cương Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "kiếm Gang Tiếu",
+      "to": "Kiếm Cương",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Kiếm Gang Tiếu",
+      "to": "Kiếm Cương",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Gang Tiếu",
+      "to": "Kiếm Cương",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Sword Gang",
+      "to": "Kiếm Cương",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "việc vượt qua võ công mà tôi theo đuổi suốt đời trong thế Võ Lâm",
+      "to": "việc siêu việt võ đạo Võ Lâm mà tôi theo đuổi suốt đời",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "kết quả của việc vượt qua võ công",
+      "to": "kết quả của việc siêu việt võ đạo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "vượt qua võ công",
+      "to": "siêu việt võ đạo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Ngũ Năng Hợp Nguyên",
+      "to": "cảnh giới Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Ngũ Năng",
+      "to": "cảnh giới Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Ngũ Khí Triều Nguyên",
+      "to": "cảnh giới Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Ngũ Khí Hướng Nguyên",
+      "to": "cảnh giới Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Tam Hoa Tụ Đỉnh",
+      "to": "cảnh giới Tam Hoa Tụ Đỉnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Tam Hoa tụ hội",
+      "to": "cảnh giới Tam Hoa Tụ Đỉnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới Tam Hoa Tụ đỉnh",
+      "to": "cảnh giới Tam Hoa Tụ Đỉnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới vượt qua Ngũ Khí Hướng Nguyên",
+      "to": "cảnh giới vượt qua Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "thế giới của đỉnh cao",
+      "to": "cảnh giới đỉnh cao",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thế giới sử dụng Cương Khí Nén Cầu",
+      "to": "Cảnh giới dùng Cương Khí Nén Cầu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ký Ức Tu Tiên và Hết Sức Võ Công",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ký ức tu tiên và hết sức võ công",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ký Ức Tu Tiên và Hết Sức Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ký Ức Tu Tiên và Hết Hồn Võ Pháp",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ký Ức Tu Tiên và Hết Môn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Ký Ức Tu Tiên",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "'Ký Ức Tu Tiên' và 'Hết Sức Võ Công'",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hết Sức Võ Công",
+      "to": "Cùng Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hết Sức Võ Thuật",
+      "to": "Cùng Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hết Hồn Võ Pháp",
+      "to": "Cùng Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hết Môn Võ Thuật",
+      "to": "Cùng Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Kỷ Lục Nhìn Thấy Tu Đạo và Vượt Qua Võ Thuật",
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "quái vật cực hạn",
+      "to": "Cực Hạn Quái",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Quái vật cực hạn",
+      "to": "Cực Hạn Quái",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Extreme Monster",
+      "to": "Cực Hạn Quái",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "gia tộc thiên sứ",
+      "to": "tiên tộc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "gia tộc thiên sứ của các tu sĩ",
+      "to": "tiên tộc của các tu sĩ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "celestial clan",
+      "to": "tiên tộc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Núi Rồng",
+      "to": "Long Khâu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Dragon's Mound",
+      "to": "Long Khâu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Mountain Wind",
+      "to": "Sơn Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Grand White",
+      "to": "Thái Bạch",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Động Tác Đầu Tiên",
+      "to": "Thức thứ nhất",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Động tác đầu tiên",
+      "to": "Thức thứ nhất",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Động Tác Thứ",
+      "to": "Thức thứ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Động tác thứ",
+      "to": "Thức thứ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Động thứ",
+      "to": "Thức thứ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước Thứ",
+      "to": "Thức thứ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công pháp Phá Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công Pháp Phá Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "hai mươi động tác Đoạn Sơn Kiếm Pháp",
+      "to": "hai mươi thức Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "hai mươi động tác Công pháp Phá Sơn",
+      "to": "hai mươi thức Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bước Qua Núi",
+      "to": "Việt Nhạc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Dòng Núi",
+      "to": "Lưu Lăng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Hư Cốc",
+      "to": "U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thung lũng hẻo lánh",
+      "to": "U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thung Lũng Hẻo Lánh",
+      "to": "U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Sâu Núi",
+      "to": "Thâm Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tranh Phong Cảnh",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "động thứ chín, Phong Cảnh",
+      "to": "Thức thứ chín: Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phong Cảnh",
+      "to": "Sơn Thủy Họa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Chín Ánh Sáng Nổi Trên Núi",
+      "to": "Thập Nhị Quang Nhật Xuất Phong",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Vui Sướng Cùng Núi Non",
+      "to": "Sơn Nhạc Chi Hỷ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Vui Sướng Núi",
+      "to": "Sơn Nhạc Chi Hỷ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tâm Thiên Khí Sơn",
+      "to": "Khí Sơn Tâm Thiên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Núi Mênh Mông",
+      "to": "Trùng Sơn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Núi vọng âm, Thung lũng đáp lại",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Núi vọng âm",
+      "to": "Sơn Minh Cốc Ứng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thiên Hồ Sư",
+      "to": "Thiên Hồ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Khí Pháp Mạch Rồng",
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Phương Pháp Khí Mạch Rồng",
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công Pháp Khí Mạch Rồng",
+      "to": "Long Mạch Khí Công",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Vương Quốc Ngũ Năng",
+      "to": "cảnh giới Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Kỹ Thuật Tu Luyện Vượt Trội và Tiêu Hết Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Văn Bước Qua Tu Chân và Hết Hồn Võ Thuật",
+      "to": "Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Kinh Văn Nhìn Thấu Tu Chân và Vượt Qua Võ Thuật",
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Nhìn Thấu Tu Chân và vượt qua võ thuật",
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công pháp Nhìn Thấu Tu Chân và vượt qua võ thuật",
+      "to": "Điều Tu Việt Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bát Thức, Hư Cốc",
+      "to": "Thức thứ tám: U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tứ Thức, Lưu Lăng",
+      "to": "Thức thứ tư: Lưu Lăng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tứ Thức, Dòng Núi",
+      "to": "Thức thứ tư: Lưu Lăng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Lưỡi Dao Đoạn Mạch",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Lưỡi Dao Cắt Mạch",
+      "to": "Đoạn Mạch Đao Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Võ thuật Sơn Vương",
+      "to": "Sơn Quân Võ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thăng Tĩnh Mạch",
+      "to": "Đăng Mạch",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Bạch Đại",
+      "to": "Thái Bạch",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Đoạn Sơn Ma Đao Lối",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Dãy Núi Lững Lờ",
+      "to": "Lưu Lăng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Dãy Núi Thoát Lũ",
+      "to": "Lưu Lăng",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thức thứ sáu. Sơn Hổ",
+      "to": "Thức thứ sáu: Kỳ Thạch",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Thức thứ sáu. Sơn Hổ.",
+      "to": "Thức thứ sáu: Kỳ Thạch.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tiểu Thất Tiếu",
+      "to": "U Cốc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Công Pháp Hủy Sơn",
+      "to": "Đoạn Sơn Kiếm Pháp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Chúng ta vừa mới đang trên đường",
+      "to": "Đang yên đang lành trên đường",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "vừa mới đang trên đường",
+      "to": "đang trên đường",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tôi không khỏi sốc",
+      "to": "Tôi giật mình",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "không khỏi sốc",
+      "to": "giật mình",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "sau 50 năm nguyên vẹn",
+      "to": "sau nửa thế kỷ xa cách",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tôi cố gắng hồi tưởng ký ức, xem chúng ta đang ở thời điểm nào",
+      "to": "Tôi lần tìm trong ký ức, xác định xem đây là lúc nào",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Triệu Hồi xuống thế giới kỳ lạ này",
+      "to": "rơi xuống thế giới quái dị này",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Tôi không thể nhớ rõ ràng",
+      "to": "Tôi không nhớ rõ từng chi tiết",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 1",
+      "to": "Luyện Khí Nhất Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 2",
+      "to": "Luyện Khí Nhị Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 3",
+      "to": "Luyện Khí Tam Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 4",
+      "to": "Luyện Khí Tứ Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 5",
+      "to": "Luyện Khí Ngũ Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 6",
+      "to": "Luyện Khí Lục Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 7",
+      "to": "Luyện Khí Thất Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 8",
+      "to": "Luyện Khí Bát Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 9",
+      "to": "Luyện Khí Cửu Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 10",
+      "to": "Luyện Khí Thập Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 11",
+      "to": "Luyện Khí Thập Nhất Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 12",
+      "to": "Luyện Khí Thập Nhị Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 13",
+      "to": "Luyện Khí Thập Tam Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Luyện Khí Tầng 14",
+      "to": "Luyện Khí Thập Tứ Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Qi Gathering",
+      "to": "Tụ Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Heavenly Being",
+      "to": "Thiên Nhân",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Vestige Liberation Immortal",
+      "to": "Thi Giải Tiên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Great Net Immortal",
+      "to": "Đại La Tiên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Heavenly Venerable",
+      "to": "Thiên Tôn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Supreme Deity",
+      "to": "Tối Thượng Thần",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     }
   ],
   "blocking_patterns": [
@@ -1025,6 +4013,266 @@
       "pattern": "\\bGiới Trên\\b",
       "flags": "",
       "label": "Giới Trên"
+    },
+    {
+      "id": "nang_luong_kiem",
+      "pattern": "năng\\s+lượng\\s+kiếm",
+      "flags": "i",
+      "label": "năng lượng kiếm→kiếm khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "the_gioi_toi_cao",
+      "pattern": "thế\\s+giới\\s+tối\\s+cao",
+      "flags": "i",
+      "label": "Thế Giới Tối Cao→Cực Cảnh (Pinnacle≠Upper Realm)",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "luyen_hach",
+      "pattern": "luyện\\s+hạch",
+      "flags": "i",
+      "label": "luyện hạch→Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "dang_cap_nhat_cap_thap",
+      "pattern": "đẳng\\s+cấp\\s+nhất\\s+cấp\\s+thấp",
+      "flags": "i",
+      "label": "đẳng cấp nhất cấp thấp",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "dau_thai",
+      "pattern": "đầu\\s+thai|kiếp\\s+đầu\\s+thai",
+      "flags": "i",
+      "label": "đầu thai→hồi quy (không phải tái sinh)",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "the_gioi_tiep_theo_realm",
+      "pattern": "thế\\s+giới\\s+tiếp\\s+theo",
+      "flags": "i",
+      "label": "thế giới tiếp theo→cảnh giới tiếp theo",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "the_gioi_ngu_nang_realm",
+      "pattern": "thế\\s+giới\\s+Ngũ\\s+(?:Năng|Khí)",
+      "flags": "i",
+      "label": "thế giới Ngũ…→cảnh giới Ngũ Khí Hướng Nguyên",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "the_gioi_tam_hoa_realm",
+      "pattern": "thế\\s+giới\\s+Tam\\s+Hoa",
+      "flags": "i",
+      "label": "thế giới Tam Hoa→cảnh giới Tam Hoa",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "gang_latin_qi",
+      "pattern": "\\bGang\\s+(?:linh\\s+)?[Kk]hí\\b",
+      "flags": "",
+      "label": "Gang Khí→Cương Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "chat_than_calque",
+      "pattern": "chất\\s+thần(?:\\s+linh)?",
+      "flags": "i",
+      "label": "chất thần→linh tính",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "khoi_hinh_core",
+      "pattern": "(?:luyện\\s+)?khôi\\s+hình|luyện\\s+hình\\s+cốt|hóa\\s+cốt|Cốt\\s+Hành",
+      "flags": "i",
+      "label": "khôi/hình cốt/Cốt Hành→Kim Đan",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "khi_xuong_qi_building",
+      "pattern": "Khí\\s+Xưởng",
+      "flags": "i",
+      "label": "Khí Xưởng→Trúc Cơ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "tinh_khi_realm",
+      "pattern": "(?:đạo\\s+sĩ|tu\\s+sĩ|giai\\s+đoạn|cảnh\\s+giới)\\s+Tinh\\s+Khí|\\bTinh\\s+Khí\\s+cấp",
+      "flags": "i",
+      "label": "Tinh Khí (realm)→Luyện Khí",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "vi_tri_hang_dau_first_rate",
+      "pattern": "vị\\s+trí\\s+hàng\\s+đầu",
+      "flags": "i",
+      "label": "vị trí hàng đầu→bậc nhất lưu",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "menh_so_troi_dinh",
+      "pattern": "mệnh\\s+số\\s+trời\\s+định",
+      "flags": "i",
+      "label": "mệnh số trời định→thiên mệnh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "het_suc_vo_cong",
+      "pattern": "hết\\s+sức\\s+võ\\s+(?:công|thuật)|Ký\\s+Ứ?c\\s+Tu\\s+Tiên",
+      "flags": "i",
+      "label": "Ký ức…hết sức võ→Việt Tu Cùng Võ Lục",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "dong_technique_ordinal",
+      "pattern": "Động\\s+(?:Tác\\s+)?(?:thứ\\s+)?\\d+|Thuật\\s+(?:Phá|Đoạn)\\s+Sơn\\.\\s*Động",
+      "flags": "i",
+      "label": "Động N→Thức thứ (chiêu thức)",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "vo_than_the",
+      "pattern": "võ\\s+thân\\s+thể|môn\\s+võ\\s+thân\\s+thể",
+      "flags": "i",
+      "label": "võ thân thể→võ luyện thể",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "buoc_mao_nui",
+      "pattern": "Bước\\s+Mạo\\s+Núi|Bước\\s+Qua\\s+Núi",
+      "flags": "i",
+      "label": "Bước Mạo/Qua Núi→Việt Nhạc(Bộ)",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "ninja_rong_chin_nui",
+      "pattern": "Núi\\s+Rồng|Chín\\s+Núi\\s+Tám\\s+Biển|Phương\\s+Pháp\\s+Dao\\s+Mạch",
+      "flags": "i",
+      "label": "Núi Rồng/Chín Núi/Dao Mạch calque",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "dung_cu_anh_ta_te",
+      "pattern": "dụng\\s+cụ\\s+anh\\s+ta\\s+tế",
+      "flags": "i",
+      "label": "dụng cụ anh ta tế→dụng cụ y tế",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "quai_vat_cuc_han",
+      "pattern": "quái\\s+vật\\s+cực\\s+hạn",
+      "flags": "i",
+      "label": "quái vật cực hạn→Cực Hạn Quái",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "gia_toc_thien_su",
+      "pattern": "gia\\s+tộc\\s+thiên\\s+sứ",
+      "flags": "i",
+      "label": "gia tộc thiên sứ→tiên tộc",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "luyen_khi_tang_digit",
+      "pattern": "Luyện\\s+Khí\\s+Tầng\\s*\\d+",
+      "flags": "i",
+      "label": "Luyện Khí Tầng N→Tinh",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "vua_moi_dang",
+      "pattern": "vừa\\s+mới\\s+đang",
+      "flags": "i",
+      "label": "vừa mới đang (EN calque)",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "id": "khong_khoi_soc",
+      "pattern": "không\\s+khỏi\\s+sốc",
+      "flags": "i",
+      "label": "không khỏi sốc→giật mình",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
     }
   ],
   "style_warning_patterns": [
@@ -1036,7 +4284,7 @@
     }
   ],
   "prompt_rules_vi": [
-    "Giọng mềm, mượt, dễ nghe TTS — tránh câu dịch máy khô cứng.",
+    "Giọng văn khi đọc phải mềm, mượt — tránh câu dịch máy khô cứng, tường thuật EN-dày.",
     {
       "text": "Regressor/tu tiên Korea: dùng hồi quy cho regression (KHÔNG hồi phục healing, KHÔNG trọng sinh). KHÔNG đổi Triệu Hồi/triệu hồi (summon) thành hồi quy — khác nghĩa.",
       "genres": [
@@ -1044,9 +4292,53 @@
         "korean_cultivation_regressor"
       ]
     },
-    "Lời thoại thù địch số nhiều: bọn mày (KHÔNG các mày).",
+    {
+      "text": "Xưng hô mặc định (bạn/hyung/mentor–học trò): cậu/anh/em/tôi/ta. mày/tao CHỈ khi sỉ vả/côn đồ thật — KHÔNG khi xin lỗi hay giảng bài. Giữ nhíu mày (lông mày). Không artifact Mày mày/Tao tao.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    "Lời thoại thù địch số nhiều (khi thật sự thô lỗ): bọn mày (KHÔNG các mày) — đừng dùng mặc định với bạn/hyung.",
     "Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — KHÔNG để nguyên tiếng Anh.",
     "Tránh calque: hỗn loạn âm thanh→tiếng ồn hỗn độn; gò má lại→nhíu mày; quốc gia nhân thế→quốc gia phàm nhân; mua lòng→lấy lòng.",
-    "Tránh lạm dụng 'một cách + tính từ' khi có thể viết ngắn hơn."
-  ]
+    "Tránh lạm dụng 'một cách + tính từ' khi có thể viết ngắn hơn.",
+    "Tránh cấu trúc EN cứng khi đọc: 'Việc X không phải là điều…', 'Tôi tự hỏi liệu…', phụ ngữ dài — cắt câu, viết đời hơn.",
+    {
+      "text": "Tránh calque EN: năng lượng kiếm→kiếm khí; Thế Giới Tối Cao/Pinnacle Realm→Cực Cảnh; Upper Realm→Thượng Giới; Core Formation→Kim Đan (KHÔNG khôi hình/hình cốt/Cốt Hành); Qi Building→Trúc Cơ (KHÔNG Khí Xưởng); Qi Refining→Luyện Khí (KHÔNG Tinh Khí); đẳng cấp nhất→nhất phẩm; mạnh nhất dưới trời→thiên hạ đệ nhất nhân; first-rate→nhất lưu (KHÔNG vị trí hàng đầu); Gang Qi→Cương Khí; spiritual quality→linh tính; destiny of heavens→thiên mệnh.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "text": "Cảnh giới vs thế giới: đạt/vào/thoát = cảnh giới (Ngũ Khí Hướng Nguyên, Tam Hoa Tụ Đỉnh, cảnh giới tiếp theo). Chỉ dùng thế giới khi nghĩa không gian/phàm giới/tu luyện giới rộng. KHÔNG dịch Five Energies realm thành thế giới Ngũ Năng.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "text": "Chiêu thức Hán Việt: Move N → Thức thứ N (KHÔNG Động/Động Tác). Severing Mountain→Đoạn Sơn Kiếm Pháp; Severing Vein Saber→Đoạn Mạch Đao Pháp; Transcending Peaks Step→Việt Nhạc Bộ; Record of Transcending…Exhausting Martial Arts→Việt Tu Cùng Võ Lục (穷=Cùng, KHÔNG hết sức). Giữ tên chiêu short Hán Việt (Long Khâu, Sơn Khiếu, U Cốc, Lưu Lăng, Sơn Thủy Họa, Cửu Sơn Bát Hải) — không dịch nghĩa từng chữ Núi/Rồng/Thung lũng.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "text": "Giọng đọc (Regressor): làm mềm calque EN → tiếng Việt đời; nội tâm ‘…’ không nhầm thoại; giữ ellipsis ngập ngừng; tượng thanh ngắn OK; giữ Hán Việt cảnh giới. Không giả giọng web khác.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "text": "ART Luyện Khí dùng hệ Tinh (Nhất…Thập Tứ Tinh) — KHÔNG Luyện Khí Tầng N. Core Formation: Kết Đan hoặc Kim Đan (đều chấp nhận). Ngũ Khí Triều Nguyên / Hướng Nguyên đều chấp nhận (ưu tiên Triều cho văn mới).",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    }
+  ],
+  "updated_at": "2026-07-16T02:30:00+00:00"
 }

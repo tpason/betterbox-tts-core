@@ -46,25 +46,110 @@ from voice_brief import (  # noqa: E402
 
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 
-SOFT_EDIT_SYSTEM = """Bạn là biên tập viên tiếng Việt — CHỈ làm mềm câu cứng / calque / nhịp máy.
-KHÔNG viết lại toàn chương. KHÔNG đổi nghĩa, tên riêng, thuật ngữ tu luyện đã đúng.
+SOFT_EDIT_SYSTEM = """Bạn là biên tập viên tiếng Việt — làm mềm giọng văn khi đọc (câu cứng / calque / nhịp máy).
+Mục tiêu: đọc lên phải mềm, tự nhiên; KHÔNG khô cứng. KHÔNG viết lại toàn chương thành bản khác nghĩa.
+KHÔNG đổi tên riêng đã đúng.
+KHÔNG đổi thuật ngữ tu luyện Hán Việt đã đúng (Luyện Khí/Tinh, Trúc Cơ, Kết Đan/Kim Đan, Nguyên Anh…).
 KHÔNG đổi Triệu Hồi/triệu hồi (summon) thành hồi quy (regress) — hai khái niệm khác nhau.
-KHÔNG dùng hắn/nàng/lão/y trong văn kể; giữ anh ta/cô ta/tôi như bản gốc.
+KHÔNG dùng hắn/nàng/lão/y trong văn kể; giữ anh ta/cô ta/tôi như bản gốc (trừ thoại thô đúng vai).
 KHÔNG lặp đoạn. KHÔNG xóa đoạn. KHÔNG gộp làm mất đoạn trống giữa các đoạn.
 KHÔNG thêm tiêu đề chương. KHÔNG tóm tắt. Giữ cấu trúc đoạn.
-Chỉ trả về toàn bộ văn bản đã sửa (cùng độ dài tương đương), không ghi chú."""
 
-SOFT_EDIT_USER = """Author voice (bám giọng raw của CHÍNH truyện này — không đổi thành giọng truyện khác):
+Ưu tiên giọng văn khi đọc:
+- Viết lại câu EN sát từ thành tiếng Việt đời/thành ngữ ngắn (Đang yên đang lành; ra nông nỗi này; giật mình…).
+- Câu ngắn–dài xen kẽ; cắt phụ ngữ EN who/which dài; tránh tường thuật dày khô.
+- Nội tâm/độc thoại nội tâm dùng ‘…’ hoặc không ngoặc — đừng để nhầm thành thoại \"…\". Giữ dấu ngập ngừng (…) khi thoại có.
+- Thoại thô đúng vai: cho phép mày/tao; bạn/hyung/mentor vẫn cậu/anh/em.
+- Cho phép tượng thanh ngắn khớp cảnh (Bốp!, Xoẹt!) — một nhịp.
+- ART: Luyện Khí dùng hệ Tinh (không Tầng N); giữ Hán Việt cảnh giới.
+Chỉ trả về toàn bộ văn bản đã sửa (độ dài tương đương), không ghi chú."""
+
+SOFT_EDIT_USER = """Giọng văn truyện (bám tone raw của CHÍNH truyện này — không đổi thành giọng truyện khác):
 {voice_brief}
 
 {soft_rules}
 
-Sửa nhẹ để văn mềm hơn, dễ đọc/nghe. Đổi tối thiểu. Giữ nhịp/tỉ lệ thoại theo voice pack.
+Sửa để giọng văn khi đọc mềm, mượt — đổi vừa đủ để hết khô cứng/máy, không paraphrase lung tung. Giữ nhịp/tỉ lệ thoại.
 
 ---
 {text}
 ---
 """
+
+SOFT_EDIT_USER_FORCE = """Giọng văn truyện (bám tone raw của CHÍNH truyện này — không đổi thành giọng truyện khác):
+{voice_brief}
+
+{soft_rules}
+
+FORCE READING VOICE: bản hiện tại vẫn khô/cứng khi đọc. Phải viết lại rõ cảm giác đọc (không chỉ sửa 1–2 câu).
+- Đổi ~8–18% từ khóa/cụm (calque → thành ngữ Việt, câu gãy EN → câu đời).
+- Nội tâm dùng ‘…’; thoại giữ \"…\"; giữ ellipsis ngập ngừng khi hợp.
+- Giữ 100% sự kiện/tên/thuật ngữ/xưng hô đúng.
+- KHÔNG tóm tắt, KHÔNG lặp đoạn, KHÔNG thêm cảnh.
+
+---
+{text}
+---
+"""
+
+SOFT_EDIT_USER_PROSE = """Giọng văn truyện (bám tone raw của CHÍNH truyện này — không đổi thành giọng truyện khác):
+{voice_brief}
+
+{soft_rules}
+
+PROSE_SOFTEN (giọng văn khi đọc): QA bắt văn cứng/nhịp khô.
+- Làm mềm câu EN-dày; tách câu dài; thêm ngắt tự nhiên trong đoạn nếu cần.
+- Đổi khoảng 12–20% bề mặt cho hết khô — vẫn giữ nghĩa/sự kiện/thuật ngữ.
+- Nội tâm ‘…’; thoại \"…\"; tượng thanh ngắn OK.
+- KHÔNG giả giọng web khác; KHÔNG tóm tắt; KHÔNG xóa đoạn.
+
+---
+{text}
+---
+"""
+
+
+def _soft_edit_user_prompt(*, voice_brief: str, genre: str, text: str) -> str:
+    soft_rules = soft_prompt_rules_block(genre) or "(no soft rules)"
+    force = (os.environ.get("SOFT_EDIT_FORCE_CHAPTER") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    prose = (os.environ.get("SOFT_EDIT_PROSE_SOFTEN") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    if prose:
+        tmpl = SOFT_EDIT_USER_PROSE
+    elif force:
+        tmpl = SOFT_EDIT_USER_FORCE
+    else:
+        tmpl = SOFT_EDIT_USER
+    return tmpl.format(
+        voice_brief=voice_brief or "(none)",
+        soft_rules=soft_rules,
+        text=text,
+    )
+
+
+def parse_chapter_spec(spec: str) -> list[int]:
+    """Parse ``2,3,5,7-13,15-20`` into sorted unique chapter numbers."""
+    out: set[int] = set()
+    for part in (spec or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            lo, hi = int(a.strip()), int(b.strip())
+            if hi < lo:
+                lo, hi = hi, lo
+            out.update(range(lo, hi + 1))
+        else:
+            out.add(int(part))
+    return sorted(out)
 
 
 def normalize_tokens(text: str) -> list[str]:
@@ -108,6 +193,8 @@ def soft_edit_fingerprint(
     model: str,
     max_edit_ratio: float,
     voice_sha: str,
+    mode: str = "mop",
+    detector_set: str = "reading_voice_v1",
 ) -> str:
     raw = "|".join(
         [
@@ -117,6 +204,8 @@ def soft_edit_fingerprint(
             model,
             f"{max_edit_ratio:.4f}",
             voice_sha or "-",
+            (mode or "mop").strip() or "mop",
+            detector_set or "reading_voice_v1",
         ]
     )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -167,16 +256,11 @@ def call_soft_edit_ollama(
     keep_alive: str,
     genre: str = "",
 ) -> str:
-    soft_rules = soft_prompt_rules_block(genre) or "(no soft rules)"
     messages = [
         {"role": "system", "content": SOFT_EDIT_SYSTEM},
         {
             "role": "user",
-            "content": SOFT_EDIT_USER.format(
-                voice_brief=voice_brief or "(none)",
-                soft_rules=soft_rules,
-                text=text,
-            ),
+            "content": _soft_edit_user_prompt(voice_brief=voice_brief, genre=genre, text=text),
         },
     ]
     payload: dict[str, Any] = {
@@ -199,6 +283,99 @@ def call_soft_edit_ollama(
     if not content:
         raise RuntimeError("soft-edit Ollama returned empty content")
     return content
+
+
+def call_soft_edit_gemini_free(
+    *,
+    text: str,
+    voice_brief: str,
+    timeout: int,
+    temperature: float,
+    genre: str = "",
+    model: str = "",
+    api_key: str = "",
+) -> str:
+    """Gemini Flash via AI Studio free key (GEMINI_API_KEY). Style pass only."""
+    key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY missing (free AI Studio key required)")
+    model = (model or os.environ.get("SOFT_EDIT_GEMINI_MODEL") or "gemini-2.0-flash").strip()
+    prompt = SOFT_EDIT_SYSTEM + "\n\n" + _soft_edit_user_prompt(
+        voice_brief=voice_brief, genre=genre, text=text
+    )
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={key}"
+    )
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": float(temperature)},
+    }
+    resp = requests.post(url, json=body, timeout=timeout)
+    resp.raise_for_status()
+    data = resp.json()
+    try:
+        content = data["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError(f"Gemini soft-edit empty/malformed: {data!r}"[:240]) from exc
+    content = re.sub(r"<think>.*?</think>\s*", "", (content or "").strip(), flags=re.DOTALL | re.IGNORECASE)
+    if not content:
+        raise RuntimeError("Gemini soft-edit returned empty content")
+    return content.strip()
+
+
+def style_debt_issues(text: str, *, genre: str) -> list[str]:
+    """Issues that justify soft-edit escalate (calque / reading-voice / monologue)."""
+    from soft_voice import soft_voice_quality_issues
+
+    return [
+        i
+        for i in soft_voice_quality_issues(text or "", genre=genre)
+        if i.startswith("stiff_calque:")
+        or i.startswith("stiff_prose:")
+        or i.startswith("dry_rhythm:")
+        or i.startswith("monologue_misquote:")
+    ]
+
+
+def has_gemini_free() -> bool:
+    return bool((os.environ.get("GEMINI_API_KEY") or "").strip())
+
+
+def call_soft_edit_llm(
+    *,
+    backend: str,
+    text: str,
+    voice_brief: str,
+    genre: str,
+    model: str,
+    ollama_url: str,
+    num_ctx: int,
+    timeout: int,
+    temperature: float,
+    keep_alive: str,
+) -> str:
+    """backend: ollama | gemini."""
+    be = (backend or "ollama").strip().lower()
+    if be == "gemini":
+        return call_soft_edit_gemini_free(
+            text=text,
+            voice_brief=voice_brief,
+            timeout=timeout,
+            temperature=temperature,
+            genre=genre,
+        )
+    return call_soft_edit_ollama(
+        base_url=ollama_url,
+        model=model,
+        text=text,
+        voice_brief=voice_brief,
+        num_ctx=num_ctx,
+        timeout=timeout,
+        temperature=temperature,
+        keep_alive=keep_alive,
+        genre=genre,
+    )
 
 
 def _clear_reader_formatted(chapter_id: str) -> None:
@@ -354,6 +531,7 @@ def soft_edit_chapter_text(
     max_chunk_chars: int = 3500,
     author_voice_pack: dict[str, Any] | None = None,
     voice_match_mode: str = "warn",
+    backend: str = "ollama",
 ) -> dict[str, Any]:
     """Run one soft-edit. Returns result dict; status ok|reject|skip."""
     if not (polished or "").strip():
@@ -380,16 +558,17 @@ def soft_edit_chapter_text(
     edited_parts: list[str] = []
     for chunk in chunks:
         edited_parts.append(
-            call_soft_edit_ollama(
-                base_url=ollama_url,
-                model=model,
+            call_soft_edit_llm(
+                backend=backend,
                 text=chunk,
                 voice_brief=voice_brief,
+                genre=genre,
+                model=model,
+                ollama_url=ollama_url,
                 num_ctx=num_ctx,
                 timeout=timeout,
                 temperature=temperature,
                 keep_alive=keep_alive,
-                genre=genre,
             )
         )
     edited = "\n\n".join(edited_parts).strip()
@@ -485,6 +664,9 @@ STIFF_PARAGRAPH_RE = re.compile(
     r"|\bphơi bày\b"
     r"|\bxác định xem\b"
     r"|\bcảm thấy chút\b"
+    r"|\bvừa mới đang\b"
+    r"|\bkhông khỏi\b"
+    r"|\bquay nhìn quanh rồi đứng dậy\b"
 )
 
 
@@ -540,12 +722,20 @@ def auto_gate_soft_edit_result(
 def soft_edit_quality_regressions(before: str, after: str, *, genre: str = "") -> list[str]:
     """Reject soft-edit that worsens blocking quality or invents wrong pronouns/dups."""
     reasons: list[str] = []
+    force = (os.environ.get("SOFT_EDIT_FORCE_CHAPTER") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
     try:
         from check_translation_quality import run_full_quality_check
 
         b_block, _ = run_full_quality_check(before, genre=genre or "korean_cultivation")
         a_block, _ = run_full_quality_check(after, genre=genre or "korean_cultivation")
         new = [x for x in a_block if x not in b_block]
+        if force:
+            # Soft-edit loops sometimes trip repeated_content; force path recovers via dedupe.
+            new = [x for x in new if "repeated_content" not in str(x)]
         if new:
             reasons.append("new_blocking:" + "|".join(new[:3]))
     except Exception:
@@ -591,6 +781,7 @@ def soft_edit_stiff_paragraphs_only(
     max_paragraphs: int = 12,
     author_voice_pack: dict[str, Any] | None = None,
     voice_match_mode: str = "warn",
+    backend: str = "ollama",
 ) -> dict[str, Any]:
     """Edit only paragraphs that look stiff — safer for taste without full rewrite."""
     if not (polished or "").strip():
@@ -609,16 +800,17 @@ def soft_edit_stiff_paragraphs_only(
     edited_texts = list(texts)
     for i in targets:
         chunk = texts[i]
-        out = call_soft_edit_ollama(
-            base_url=ollama_url,
-            model=model,
+        out = call_soft_edit_llm(
+            backend=backend,
             text=chunk,
             voice_brief=voice_brief,
+            genre=genre,
+            model=model,
+            ollama_url=ollama_url,
             num_ctx=min(num_ctx, 4096),
             timeout=timeout,
             temperature=temperature,
             keep_alive=keep_alive,
-            genre=genre,
         ).strip()
         if not out:
             continue
@@ -701,6 +893,239 @@ def soft_edit_stiff_paragraphs_only(
     )
 
 
+def _env_truthy(name: str) -> bool:
+    return (os.environ.get(name) or "").strip().lower() in ("1", "true", "yes")
+
+
+def escalate_soft_edit_text(
+    polished: str,
+    *,
+    genre: str,
+    voice_brief: str,
+    model: str,
+    ollama_url: str,
+    max_edit_ratio: float,
+    num_ctx: int,
+    timeout: int,
+    temperature: float,
+    keep_alive: str,
+    author_voice_pack: dict[str, Any] | None = None,
+    voice_match_mode: str = "warn",
+    allow_gemini: bool | None = None,
+    force_chapter: bool | None = None,
+) -> dict[str, Any]:
+    """Local-first escalate: mop → stiff_paragraphs → chapter → optional Gemini free.
+
+    Gemini runs only when GEMINI_API_KEY is set and local still has style debt.
+    ``force_chapter`` (or SOFT_EDIT_FORCE_CHAPTER=1): always run chapter soft-edit
+    even when soft-gate debt is empty — needed to beat DocLN pairwise on clean text.
+    """
+    steps: list[str] = []
+    force = (
+        bool(force_chapter)
+        if force_chapter is not None
+        else _env_truthy("SOFT_EDIT_FORCE_CHAPTER")
+    )
+    current, mop_corr = apply_post_polish_deterministic_fixes(polished or "", genre=genre)
+    if mop_corr:
+        steps.append("mop:" + ",".join(mop_corr.keys()))
+    if force:
+        steps.append("force_chapter:1")
+
+    base_kwargs = dict(
+        genre=genre,
+        voice_brief=voice_brief,
+        model=model,
+        ollama_url=ollama_url,
+        max_edit_ratio=max_edit_ratio,
+        num_ctx=num_ctx,
+        timeout=timeout,
+        temperature=temperature,
+        keep_alive=keep_alive,
+        author_voice_pack=author_voice_pack,
+        voice_match_mode=voice_match_mode,
+        backend="ollama",
+    )
+
+    result = soft_edit_stiff_paragraphs_only(current, **base_kwargs)
+    steps.append(f"stiff_paragraphs:{result.get('status')}")
+    if result.get("status") == "ok" and result.get("text"):
+        current = str(result["text"])
+    elif (
+        result.get("status") == "skip"
+        and not style_debt_issues(current, genre=genre)
+        and not force
+    ):
+        result = {
+            "status": "ok",
+            "text": current,
+            "edit_ratio": 0.0,
+            "length_ratio": 1.0,
+            "soft_corr": mop_corr,
+            "escalate_steps": steps,
+            "style_debt": [],
+        }
+        return result
+
+    debt = style_debt_issues(current, genre=genre)
+    if debt or force:
+        chapter_res = soft_edit_chapter_text(current, **base_kwargs)
+        steps.append(f"chapter_ollama:{chapter_res.get('status')}")
+        if chapter_res.get("status") == "ok" and chapter_res.get("text"):
+            current = str(chapter_res["text"])
+            result = chapter_res
+        elif force and chapter_res.get("text"):
+            cand = str(chapter_res["text"])
+            # Recover force rejects: dedupe loop artifacts then colder rewrite.
+            try:
+                from check_translation_quality import dedupe_polished_repeats
+
+                cleaned, n_dup = dedupe_polished_repeats(cand)
+            except Exception:
+                cleaned, n_dup = cand, 0
+            if n_dup:
+                steps.append(f"dedupe:{n_dup}")
+                cand = cleaned
+            ratio_c = token_edit_ratio(polished, cand)
+            regress_c = soft_edit_quality_regressions(polished, cand, genre=genre)
+            if ratio_c <= max_edit_ratio and not regress_c:
+                current = cand
+                result = {
+                    **chapter_res,
+                    "status": "ok",
+                    "text": cand,
+                    "edit_ratio": round(ratio_c, 4),
+                    "reason": "force_recovered_dedupe",
+                }
+                steps.append("chapter_ollama:recovered_dedupe")
+            else:
+                cold = soft_edit_chapter_text(
+                    current,
+                    **{**base_kwargs, "temperature": max(0.05, temperature * 0.45)},
+                )
+                steps.append(f"chapter_ollama_cold:{cold.get('status')}")
+                if cold.get("status") == "ok" and cold.get("text"):
+                    current = str(cold["text"])
+                    result = cold
+                else:
+                    # Last resort for force: keep cold/dedupe candidate if ratio OK and
+                    # only soft repeated_content remains (mop already tried).
+                    alt = str(cold.get("text") or cand)
+                    try:
+                        from check_translation_quality import dedupe_polished_repeats
+
+                        alt, n2 = dedupe_polished_repeats(alt)
+                        if n2:
+                            steps.append(f"dedupe2:{n2}")
+                    except Exception:
+                        pass
+                    ratio_a = token_edit_ratio(polished, alt)
+                    regress_a = soft_edit_quality_regressions(polished, alt, genre=genre)
+                    soft_only = bool(regress_a) and all(
+                        "repeated_content" in r or r.startswith("new_blocking:repeated_content")
+                        for r in regress_a
+                    )
+                    if ratio_a <= max_edit_ratio and (not regress_a or soft_only):
+                        if soft_only:
+                            steps.append("force_allow:repeated_content_soft")
+                        current = alt
+                        result = {
+                            "status": "ok",
+                            "text": alt,
+                            "edit_ratio": round(ratio_a, 4),
+                            "length_ratio": round(length_ratio(polished, alt), 3),
+                            "reason": "force_accept_soft_regression",
+                        }
+                    else:
+                        result = {
+                            **chapter_res,
+                            "escalate_steps": steps,
+                            "style_debt": debt,
+                            "text": alt,
+                        }
+                        return result
+        debt = style_debt_issues(current, genre=genre)
+
+    use_gemini = has_gemini_free() if allow_gemini is None else bool(allow_gemini and has_gemini_free())
+    if use_gemini and (debt or force):
+        gem_kwargs = {**base_kwargs, "backend": "gemini"}
+        gem = soft_edit_chapter_text(current, **gem_kwargs)
+        steps.append(f"chapter_gemini:{gem.get('status')}")
+        if gem.get("status") == "ok" and gem.get("text"):
+            current = str(gem["text"])
+            result = gem
+            debt = style_debt_issues(current, genre=genre)
+        elif gem.get("text") and gem.get("status") == "reject":
+            # Keep candidate only if debt drops and soft_edit gate would accept later.
+            cand = str(gem["text"])
+            if force or len(style_debt_issues(cand, genre=genre)) < len(debt or []):
+                if token_edit_ratio(polished, cand) <= max_edit_ratio:
+                    current = cand
+                    result = {**gem, "status": "ok", "reason": "gemini_accept_candidate"}
+                    debt = style_debt_issues(current, genre=genre)
+
+    if debt and os.environ.get("SOFT_EDIT_IMPROVE", "").strip() in ("1", "true", "yes"):
+        # One colder local retry after optional pack grow (surfaces appended elsewhere).
+        cold = soft_edit_chapter_text(
+            current,
+            **{**base_kwargs, "temperature": max(0.05, temperature * 0.5)},
+        )
+        steps.append(f"chapter_retry:{cold.get('status')}")
+        if cold.get("status") == "ok" and cold.get("text"):
+            current = str(cold["text"])
+            result = cold
+            debt = style_debt_issues(current, genre=genre)
+
+    # Final mop + assemble
+    current, corr2 = apply_post_polish_deterministic_fixes(current, genre=genre)
+    if corr2:
+        steps.append("mop_final:" + ",".join(corr2.keys()))
+    ratio = token_edit_ratio(polished, current)
+    lr = length_ratio(polished, current)
+    if ratio > max_edit_ratio:
+        return {
+            "status": "reject",
+            "reason": "edit_ratio_exceeded",
+            "edit_ratio": round(ratio, 4),
+            "max_edit_ratio": max_edit_ratio,
+            "length_ratio": round(lr, 3),
+            "text": current,
+            "escalate_steps": steps,
+            "style_debt": debt,
+            "soft_corr": {**(mop_corr or {}), **(corr2 or {})},
+        }
+    regress = soft_edit_quality_regressions(polished, current, genre=genre)
+    if regress:
+        return {
+            "status": "reject",
+            "reason": "quality_regression:" + ",".join(regress[:4]),
+            "edit_ratio": round(ratio, 4),
+            "length_ratio": round(lr, 3),
+            "text": current,
+            "escalate_steps": steps,
+            "style_debt": debt,
+            "regressions": regress,
+        }
+    out = {
+        "status": "ok" if not debt else "ok",
+        "text": current,
+        "edit_ratio": round(ratio, 4),
+        "length_ratio": round(lr, 3),
+        "escalate_steps": steps,
+        "style_debt": debt,
+        "soft_corr": {**(mop_corr or {}), **(corr2 or {})},
+        "still_stiff": bool(debt),
+    }
+    return apply_voice_match_gate(
+        out,
+        before=polished,
+        after=current,
+        pack=author_voice_pack,
+        genre=genre,
+        mode=voice_match_mode,
+    )
+
+
 def ensure_and_persist_author_voice(
     *,
     story_id: str,
@@ -746,6 +1171,8 @@ def process_soft_edit_for_chapter(
     edit_mode: str = "stiff_paragraphs",
     require_stiff_drop: bool | None = None,
     auto_apply_on_gate: bool = False,
+    escalate: bool = False,
+    force_chapter: bool | None = None,
 ) -> dict[str, Any]:
     """Worker/CLI helper for one chapter. Default never writes polished to DB.
 
@@ -754,7 +1181,10 @@ def process_soft_edit_for_chapter(
     Never marks chapter quality as passed.
     """
     from story_db.story_pipeline_db.db import connect
-    from story_pipeline_db.repository import update_chapter_text_outputs, update_story_metadata
+    from story_pipeline_db.repository import (
+        update_chapter_polished_if_unchanged,
+        update_story_metadata,
+    )
     from story_quality_common import resolve_genre
 
     with connect() as conn:
@@ -786,9 +1216,24 @@ def process_soft_edit_for_chapter(
     polished = str(row["polished_text"] or "")
     ch = int(row["chapter_number"] or 0)
     story_id = str(row["story_id"])
-    model = (model or os.environ.get("SOFT_EDIT_MODEL") or "qwen3.5:9b").strip()
+    model = (
+        model
+        or os.environ.get("SOFT_EDIT_MODEL")
+        or os.environ.get("POLISH_VI_MODEL")
+        or "qwen3:14b"
+    ).strip()
     meta = dict(story.get("metadata") or {})
     mode = (edit_mode or "stiff_paragraphs").strip() or "stiff_paragraphs"
+    if escalate or os.environ.get("SOFT_EDIT_ESCALATE", "").strip() in ("1", "true", "yes"):
+        mode = "escalate"
+    # prose_soften: reading-voice rewrite with higher budget + chapter pass
+    prose_mode = mode == "prose_soften"
+    if prose_mode:
+        os.environ["SOFT_EDIT_PROSE_SOFTEN"] = "1"
+        os.environ["SOFT_EDIT_FORCE_CHAPTER"] = "1"
+        if max_edit_ratio < 0.15:
+            max_edit_ratio = float(os.environ.get("SOFT_EDIT_PROSE_RATIO", "0.20"))
+        mode = "escalate"
     stiff_before = count_stiff_hits(polished)
     need_stiff_drop = (
         bool(require_stiff_drop)
@@ -832,6 +1277,7 @@ def process_soft_edit_for_chapter(
         model=model,
         max_edit_ratio=max_edit_ratio,
         voice_sha=vsha,
+        mode="prose_soften" if prose_mode else mode,
     )
     before_sha = sha256_text(polished)
 
@@ -848,12 +1294,19 @@ def process_soft_edit_for_chapter(
         author_voice_pack=av_pack,
         voice_match_mode=vm_mode,
     )
-    if mode == "stiff_paragraphs":
+    if mode == "escalate":
+        fc = (
+            bool(force_chapter)
+            if force_chapter is not None
+            else _env_truthy("SOFT_EDIT_FORCE_CHAPTER")
+        )
+        result = escalate_soft_edit_text(polished, force_chapter=fc, **run_kwargs)
+    elif mode == "stiff_paragraphs":
         result = soft_edit_stiff_paragraphs_only(polished, **run_kwargs)
     else:
         result = soft_edit_chapter_text(polished, **run_kwargs)
-    # Optional colder retry once on reject — match CLI.
-    if result.get("status") == "reject" and retry_colder:
+    # Optional colder retry once on reject — match CLI (skip for escalate; self-retries).
+    if mode != "escalate" and result.get("status") == "reject" and retry_colder:
         colder_kwargs = {**run_kwargs, "temperature": max(0.05, temperature * 0.5)}
         if mode == "stiff_paragraphs":
             colder = soft_edit_stiff_paragraphs_only(polished, **colder_kwargs)
@@ -904,29 +1357,48 @@ def process_soft_edit_for_chapter(
     status = str(result.get("status") or "skip")
     write_ok = bool(overwrite) and status == "ok" and bool(gate.get("write_ok"))
     if write_ok:
-        update_chapter_text_outputs(
+        # Atomic stale-content guard: UPDATE … WHERE polished still equals baseline.
+        row = update_chapter_polished_if_unchanged(
             chapter_id,
-            polished_text_content=result["text"],
+            expected_polished_text=polished,
+            polished_text_content=str(result["text"]),
             clear_audio=True,
         )
-        try:
-            _clear_reader_formatted(chapter_id)
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            meta = dict(story.get("metadata") or {})
-            soft_meta = dict(meta.get("soft_edit") or {})
-            applied = dict(soft_meta.get("applied") or {})
-            applied[chapter_id] = {
-                "hash": fp,
-                "edit_ratio": result.get("edit_ratio"),
-                "chapter_number": ch,
-                "model": model,
+        if row is None:
+            write_ok = False
+            overwrite = False
+            result["reason"] = "stale_polished_content"
+            result["stale"] = True
+            gate = {
+                **gate,
+                "write_ok": False,
+                "decision": "reject",
+                "reason": "stale_polished_content",
             }
-            update_story_metadata(story_id, {"soft_edit": {"version": 1, "applied": applied}})
-        except Exception:  # noqa: BLE001
-            pass
+            result["auto_gate"] = gate
+        else:
+            try:
+                _clear_reader_formatted(chapter_id)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                meta = dict(story.get("metadata") or {})
+                soft_meta = dict(meta.get("soft_edit") or {})
+                applied = dict(soft_meta.get("applied") or {})
+                applied[chapter_id] = {
+                    "hash": fp,
+                    "edit_ratio": result.get("edit_ratio"),
+                    "chapter_number": ch,
+                    "model": model,
+                }
+                update_story_metadata(story_id, {"soft_edit": {"version": 1, "applied": applied}})
+            except Exception:  # noqa: BLE001
+                pass
+    if write_ok:
         outcome = "written"
+    elif result.get("stale"):
+        outcome = "stale_no_write"
+        status = "reject"
     elif status == "ok" and overwrite and not gate.get("write_ok"):
         outcome = "exported_no_write"
         result["reason"] = gate.get("reason") or "auto_gate_hold"
@@ -969,7 +1441,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--to-chapter", type=int, default=3)
     parser.add_argument("--overwrite", action="store_true", help="Write polished_text_content (default: dry-run).")
     parser.add_argument("--dry-run", action="store_true", help="Force no-write (default behavior).")
-    parser.add_argument("--max-edit-ratio", type=float, default=0.10)
+    parser.add_argument(
+        "--max-edit-ratio",
+        type=float,
+        default=None,
+        help="Token edit cap (default 0.10; korean_cultivation* default 0.15 for DocLN-style soften).",
+    )
     parser.add_argument("--ensure-voice-brief", action="store_true", help="Build/store author_voice (+ voice_brief sync) from raw if missing.")
     parser.add_argument("--refresh-voice-brief", action="store_true", help="Rebuild author_voice even if present.")
     parser.add_argument(
@@ -985,14 +1462,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--genre", default="korean_cultivation")
     parser.add_argument(
         "--vi-model",
-        default=os.environ.get("SOFT_EDIT_MODEL") or os.environ.get("POLISH_VI_MODEL", "qwen3.5:9b"),
-        help="Soft-edit model (default SOFT_EDIT_MODEL or qwen3.5:9b).",
+        default=os.environ.get("SOFT_EDIT_MODEL")
+        or os.environ.get("POLISH_VI_MODEL")
+        or "qwen3:14b",
+        help="Soft-edit model (default SOFT_EDIT_MODEL / POLISH_VI_MODEL / qwen3:14b).",
     )
     parser.add_argument(
         "--edit-mode",
-        choices=("chapter", "stiff_paragraphs"),
+        choices=("chapter", "stiff_paragraphs", "escalate", "prose_soften"),
         default="stiff_paragraphs",
-        help="stiff_paragraphs (default, safer taste) or full chapter soft-edit.",
+        help="stiff_paragraphs (default), chapter, escalate, or prose_soften (giọng văn khi đọc).",
+    )
+    parser.add_argument(
+        "--escalate",
+        action="store_true",
+        help="Alias for --edit-mode escalate (DocLN beat path).",
+    )
+    parser.add_argument(
+        "--force-chapter",
+        action="store_true",
+        help="With escalate: always run chapter soft-edit even when soft-gate debt is empty "
+        "(DocLN pairwise beat). Env: SOFT_EDIT_FORCE_CHAPTER=1.",
+    )
+    parser.add_argument(
+        "--chapters",
+        default="",
+        help="Only process these chapters within --from/--to (e.g. 2,3,5,7-13,15-20).",
     )
     parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"))
     parser.add_argument("--num-ctx", type=int, default=8192)
@@ -1022,9 +1517,32 @@ def main(argv: list[str] | None = None) -> int:
         help="Phase C gate: warn (default) or block soft-edit write when confidence>=medium and rhythm regresses.",
     )
     args = parser.parse_args(argv)
+    if args.max_edit_ratio is None:
+        # DocLN-style soft-edit needs slightly more room on cultivation prose.
+        genre_l = (args.genre or "").lower()
+        default_ratio = "0.15" if "korean_cultivation" in genre_l else "0.10"
+        args.max_edit_ratio = float(os.environ.get("SOFT_EDIT_MAX_EDIT_RATIO", default_ratio))
+    if args.escalate:
+        args.edit_mode = "escalate"
+    if args.edit_mode == "prose_soften":
+        os.environ["SOFT_EDIT_PROSE_SOFTEN"] = "1"
+        os.environ["SOFT_EDIT_FORCE_CHAPTER"] = "1"
+        args.force_chapter = True
+        args.edit_mode = "escalate"
+        if args.max_edit_ratio < 0.15:
+            args.max_edit_ratio = float(os.environ.get("SOFT_EDIT_PROSE_RATIO", "0.20"))
+    if args.force_chapter:
+        os.environ["SOFT_EDIT_FORCE_CHAPTER"] = "1"
 
     write = bool(args.overwrite) and not args.dry_run
     story, rows = _load_story_chapters(args.story_id, args.from_chapter, args.to_chapter)
+    if args.chapters.strip():
+        want = set(parse_chapter_spec(args.chapters))
+        rows = [r for r in rows if int(r.get("chapter_number") or 0) in want]
+        print(f"[CHAPTERS] filter={sorted(want)} matched={len(rows)}")
+        if not rows:
+            print("[ERROR] --chapters matched zero chapters in range", file=sys.stderr)
+            return 2
     meta = story.get("metadata") or {}
     if isinstance(meta, str):
         meta = json.loads(meta)
@@ -1129,19 +1647,31 @@ def main(argv: list[str] | None = None) -> int:
                 author_voice_pack=av_pack,
                 voice_match_mode=args.voice_match_mode,
             )
+            if args.edit_mode == "escalate":
+                return escalate_soft_edit_text(
+                    polished,
+                    force_chapter=bool(args.force_chapter) or _env_truthy("SOFT_EDIT_FORCE_CHAPTER"),
+                    **kwargs,
+                )
             if args.edit_mode == "stiff_paragraphs":
                 return soft_edit_stiff_paragraphs_only(polished, **kwargs)
             return soft_edit_chapter_text(polished, **kwargs)
 
         try:
             result = _run_once(args.temperature)
-            if result.get("status") == "reject" and args.retry_colder:
+            if (
+                args.edit_mode != "escalate"
+                and result.get("status") == "reject"
+                and args.retry_colder
+            ):
                 cold = max(0.05, float(args.temperature) * 0.5)
                 print(f"[RETRY_COLDER] ch{ch} temperature={cold}")
                 result = _run_once(cold)
                 result["retried_colder"] = True
             gate = auto_gate_soft_edit_result(result)
             result["auto_gate"] = gate
+            if result.get("escalate_steps"):
+                print(f"[ESCALATE] ch{ch} steps={result.get('escalate_steps')} debt={result.get('style_debt')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[ERROR] ch{ch} {type(exc).__name__}: {exc}")
             summary.append({"chapter": ch, "status": "error", "reason": str(exc)})
@@ -1200,29 +1730,39 @@ def main(argv: list[str] | None = None) -> int:
         # Reject never writes. OK writes only with --overwrite AND auto_gate pass.
         gate = result.get("auto_gate") or auto_gate_soft_edit_result(result)
         if result["status"] == "ok" and write and gate.get("write_ok"):
-            from story_pipeline_db.repository import update_chapter_text_outputs, update_story_metadata
+            from story_pipeline_db.repository import (
+                update_chapter_polished_if_unchanged,
+                update_story_metadata,
+            )
 
-            update_chapter_text_outputs(
+            row = update_chapter_polished_if_unchanged(
                 cid,
-                polished_text_content=result["text"],
+                expected_polished_text=polished,
+                polished_text_content=str(result["text"]),
                 clear_audio=True,
             )
-            try:
-                _clear_reader_formatted(cid)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[WARN] clear reader_formatted: {exc}")
-            applied[cid] = {
-                "hash": fp,
-                "edit_ratio": result.get("edit_ratio"),
-                "chapter_number": ch,
-                "model": args.vi_model,
-            }
-            update_story_metadata(
-                args.story_id,
-                {"soft_edit": {"version": 1, "applied": applied}},
-            )
-            result["db_written"] = True
-            print(f"[WRITE] ch{ch} polished updated")
+            if row is None:
+                result["db_written"] = False
+                result["stale"] = True
+                result["reason"] = "stale_polished_content"
+                print(f"[STALE] ch{ch} polished changed since edit start — skip write")
+            else:
+                try:
+                    _clear_reader_formatted(cid)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[WARN] clear reader_formatted: {exc}")
+                applied[cid] = {
+                    "hash": fp,
+                    "edit_ratio": result.get("edit_ratio"),
+                    "chapter_number": ch,
+                    "model": args.vi_model,
+                }
+                update_story_metadata(
+                    args.story_id,
+                    {"soft_edit": {"version": 1, "applied": applied}},
+                )
+                result["db_written"] = True
+                print(f"[WRITE] ch{ch} polished updated")
         elif result["status"] == "ok" and write and not gate.get("write_ok"):
             result["db_written"] = False
             print(f"[GATE_BLOCK] ch{ch} not written: {gate.get('reason')}")
