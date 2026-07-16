@@ -66,6 +66,15 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
       PUSH_SEND_SECRET: ${PUSH_SEND_SECRET:-}
       READER_SIGNUP_DISABLED: ${READER_SIGNUP_DISABLED:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-0}
+      MAIL_LOG_ONLY: ${MAIL_LOG_ONLY:-0}
+      MAIL_DIGEST_CRON_TOKEN: ${MAIL_DIGEST_CRON_TOKEN:-}
       AUDIO_API_BLOCKING_JOB_TYPES: ${AUDIO_API_BLOCKING_JOB_TYPES:-audio_chapter_segments,audio_chapter,polish_chapter}
       AUDIO_API_MAX_RUNNING_JOBS: ${AUDIO_API_MAX_RUNNING_JOBS:-1}
       AUDIO_API_MAX_QUEUED_JOBS: ${AUDIO_API_MAX_QUEUED_JOBS:-1}
@@ -89,6 +98,9 @@ services:
       start_period: 20s
     ports:
       - "${STORY_READER_PORT:-3000}:${STORY_READER_PORT:-3000}"
+    # Generated ComfyUI covers (canonical on host: story_data/covers/)
+    volumes:
+      - ./story_data/covers:/app/public/covers:ro
 
   # Hot-reload UI dev — no image rebuild. Use instead of story-reader while editing frontend.
   #   docker compose stop story-reader
@@ -105,6 +117,7 @@ services:
     volumes:
       - ./story_reader:/app
       - story_reader_dev_node_modules:/app/node_modules
+      - ./story_data/covers:/app/public/covers:ro
     command: >
       sh -c "if [ ! -d node_modules/next ]; then npm ci; fi && npm run dev:ws"
     environment:
@@ -232,6 +245,26 @@ services:
     logging: *default-logging
     healthcheck: *db-healthcheck
     command: ["sh", "docker/scripts/run-analytics-refresh.sh"]
+
+  reader-email-digest:
+    build:
+      context: .
+      dockerfile: docker/story-pipeline.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      story-reader:
+        condition: service_healthy
+    environment:
+      <<: *pipeline-env
+      EMAIL_DIGEST_INTERVAL_SECONDS: ${EMAIL_DIGEST_INTERVAL_SECONDS:-604800}
+      MAIL_DIGEST_CRON_TOKEN: ${MAIL_DIGEST_CRON_TOKEN:-}
+      READER_EMAIL_DIGEST_URL: ${READER_EMAIL_DIGEST_URL:-http://story-reader:3000/api/internal/email/weekly-digest}
+    extra_hosts: *host-gateway
+    volumes:
+      - .:/app
+    logging: *default-logging
+    healthcheck: *db-healthcheck
+    command: ["sh", "docker/scripts/run-email-digest.sh"]
 
   # Lightweight: fill polish_chapter queue by reader/crawl rank (no Ollama).
   # Heavy translate/polish: polish-worker (profile ai, manual).
