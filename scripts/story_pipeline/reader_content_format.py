@@ -256,7 +256,9 @@ def merge_short_narrative_paragraphs(paragraphs: list[str]) -> list[str]:
             result.append(paragraph)
             continue
 
-        candidate = f"{buffer} {paragraph}".strip() if buffer else paragraph
+        candidate = (
+            normalize_punctuation_spacing(f"{buffer} {paragraph}") if buffer else paragraph
+        )
         if buffer and (len(candidate) > DEFAULT_MAX_PARAGRAPH_LENGTH or len(paragraph) >= MIN_NARRATIVE_MERGE_LENGTH):
             flush()
             buffer = paragraph
@@ -273,6 +275,45 @@ def merge_dangling_quote_paragraphs(paragraphs: list[str]) -> list[str]:
         if paragraph in {'"', "'"} and result:
             result[-1] = normalize_punctuation_spacing(f"{result[-1]}{paragraph}")
         elif paragraph not in {'"', "'"}:
+            result.append(paragraph)
+    return result
+
+
+def open_paren_depth(value: str) -> int:
+    depth = 0
+    for ch in value:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+    return depth
+
+
+def should_glue_parenthetical(prev: str, nxt: str) -> bool:
+    if re.search(r"[\(\[\{]\s*$", prev):
+        return True
+    if re.search(r"^[\)\]\}]", nxt):
+        return True
+    # Keep joining until the open paren from a blank-line split is closed.
+    return open_paren_depth(prev) > 0
+
+
+def glue_paragraph_fragments(prev: str, nxt: str) -> str:
+    if re.search(r"[\(\[\{]\s*$", prev) or re.search(r"^[,.!?;:，。！？；：)\"'\]\}]", nxt):
+        return normalize_punctuation_spacing(f"{prev}{nxt}")
+    return normalize_punctuation_spacing(f"{prev} {nxt}")
+
+
+def merge_broken_parenthetical_paragraphs(paragraphs: list[str]) -> list[str]:
+    """Rejoin annotations split across blank lines: `Tu sĩ (\\n\\nViệt Tu\\n\\n)`."""
+    if not paragraphs:
+        return paragraphs
+    result = [paragraphs[0]]
+    for paragraph in paragraphs[1:]:
+        prev = result[-1]
+        if should_glue_parenthetical(prev, paragraph):
+            result[-1] = glue_paragraph_fragments(prev, paragraph)
+        else:
             result.append(paragraph)
     return result
 
@@ -317,5 +358,7 @@ def format_polished_content(content: str, job: dict | None = None) -> str:
         for paragraph in format_paragraph_block(block)
     ]
     paragraphs = [paragraph for paragraph in paragraphs if paragraph]
-    paragraphs = merge_short_narrative_paragraphs(merge_dangling_quote_paragraphs(paragraphs))
+    paragraphs = merge_dangling_quote_paragraphs(paragraphs)
+    paragraphs = merge_broken_parenthetical_paragraphs(paragraphs)
+    paragraphs = merge_short_narrative_paragraphs(paragraphs)
     return "\n\n".join(paragraphs).strip()

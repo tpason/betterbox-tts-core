@@ -103,6 +103,28 @@ Tên: Hàn Tuyệt. Tuổi thọ: mười một trên sáu mươi lăm.
         self.assertNotIn("  ", result)
         self.assertTrue(result.endswith("."))
 
+    def test_rejoins_parenthetical_annotations_split_by_blank_lines(self) -> None:
+        content = '''"Vượt qua Tu sĩ (
+
+Việt Tu
+
+), vượt qua khuôn khổ võ học (
+
+Việt Võ
+
+) để đạt tới (
+
+Lục
+
+)!"
+'''
+        result = format_polished_content(content, {})
+        self.assertEqual(
+            result,
+            '"Vượt qua Tu sĩ (Việt Tu), vượt qua khuôn khổ võ học (Việt Võ) để đạt tới (Lục)!"',
+        )
+        self.assertNotIn("\n\n", result)
+
     def test_is_idempotent_for_clean_content(self) -> None:
         content = 'Hắn mở mắt. Căn phòng vẫn im lặng.\n\n"Ngươi đến rồi?"'
 
