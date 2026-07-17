@@ -562,7 +562,7 @@ def test_docln_style_reference_merge() -> None:
     rules = soft_prompt_rules_block("korean_cultivation")
     check(
         "reading-voice rules in soft prompt",
-        "Giọng văn khi đọc" in rules or "giọng đọc" in rules.lower() or "hệ Tinh" in rules,
+        "Giọng văn khi đọc" in rules or "giọng đọc" in rules.lower() or "hệ Tinh" in rules or "First-pass" in rules,
     )
 
     # Negative: DocLN opener / ART technique mop must NOT fire outside cultivation genres.
@@ -587,6 +587,47 @@ def test_docln_style_reference_merge() -> None:
         and "Luyện Khí Thất Tinh" in out_kc
         and "Núi Rồng" not in out_kc
         and bool(corr_kc),
+    )
+
+    # Reading-voice calque mop (detect↔fix alignment — pilot ch1 blockers)
+    calque_src = (
+        "Chúng ta vừa mới đang trên đường đi workshop. "
+        "Đúng vậy. Anh nói đúng vậy. Đúng vậy. Đúng vậy. "
+        "Điều đó không phải là điều dễ. Cậu đồ khốn, lái xe đúng cách đi! "
+        "Nhờ quan hệ nội bộ mà leo ghế. Việc đó không phải là vấn đề."
+    )
+    calque_out, calque_corr = apply_post_polish_deterministic_fixes(
+        calque_src, genre="korean_cultivation"
+    )
+    calque_issues = soft_voice_quality_issues(calque_out, genre="korean_cultivation")
+    blocking_calque = [
+        i
+        for i in calque_issues
+        if i.startswith(("stiff_prose:", "stiff_calque:"))
+        and "mày/tao" not in i
+    ]
+    check(
+        "calque mop clears pilot blockers",
+        "vừa mới đang" not in calque_out
+        and "workshop" not in calque_out.lower()
+        and "lái xe đúng cách" not in calque_out
+        and "quan hệ nội bộ" not in calque_out
+        and calque_out.count("Đúng vậy") < 3
+        and not any(
+            x in " ".join(blocking_calque)
+            for x in ("workshop", "vua_moi", "dung_vay_overuse", "lai_xe", "quan_he")
+        ),
+    )
+    if blocking_calque:
+        print(f"    leftover issues {blocking_calque} corr={calque_corr}")
+    # Natural "không phải là" alone must NOT block
+    natural = soft_voice_quality_issues(
+        "Điều đó không phải là vấn đề lớn đối với tôi.",
+        genre="korean_cultivation",
+    )
+    check(
+        "natural không phải là is not stiff_prose:khong_phai_la",
+        not any("khong_phai_la" in i for i in natural),
     )
 
     # stiff_openers merge: quay nhìn quanh…
@@ -726,6 +767,25 @@ def test_reading_voice_qa() -> None:
     check("dry_rhythm blocks by default", "dry_rhythm:low_breaks:8.0/1k" in blocking)
     check("dry_rhythm not only warning", "dry_rhythm:low_breaks:8.0/1k" not in warnings)
 
+    from soft_voice import detect_dung_vay_overuse
+
+    calque = "Đúng vậy. " * 5 + "Anh ta gật đầu."
+    dvy = detect_dung_vay_overuse(calque, genre="korean_cultivation")
+    check("dung_vay overuse detected", bool(dvy))
+    dvy_issues = soft_voice_quality_issues(calque, genre="korean_cultivation")
+    check("dung_vay in stiff_prose issues", any("dung_vay" in i for i in dvy_issues))
+
+    from compare_docln_regressor_style import _is_prose_chapter_entry
+
+    check("glossary TOC skipped", not _is_prose_chapter_entry("Chương 2", "https://docln.net/x/chuong-2"))
+    check(
+        "prose TOC kept",
+        _is_prose_chapter_entry(
+            "Chương 1 - Ngày đầu tiên",
+            "https://docln.net/x/chuong-01-tan-menh",
+        ),
+    )
+
     # Fingerprint stale guard: atomic helper returns None when expected text mismatches
     from story_pipeline_db.repository import update_chapter_polished_if_unchanged
     import inspect
@@ -739,6 +799,38 @@ def test_reading_voice_qa() -> None:
         "atomic polished update returns None on miss",
         "return dict(row) if row is not None else None" in src,
     )
+
+    from soft_voice import (
+        apply_reading_rhythm_breaks,
+        apply_post_polish_deterministic_fixes,
+        reading_voice_metrics,
+    )
+
+    wall = ("Đây là một đoạn tường thuật dài và khô. " * 35 + "\n") * 4
+    m0 = reading_voice_metrics(wall)
+    check("metrics reports low breaks on wall", float(m0["nl_per_1k"]) < 12.0)
+    fixed, corr = apply_reading_rhythm_breaks(wall, genre="korean_cultivation")
+    check("rhythm breaks applied on dry wall", bool(corr.get("reading_rhythm_breaks")))
+    m1 = reading_voice_metrics(fixed)
+    check("rhythm breaks raise nl/1k", float(m1["nl_per_1k"]) > float(m0["nl_per_1k"]))
+    check(
+        "postfix applies rhythm for dry text",
+        "reading_rhythm_breaks" in apply_post_polish_deterministic_fixes(wall, genre="korean_cultivation")[1],
+    )
+    mopped, mop_corr = apply_post_polish_deterministic_fixes(
+        "Những đòn kiếm đã được thực hiện hàng ngàn lần tuôn ra.",
+        genre="korean_cultivation",
+    )
+    check(
+        "được thực hiện mopped in postfix",
+        "đã luyện hàng ngàn lần" in mopped and bool(mop_corr),
+    )
+    for safe in (
+        "Cuộc kiểm tra đã được thực hiện trong im lặng.",
+        "Nghi lễ đã được thực hiện trước bình minh.",
+    ):
+        kept, _ = apply_post_polish_deterministic_fixes(safe, genre="korean_cultivation")
+        check(f"non-technique giữ nguyên: {safe[:24]}…", "đã được thực hiện" in kept)
 
 
 def main() -> int:

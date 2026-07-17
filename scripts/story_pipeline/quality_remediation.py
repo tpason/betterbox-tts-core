@@ -21,7 +21,7 @@ _SOFT_EDIT_PREFIXES = (
     "en_title_leak",
     "monologue_misquote",
 )
-_READING_VOICE_PREFIXES = ("stiff_prose", "dry_rhythm")
+_READING_VOICE_PREFIXES = ("stiff_prose", "dry_rhythm", "monologue_misquote")
 _SOFT_EDIT_JUDGE_SUBS = frozenset({"unnatural", "word_for_word"})
 
 # Issues that only need VI polish pass on existing translation.
@@ -218,10 +218,23 @@ def enqueue_soft_edit_chapter(
             for i in issues
             for p in _READING_VOICE_PREFIXES
         )
-        edit_mode = "prose_soften" if reading_voice else "stiff_paragraphs"
-        if reading_voice:
+        heavy_voice = any(
+            str(i).startswith("stiff_prose:dung_vay")
+            or str(i).startswith("stiff_prose:lai_xe")
+            or str(i).startswith("stiff_prose:workshop")
+            or str(i).startswith("monologue_misquote:")
+            for i in issues
+        )
+        if heavy_voice:
+            edit_mode = "voice_rewrite"
+            max_edit_ratio = float(os.environ.get("SOFT_EDIT_VOICE_REWRITE_RATIO", "0.25"))
+        elif reading_voice:
+            edit_mode = "prose_soften"
             max_edit_ratio = float(os.environ.get("SOFT_EDIT_PROSE_RATIO", "0.20"))
         else:
+            edit_mode = "stiff_paragraphs"
+            max_edit_ratio = float(os.environ.get("SOFT_EDIT_MAX_RATIO", "0.10"))
+        if reading_voice and edit_mode == "stiff_paragraphs":
             max_edit_ratio = float(os.environ.get("SOFT_EDIT_MAX_RATIO", "0.10"))
         fp = soft_edit_fingerprint(
             chapter_id=chapter_id,

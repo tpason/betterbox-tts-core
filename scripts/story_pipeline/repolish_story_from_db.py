@@ -413,6 +413,28 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
                     log(f"[SOFT_FIX] {soft_corr}")
             except Exception as exc:  # noqa: BLE001
                 log(f"[SOFT_FIX WARN] {exc}")
+            if getattr(args, "voice_rewrite", False) and polished_content:
+                try:
+                    import os
+
+                    os.environ.setdefault("NOVEL_VOICE_REWRITE", "1")
+                    from entity_placeholders import load_entities
+                    from novel_translation.voice_rewriter import rewrite_chapter_text
+
+                    entities = load_entities(genre=genre or "", story_id=story_id)
+                    polished_content, vr_warn = rewrite_chapter_text(
+                        polished_content,
+                        genre=genre or "",
+                        entities=entities or None,
+                        ollama_url=str(args.ollama_url),
+                        model=str(args.vi_model),
+                        timeout=int(args.ollama_timeout),
+                        num_ctx=int(args.num_ctx),
+                    )
+                    if vr_warn:
+                        log(f"[VOICE_REWRITE] warnings={vr_warn}")
+                except Exception as exc:  # noqa: BLE001
+                    log(f"[VOICE_REWRITE WARN] {exc}")
             # Model-loop paragraphs — same guard as polish_worker.save path
             try:
                 from polish_worker import _dedupe_repeated_paragraphs
@@ -467,6 +489,11 @@ def main() -> None:
 
     # Chế độ
     mode_group = parser.add_argument_group("chế độ xử lý")
+    mode_group.add_argument(
+        "--voice-rewrite",
+        action="store_true",
+        help="Sau polish: chạy novel voice_rewriter pass (cần Ollama; set NOVEL_VOICE_REWRITE=1).",
+    )
     mode_group.add_argument(
         "--source-vi",
         action="store_true",

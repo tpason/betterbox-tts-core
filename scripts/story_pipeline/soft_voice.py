@@ -184,6 +184,8 @@ def detect_stiff_style(text: str, genre: str = "") -> list[str]:
 
 
 # EN-shaped VI that reads dry even when glossary terms are correct.
+# Note: do NOT blanket-flag natural VI ("không phải là", single "Đúng vậy") —
+# overuse / stiff frames only (see detect_dung_vay_overuse + mop below).
 _STIFF_PROSE_RES: list[tuple[str, re.Pattern[str]]] = [
     ("viec_x_khong_phai", re.compile(r"Việc\s+.{8,80}\s+không phải là (?:điều|việc)", re.I)),
     ("dieu_do_khong_phai", re.compile(r"Điều đó không phải là (?:điều|việc) dễ", re.I)),
@@ -192,7 +194,22 @@ _STIFF_PROSE_RES: list[tuple[str, re.Pattern[str]]] = [
     ("toi_tu_hoi_lieu", re.compile(r"Tôi tự hỏi liệu mình có thể", re.I)),
     ("khien_dau_oc", re.compile(r"khiến đầu óc choáng váng", re.I)),
     ("dac_biet_khi_ket_hop", re.compile(r"đặc biệt khi kết hợp với việc", re.I)),
+    ("dung_cach", re.compile(r"\bđúng cách\b", re.I)),
+    ("workshop_leak", re.compile(r"\bworkshop\b", re.I)),
+    ("lai_xe_dung_cach", re.compile(r"\blái xe đúng cách\b", re.I)),
+    ("quan_he_noi_bo", re.compile(r"\bquan hệ nội bộ\b", re.I)),
+    ("vua_moi_dang", re.compile(r"vừa\s+mới\s+đang", re.I)),
 ]
+
+
+def detect_dung_vay_overuse(text: str, genre: str = "", *, threshold: int = 4) -> list[str]:
+    """Dry acknowledgement calque — 'Đúng vậy' overuse reads like EN 'That's right'."""
+    if not text or not genre_uses_soft_voice(genre):
+        return []
+    n = len(re.findall(r"\bĐúng vậy\b", text))
+    if n >= threshold:
+        return [f"overuse:{n}"]
+    return []
 
 
 def detect_stiff_prose(text: str, genre: str = "") -> list[str]:
@@ -213,20 +230,109 @@ def detect_dry_rhythm(text: str, genre: str = "") -> list[str]:
     body = text.strip()
     if len(body) < 1200:
         return []
+    m = reading_voice_metrics(body)
     labels: list[str] = []
-    nl_per_1k = body.count("\n") * 1000 / max(len(body), 1)
-    if nl_per_1k < 12.0:
-        labels.append(f"low_breaks:{nl_per_1k:.1f}/1k")
-    paras = [p.strip() for p in re.split(r"\n{2,}", body) if p.strip()]
-    if len(paras) >= 4:
-        avg = sum(len(p) for p in paras) / len(paras)
-        if avg >= 280:
-            labels.append(f"long_paras:{avg:.0f}")
-    # Dialogue / monologue markers sparse → dry wall of narration
-    quote_hits = len(re.findall(r'[\"“‘\'].{4,120}[\"”’\']', body))
-    if len(body) >= 4000 and quote_hits * 1000 / len(body) < 1.2:
-        labels.append(f"sparse_quotes:{quote_hits}")
+    if m["nl_per_1k"] < 12.0:
+        labels.append(f"low_breaks:{m['nl_per_1k']:.1f}/1k")
+    if m["para_count"] >= 4 and m["avg_para_len"] >= 280:
+        labels.append(f"long_paras:{m['avg_para_len']:.0f}")
+    if len(body) >= 4000 and m["quote_per_1k"] < 1.2:
+        labels.append(f"sparse_quotes:{m['quote_hits']}")
+    if m["avg_sent_len"] >= 95 and m["chars"] >= 2000:
+        labels.append(f"long_sentences:{m['avg_sent_len']:.0f}")
     return labels
+
+
+def reading_voice_metrics(text: str) -> dict[str, float | int]:
+    """Measurable reading-voice / rhythm stats for polish QA."""
+    body = (text or "").strip()
+    chars = len(body)
+    if not chars:
+        return {
+            "chars": 0,
+            "nl_per_1k": 0.0,
+            "avg_para_len": 0.0,
+            "para_count": 0,
+            "quote_hits": 0,
+            "quote_per_1k": 0.0,
+            "avg_sent_len": 0.0,
+            "short_line_per_1k": 0.0,
+        }
+    paras = [p.strip() for p in re.split(r"\n{2,}", body) if p.strip()]
+    lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
+    short_lines = sum(1 for ln in lines if 1 <= len(ln) <= 48)
+    quote_hits = len(re.findall(r'[\"“‘\'].{4,120}[\"”’\']', body))
+    # Sentence-ish splits on .!?… while keeping Vietnamese ellipsis as pause
+    sents = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", body) if s.strip()]
+    avg_sent = (sum(len(s) for s in sents) / len(sents)) if sents else float(chars)
+    avg_para = (sum(len(p) for p in paras) / len(paras)) if paras else float(chars)
+    return {
+        "chars": chars,
+        "nl_per_1k": round(body.count("\n") * 1000 / chars, 2),
+        "avg_para_len": round(avg_para, 1),
+        "para_count": len(paras),
+        "quote_hits": quote_hits,
+        "quote_per_1k": round(quote_hits * 1000 / chars, 2),
+        "avg_sent_len": round(avg_sent, 1),
+        "short_line_per_1k": round(short_lines * 1000 / chars, 2),
+    }
+
+
+def apply_reading_rhythm_breaks(
+    text: str,
+    *,
+    genre: str = "",
+    min_para: int = 220,
+    max_splits: int = 10,
+    target_nl_per_1k: float = 12.0,
+) -> tuple[str, dict[str, str]]:
+    """Deterministic paragraph breaks to soften dry reading rhythm (soft genres only)."""
+    if not text or not genre_uses_soft_voice(genre):
+        return text or "", {}
+    if not detect_dry_rhythm(text, genre=genre):
+        return text, {}
+
+    def _split_once(src: str, floor: int) -> tuple[str, int]:
+        parts = re.split(r"(\n{2,})", src)
+        out: list[str] = []
+        splits = 0
+        for i, p in enumerate(parts):
+            if i % 2 == 1 or len(p) < floor or splits >= max_splits:
+                out.append(p)
+                continue
+            mid = len(p) // 2
+            window = p[max(0, mid - 140) : mid + 140]
+            m = re.search(r'[.!?]["”\']?\s+', window)
+            if not m:
+                out.append(p)
+                continue
+            cut = max(0, mid - 140) + m.end()
+            left, right = p[:cut].rstrip(), p[cut:].lstrip()
+            if len(left) < 80 or len(right) < 80:
+                out.append(p)
+                continue
+            out.append(left + "\n\n" + right)
+            splits += 1
+        return "".join(out), splits
+
+    out = text
+    total = 0
+    floor = min_para
+    for _ in range(6):
+        m = reading_voice_metrics(out)
+        if float(m["nl_per_1k"]) >= target_nl_per_1k and not detect_dry_rhythm(out, genre=genre):
+            break
+        out2, n = _split_once(out, floor)
+        if n == 0:
+            floor = max(160, floor - 40)
+            out2, n = _split_once(out, floor)
+            if n == 0:
+                break
+        out = out2
+        total += n
+    if total == 0 or out == text:
+        return text, {}
+    return out, {"reading_rhythm_breaks": f"×{total}"}
 
 
 _EYEBROW_MAY_RE = re.compile(
@@ -411,6 +517,81 @@ def apply_monologue_quote_fixes(text: str, *, genre: str = "") -> tuple[str, dic
     return out, {"monologue_quotes": f"×{n_fix}"}
 
 
+def apply_reading_voice_calque_fixes(
+    text: str,
+    *,
+    genre: str = "",
+) -> tuple[str, dict[str, str]]:
+    """Deterministic mop for reading-voice calques that detectors block.
+
+    Keeps detect↔fix aligned so QUALITY_BLOCK_READING_VOICE does not fail
+    on surfaces we already know how to rewrite without an LLM.
+
+    Scoped to korean_cultivation* (Regressor / ART) — not western_fantasy.
+    """
+    genre_parts = {p.strip() for p in (genre or "").strip().lower().split(",") if p.strip()}
+    if not text or not (
+        genre_parts
+        & {
+            "korean_cultivation",
+            "korean_cultivation_regressor",
+        }
+    ):
+        return text or "", {}
+    out = text
+    corr: dict[str, str] = {}
+
+    # "were just on our way" / progressive calque
+    if re.search(r"vừa\s+mới\s+đang", out, flags=re.I):
+        out, n = re.subn(r"vừa\s+mới\s+đang", "đang", out, flags=re.I)
+        if n:
+            corr["vừa mới đang"] = "đang"
+
+    # EN office loanword — keep meaning, drop English token (avoid "buổi buổi …")
+    if re.search(r"\bworkshop\b", out, flags=re.I):
+        out2 = re.sub(r"\bbuổi\s+workshop\b", "buổi tập huấn", out, flags=re.I)
+        out2 = re.sub(r"\bđi\s+workshop\b", "đi tập huấn", out2, flags=re.I)
+        out2 = re.sub(r"\bworkshop\b", "buổi tập huấn", out2, flags=re.I)
+        out2 = re.sub(r"buổi\s+buổi tập huấn", "buổi tập huấn", out2, flags=re.I)
+        if out2 != out:
+            corr["workshop"] = "buổi tập huấn / đi tập huấn"
+            out = out2
+
+    # Hostile driving calque
+    if re.search(r"\blái xe đúng cách\b", out, flags=re.I):
+        out, n = re.subn(r"\blái xe đúng cách\b", "lái xe kiểu gì", out, flags=re.I)
+        if n:
+            corr["lái xe đúng cách"] = "lái xe kiểu gì"
+
+    # Nepotism calque
+    if re.search(r"\bquan hệ nội bộ\b", out, flags=re.I):
+        out, n = re.subn(r"\bquan hệ nội bộ\b", "quan hệ", out, flags=re.I)
+        if n:
+            corr["quan hệ nội bộ"] = "quan hệ"
+
+    # Stiff "is not a … thing"
+    if re.search(r"\bkhông phải là (?:điều|việc)\b", out, flags=re.I):
+        out, n = re.subn(r"\bkhông phải là (điều|việc)\b", r"không phải \1", out, flags=re.I)
+        if n:
+            corr["không phải là điều/việc"] = "không phải …"
+
+    # "That's right" overuse — keep first, mop the rest
+    matches = list(re.finditer(r"\bĐúng vậy\b", out))
+    if len(matches) >= 3:
+        alts = ("Ừ", "Đúng", "Phải", "Ừ nhỉ")
+        parts: list[str] = []
+        last = 0
+        for i, m in enumerate(matches):
+            parts.append(out[last : m.start()])
+            parts.append(m.group(0) if i == 0 else alts[(i - 1) % len(alts)])
+            last = m.end()
+        parts.append(out[last:])
+        out = "".join(parts)
+        corr["Đúng vậy overuse"] = f"mopped {len(matches) - 1}"
+
+    return out, corr
+
+
 def apply_post_polish_deterministic_fixes(
     text: str,
     *,
@@ -425,11 +606,15 @@ def apply_post_polish_deterministic_fixes(
     out, corr = apply_en_office_title_fixes(text)
     out2, corr2 = apply_soft_surface_fixes(out, genre=genre)
     corr.update(corr2)
-    out3, corr3 = apply_rough_pronoun_artifact_fixes(out2)
+    out_c, corr_c = apply_reading_voice_calque_fixes(out2, genre=genre)
+    corr.update(corr_c)
+    out3, corr3 = apply_rough_pronoun_artifact_fixes(out_c)
     corr.update(corr3)
     out4, corr4 = apply_monologue_quote_fixes(out3, genre=genre)
     corr.update(corr4)
-    out2 = out4
+    out5, corr5 = apply_reading_rhythm_breaks(out4, genre=genre)
+    corr.update(corr5)
+    out2 = out5
     prof = (profile or "").strip()
     if not prof:
         # Genre may be comma-joined; pick first matching cultivation tag.
@@ -467,6 +652,8 @@ def soft_voice_quality_issues(text: str, genre: str = "") -> list[str]:
         issues.append(f"stiff_style:{label}")
     for label in detect_stiff_prose(text, genre=genre):
         issues.append(f"stiff_prose:{label}")
+    for label in detect_dung_vay_overuse(text, genre=genre):
+        issues.append(f"stiff_prose:dung_vay_{label}")
     for label in detect_dry_rhythm(text, genre=genre):
         issues.append(f"dry_rhythm:{label}")
     mono = detect_monologue_misquotes(text)

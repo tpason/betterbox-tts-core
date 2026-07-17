@@ -42,6 +42,7 @@ from .patcher import apply_patches, render_patch_report
 from .polisher import run_polisher
 from .qa import (
     QAReport,
+    drop_stale_cjk_leakage,
     drop_violations_fixed_in_lines,
     merge_qa_reports,
     run_deterministic_qa,
@@ -115,11 +116,15 @@ class PipelineConfig:
     skip_final_qa: bool = False
     skip_polish: bool = False
     skip_tar_revise: bool = False
+    skip_voice_rewrite: bool = False
     tar_max_iterations: int = 2
     timeout_tar_revise: int = 180
     max_chunks: int = 0
     source_language: str = ""
     repair_hints: str = ""
+    # Phase B: NovelTrans-style entity lock (filled by translate_chapter when env on)
+    entities: list[Any] = field(default_factory=list)
+    use_entity_placeholders: bool | None = None  # None → read ENTITY_PLACEHOLDERS env
 
     def __post_init__(self) -> None:
         base = (self.model or "qwen3:14b").strip()
@@ -246,11 +251,56 @@ def collect_pipeline_blocking_issues(result: PipelineResult) -> list[str]:
 # Per-chunk processing
 # ---------------------------------------------------------------------------
 
+def _entity_ph_wanted(cfg: PipelineConfig) -> bool:
+    if cfg.use_entity_placeholders is not None:
+        return bool(cfg.use_entity_placeholders) and bool(cfg.entities)
+    try:
+        from scripts.story_pipeline.entity_placeholders import entity_placeholders_enabled
+    except ImportError:
+        from entity_placeholders import entity_placeholders_enabled  # type: ignore
+    return entity_placeholders_enabled() and bool(cfg.entities)
+
+
 def _process_chunk(
     chunk: Chunk,
     ctx: StoryContext,
     cfg: PipelineConfig,
     chapter_number: int,
+) -> ChunkResult:
+    """Process one chunk; retry once without entity placeholders if restore fails."""
+    want_ph = _entity_ph_wanted(cfg)
+    snap = [s.text for s in chunk.segments]
+    cr = _process_chunk_body(
+        chunk, ctx, cfg, chapter_number, use_placeholders=want_ph,
+    )
+    # Only hard-retry when residuals remain or priority targets truly missing —
+    # not on count mismatches where scrub/target-accept already succeeded.
+    hard = [
+        w for w in cr.polish_warnings
+        if "entity_placeholder_residual" in str(w)
+        or "entity_placeholder_missing_target" in str(w)
+    ]
+    if want_ph and hard:
+        log.warning(
+            "[ENTITY] chunk=%s hard placeholder issues → retry without placeholders: %s",
+            chunk.chunk_id, hard[:4],
+        )
+        for seg, text in zip(chunk.segments, snap):
+            seg.text = text
+        cr = _process_chunk_body(
+            chunk, ctx, cfg, chapter_number, use_placeholders=False,
+        )
+        cr.polish_warnings = list(cr.polish_warnings) + ["entity_placeholder_retry_without"]
+    return cr
+
+
+def _process_chunk_body(
+    chunk: Chunk,
+    ctx: StoryContext,
+    cfg: PipelineConfig,
+    chapter_number: int,
+    *,
+    use_placeholders: bool,
 ) -> ChunkResult:
     t0 = time.monotonic()
     resolution: dict[str, Any] = {
@@ -262,7 +312,7 @@ def _process_chunk(
         "ambiguous_refs": [],
     }
 
-    # Step 2: Resolver (only for medium/high-risk chunks)
+    # Step 2: Resolver (only for medium/high-risk chunks) — before masking names
     if chunk.risk in cfg.resolver_risks:
         log.info("[RESOLVER] chunk=%s risk=%s", chunk.chunk_id, chunk.risk)
         resolution = run_resolver(
@@ -279,6 +329,23 @@ def _process_chunk(
         chunk = apply_resolution_to_chunk(chunk, resolution)
     else:
         log.debug("[RESOLVER] chunk=%s risk=%s → skipped (low-risk)", chunk.chunk_id, chunk.risk)
+
+    session_tr = None
+    if use_placeholders and cfg.entities:
+        try:
+            from scripts.story_pipeline.entity_placeholders import (
+                apply_placeholders_to_chunk_segments,
+            )
+        except ImportError:
+            from entity_placeholders import apply_placeholders_to_chunk_segments  # type: ignore
+        session_tr = apply_placeholders_to_chunk_segments(
+            chunk.segments, cfg.entities, mode="translate",
+        )
+        if session_tr.active:
+            log.info(
+                "[ENTITY] chunk=%s masked translate ids=%s",
+                chunk.chunk_id, sorted(session_tr.counts_in),
+            )
 
     # Step 3: Translator
     src_len = sum(len(s.text) for s in chunk.segments)
@@ -302,6 +369,18 @@ def _process_chunk(
         _maybe_unload_model(cfg.ollama_url, _model_for_translate(cfg))
 
     lines = translation.get("lines") or []
+    polish_warnings: list[str] = []
+
+    if session_tr is not None and session_tr.active:
+        try:
+            from scripts.story_pipeline.entity_placeholders import restore_vi_lines
+        except ImportError:
+            from entity_placeholders import restore_vi_lines  # type: ignore
+        lines, rep = restore_vi_lines(lines, session_tr)
+        translation["lines"] = lines
+        if not rep.ok:
+            polish_warnings.extend(rep.issues)
+            log.warning("[ENTITY] translate restore issues: %s", rep.issues)
 
     # Step 4: QA — deterministic always, LLM for high-risk
     det_report = run_deterministic_qa(chunk, translation, resolution, ctx)
@@ -334,11 +413,23 @@ def _process_chunk(
             chunk.chunk_id, len(unapplied),
         )
 
-    # Step 6: Polisher
-    polish_warnings: list[str] = []
+    # Step 6: Polisher (optional VI-side entity mask)
+    session_pl = None
+    if use_placeholders and cfg.entities and lines:
+        try:
+            from scripts.story_pipeline.entity_placeholders import apply_placeholders_to_vi_lines
+        except ImportError:
+            from entity_placeholders import apply_placeholders_to_vi_lines  # type: ignore
+        session_pl = apply_placeholders_to_vi_lines(lines, cfg.entities, mode="polish")
+        if session_pl.active:
+            log.info(
+                "[ENTITY] chunk=%s masked polish ids=%s",
+                chunk.chunk_id, sorted(session_pl.counts_in),
+            )
+
     if not cfg.skip_polish:
         log.info("[POLISH] chunk=%s", chunk.chunk_id)
-        lines, polish_warnings = run_polisher(
+        lines, pw = run_polisher(
             chunk=chunk,
             translation_lines=lines,
             ctx=ctx,
@@ -349,8 +440,9 @@ def _process_chunk(
             keep_alive=cfg.keep_alive,
             ctx_tracker=cfg.ctx_tracker,
         )
-        if polish_warnings:
-            log.warning("[POLISH WARN] chunk=%s: %s", chunk.chunk_id, polish_warnings)
+        polish_warnings = list(polish_warnings) + list(pw)
+        if pw:
+            log.warning("[POLISH WARN] chunk=%s: %s", chunk.chunk_id, pw)
 
     # Step 6.5: TAR — constraint scan + deterministic fix + targeted LLM revise
     if not cfg.skip_tar_revise and lines:
@@ -373,6 +465,66 @@ def _process_chunk(
         lines = tar.lines
         if tar.warnings:
             polish_warnings = list(polish_warnings) + tar.warnings
+
+    if session_pl is not None and session_pl.active:
+        try:
+            from scripts.story_pipeline.entity_placeholders import (
+                merge_sessions,
+                restore_vi_lines,
+            )
+        except ImportError:
+            from entity_placeholders import merge_sessions, restore_vi_lines  # type: ignore
+        # Include translate session targets so any leftover translate tokens still restore.
+        restore_sess = merge_sessions(session_tr, session_pl)
+        lines, rep = restore_vi_lines(lines, restore_sess)
+        if not rep.ok:
+            polish_warnings.extend(rep.issues)
+            log.warning("[ENTITY] polish restore issues: %s", rep.issues)
+
+    # Force-scrub any leftover __ENT_* using full entity map (avoids false retry)
+    try:
+        from scripts.story_pipeline.entity_placeholders import (
+            residual_placeholders,
+            save_blocking_placeholder_issues,
+            scrub_lines_entity_residuals,
+        )
+    except ImportError:
+        from entity_placeholders import (  # type: ignore
+            residual_placeholders,
+            save_blocking_placeholder_issues,
+            scrub_lines_entity_residuals,
+        )
+    id_map: dict[str, str] = {}
+    for sess in (session_tr, session_pl):
+        if sess is not None:
+            id_map.update(sess.id_to_target)
+    lines, unresolved = scrub_lines_entity_residuals(
+        lines, cfg.entities if use_placeholders else None, id_to_target=id_map
+    )
+    if unresolved:
+        msg = f"entity_placeholder_residual:unmapped:{','.join(unresolved[:8])}"
+        polish_warnings.append(msg)
+        log.warning("[ENTITY] unmapped residual ids=%s chunk=%s", unresolved, chunk.chunk_id)
+
+    joined = "\n".join(str(x.get("text_vi") or x.get("text") or "") for x in lines)
+    for issue in save_blocking_placeholder_issues(joined):
+        if issue not in polish_warnings:
+            polish_warnings.append(issue)
+    if residual_placeholders(joined):
+        log.warning("[ENTITY] residual placeholders remain in chunk=%s", chunk.chunk_id)
+    else:
+        # Scrub cleared residuals — drop residual warnings so we don't needless retry
+        polish_warnings = [
+            w for w in polish_warnings
+            if "entity_placeholder_residual" not in str(w)
+            or "unmapped" in str(w)
+        ]
+
+    # TAR/polish may have fixed CJK/glossary after Step-4 QA — refresh blocking flags.
+    drop_violations_fixed_in_lines(qa_report, lines)
+    n_cjk = drop_stale_cjk_leakage(qa_report, lines)
+    if n_cjk:
+        log.info("[QA] cleared %d stale cjk_leakage after TAR/polish chunk=%s", n_cjk, chunk.chunk_id)
 
     return ChunkResult(
         chunk_id=chunk.chunk_id,
@@ -431,6 +583,43 @@ def translate_chapter(
         memory_dir=memory_dir,
         char_map_raw=char_map_raw,
     )
+
+    # Phase B: load lockable entities when ENTITY_PLACEHOLDERS=1
+    try:
+        from scripts.story_pipeline.entity_placeholders import (
+            entity_placeholders_enabled,
+            load_entities,
+        )
+
+        want = (
+            cfg.use_entity_placeholders
+            if cfg.use_entity_placeholders is not None
+            else entity_placeholders_enabled()
+        )
+        if want:
+            gloss_items = [
+                {
+                    "id": (g.source or g.target_vi or ""),
+                    "target_vi": g.target_vi,
+                    "source_surfaces": list(g.all_sources),
+                    "aliases_vi": list(g.aliases),
+                    "priority": True if (g.priority or g.do_not_translate) else False,
+                    "notes": g.notes,
+                }
+                for g in ctx.glossary
+                if g.target_vi and (g.priority or g.do_not_translate)
+            ]
+            cfg.entities = load_entities(
+                genre=genre,
+                story_id=story_id,
+                glossary_items=gloss_items,
+            )
+            log.info(
+                "[ENTITY] story=%s entities=%d placeholders_enabled=%s",
+                slug, len(cfg.entities), want,
+            )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("[ENTITY] load failed (continuing without): %s", exc)
 
     # Build surface→key map so Chunk.active_characters stores keys (not display names).
     # StoryContext.relevant_relationships() matches on keys — without this, relationship
@@ -527,6 +716,30 @@ def translate_chapter(
         all_lines.extend(cr.polished_lines)
     polished_text = reconstruct_text(all_lines, segment_kinds=segment_kinds)
 
+    # Step 6b: chapter-level voice rewrite (unconstrained paraphrase)
+    voice_rewrite_warnings: list[str] = []
+    if polished_text and not cfg.skip_voice_rewrite:
+        try:
+            from .voice_rewriter import rewrite_chapter_text, voice_rewrite_enabled
+
+            if voice_rewrite_enabled():
+                log.info("[VOICE_REWRITE] ch=%d running chapter voice pass…", chapter_number)
+                polished_text, voice_rewrite_warnings = rewrite_chapter_text(
+                    polished_text,
+                    genre=ctx.genre,
+                    entities=cfg.entities or None,
+                    ollama_url=cfg.ollama_url,
+                    model=_model_for_polish(cfg),
+                    timeout=max(cfg.timeout_polisher, 600),
+                    num_ctx=cfg.num_ctx_polisher,
+                    keep_alive=cfg.keep_alive,
+                    author_voice_block=(ctx.author_voice_block or ""),
+                )
+                if voice_rewrite_warnings:
+                    log.warning("[VOICE_REWRITE] warnings=%s", voice_rewrite_warnings)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("[VOICE_REWRITE] skipped: %s", exc)
+
     final_quality_blocking: list[str] = []
     final_quality_warnings: list[str] = []
     if polished_text:
@@ -566,6 +779,17 @@ def translate_chapter(
         except Exception as exc:  # noqa: BLE001
             log.warning("[FINAL_QUALITY] soft_voice auto-fix error: %s", exc)
 
+        try:
+            from scripts.story_pipeline.check_translation_quality import (
+                dedupe_polished_repeats,
+            )
+
+            polished_text, n_dedupe = dedupe_polished_repeats(polished_text)
+            if n_dedupe:
+                log.info("[FINAL_QUALITY] deduped %d repeated paragraph(s)", n_dedupe)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("[FINAL_QUALITY] dedupe error: %s", exc)
+
         source_for_quality = "\n\n".join(chunk.source_text for chunk in chunks_to_process)
         try:
             from scripts.story_pipeline.term_alignment_check import apply_term_alignment_auto_fixes
@@ -577,6 +801,23 @@ def translate_chapter(
                 log.info("[FINAL_QUALITY] auto-fixed %d term-alignment surfaces", n_ta)
         except Exception as exc:  # noqa: BLE001
             log.warning("[FINAL_QUALITY] term_alignment auto-fix error: %s", exc)
+
+        # Safe only: strip source-script parentheticals like `Đoạn Sơn (斷岳劍法)`.
+        # Do NOT blank all CJK — that would hide genuinely untranslated blocks
+        # before cjk_not_translated can block save.
+        try:
+            from scripts.story_pipeline.novel_translation.tar_revise import (
+                strip_cjk_parentheticals,
+            )
+
+            polished_text, n_cjk_paren = strip_cjk_parentheticals(polished_text)
+            if n_cjk_paren:
+                log.info(
+                    "[FINAL_QUALITY] stripped %d source-script parenthetical(s)",
+                    n_cjk_paren,
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("[FINAL_QUALITY] CJK parenthetical strip error: %s", exc)
 
         final_quality_blocking, final_quality_warnings = run_full_quality_check(
             polished_text,

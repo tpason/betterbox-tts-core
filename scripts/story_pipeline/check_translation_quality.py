@@ -94,6 +94,7 @@ BLOCKING_QUALITY_ISSUES: frozenset[str] = frozenset({
 _READING_VOICE_BLOCKING_PREFIXES = (
     "stiff_prose",
     "dry_rhythm",
+    "monologue_misquote",
 )
 
 # Promoted via split_blocking_warnings when QUALITY_BLOCK_COMPLETENESS=1 (default).

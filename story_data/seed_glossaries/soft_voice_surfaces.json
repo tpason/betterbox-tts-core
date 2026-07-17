@@ -1,6 +1,6 @@
 {
-  "version": 40,
-  "description": "Code-owned soft-voice surfaces — bypass glossary overbroad filter. v40: reading-voice (giọng văn khi đọc) QA + prose_soften.",
+  "version": 44,
+  "description": "Code-owned soft-voice surfaces. v44: reading-voice calque mop (workshop, vừa mới đang bare, lái xe đúng cách).",
   "genres": [
     "korean_cultivation",
     "korean_cultivation_regressor",
@@ -3725,6 +3725,54 @@
       ]
     },
     {
+      "from": "vừa mới đang",
+      "to": "đang",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "buổi workshop",
+      "to": "buổi tập huấn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đi workshop",
+      "to": "đi tập huấn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "workshop",
+      "to": "tập huấn",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "lái xe đúng cách",
+      "to": "lái xe kiểu gì",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "quan hệ nội bộ",
+      "to": "quan hệ",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
       "from": "Tôi không khỏi sốc",
       "to": "Tôi giật mình",
       "genres": [
@@ -3735,6 +3783,22 @@
     {
       "from": "không khỏi sốc",
       "to": "giật mình",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đã được thực hiện hàng ngàn lần",
+      "to": "đã luyện hàng ngàn lần",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "đòn kiếm đã được thực hiện",
+      "to": "đòn kiếm đã luyện",
       "genres": [
         "korean_cultivation",
         "korean_cultivation_regressor"
@@ -3927,6 +3991,34 @@
     {
       "from": "Supreme Deity",
       "to": "Tối Thượng Thần",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "một cách chậm rãi",
+      "to": "chậm rãi"
+    },
+    {
+      "from": "một cách có hạn",
+      "to": "có hạn"
+    },
+    {
+      "from": "một cách hài hước",
+      "to": "hài hước"
+    },
+    {
+      "from": "cùng một động tác 500 lần",
+      "to": "cùng một động tác năm trăm lần",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
+    {
+      "from": "Việc sản xuất thuốc men và độc dược không phải là điều một người phàm tục có thể cống hiến cho một tu sĩ.",
+      "to": "Sản xuất thuốc men và độc dược không phải việc người phàm tục có thể cống hiến cho tu sĩ.",
       "genres": [
         "korean_cultivation",
         "korean_cultivation_regressor"
@@ -4284,7 +4376,14 @@
     }
   ],
   "prompt_rules_vi": [
-    "Giọng văn khi đọc phải mềm, mượt — tránh câu dịch máy khô cứng, tường thuật EN-dày.",
+    "Giọng văn khi đọc phải mềm, mượt, sống — tránh câu dịch máy khô cứng, tường thuật EN-dày; ưu tiên nhịp ngắn–dài xen kẽ.",
+    {
+      "text": "First-pass polish: viết lại câu cứng thành tiếng Việt đời (không chỉ mop 1–2 từ); giữ nghĩa/sự kiện/thuật ngữ; thoại nghe nói được; nội tâm không nhầm thoại.",
+      "genres": [
+        "korean_cultivation",
+        "korean_cultivation_regressor"
+      ]
+    },
     {
       "text": "Regressor/tu tiên Korea: dùng hồi quy cho regression (KHÔNG hồi phục healing, KHÔNG trọng sinh). KHÔNG đổi Triệu Hồi/triệu hồi (summon) thành hồi quy — khác nghĩa.",
       "genres": [
@@ -4301,7 +4400,7 @@
     },
     "Lời thoại thù địch số nhiều (khi thật sự thô lỗ): bọn mày (KHÔNG các mày) — đừng dùng mặc định với bạn/hyung.",
     "Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — KHÔNG để nguyên tiếng Anh.",
-    "Tránh calque: hỗn loạn âm thanh→tiếng ồn hỗn độn; gò má lại→nhíu mày; quốc gia nhân thế→quốc gia phàm nhân; mua lòng→lấy lòng.",
+    "Tránh calque: hỗn loạn âm thanh→tiếng ồn hỗn độn; gò má lại→nhíu mày; quốc gia nhân thế→quốc gia phàm nhân; mua lòng→lấy lòng; đã được thực hiện (võ/chiêu)→đã luyện/đã thi triển.",
     "Tránh lạm dụng 'một cách + tính từ' khi có thể viết ngắn hơn.",
     "Tránh cấu trúc EN cứng khi đọc: 'Việc X không phải là điều…', 'Tôi tự hỏi liệu…', phụ ngữ dài — cắt câu, viết đời hơn.",
     {
@@ -4340,5 +4439,5 @@
       ]
     }
   ],
-  "updated_at": "2026-07-16T02:30:00+00:00"
+  "updated_at": "2026-07-16T07:02:24.382290+00:00"
 }

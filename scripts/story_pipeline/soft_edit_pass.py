@@ -1301,6 +1301,46 @@ def process_soft_edit_for_chapter(
             else _env_truthy("SOFT_EDIT_FORCE_CHAPTER")
         )
         result = escalate_soft_edit_text(polished, force_chapter=fc, **run_kwargs)
+    elif mode == "voice_rewrite":
+        from difflib import SequenceMatcher
+
+        from novel_translation.voice_rewriter import rewrite_chapter_text
+
+        entities: list[Any] = []
+        try:
+            from entity_placeholders import entity_placeholders_enabled, load_entities
+
+            if entity_placeholders_enabled():
+                entities = load_entities(genre=genre, story_id=story_id)
+        except Exception:
+            entities = []
+
+        rewritten, vr_warn = rewrite_chapter_text(
+            polished,
+            genre=genre,
+            entities=entities or None,
+            ollama_url=ollama_url,
+            model=model,
+            timeout=max(timeout, 600),
+            num_ctx=num_ctx,
+            temperature=max(0.22, temperature),
+            keep_alive=keep_alive,
+            max_edit_ratio=max(max_edit_ratio, 0.25),
+            author_voice_block=vtext,
+        )
+        edit_ratio = 1.0 - SequenceMatcher(None, polished, rewritten).ratio()
+        status = "ok" if rewritten.strip() and rewritten != polished else "skip"
+        if edit_ratio > max(max_edit_ratio, 0.25):
+            status = "reject"
+            rewritten = polished
+            edit_ratio = 0.0
+        result = {
+            "status": status,
+            "text": rewritten,
+            "edit_ratio": round(edit_ratio, 4),
+            "voice_rewrite_warnings": vr_warn,
+            "reason": "" if status == "ok" else "voice_rewrite_no_change_or_over_ratio",
+        }
     elif mode == "stiff_paragraphs":
         result = soft_edit_stiff_paragraphs_only(polished, **run_kwargs)
     else:

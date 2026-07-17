@@ -153,6 +153,17 @@ def run_translator(
     messages = _build_translator_prompt(
         chunk, ctx, resolution, current_chapter, repair_hints=repair_hints,
     )
+    try:
+        from .voice_rewriter import translate_voice_draft_enabled
+        from .translator_voice import _SYSTEM_TRANSLATOR_VOICE_DRAFT
+
+        if translate_voice_draft_enabled():
+            messages[0] = {
+                "role": "system",
+                "content": _SYSTEM_TRANSLATOR_VOICE_DRAFT,
+            }
+    except Exception:
+        pass
 
     payload = {
         "model": model,

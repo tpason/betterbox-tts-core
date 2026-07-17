@@ -39,6 +39,25 @@ from soft_voice import (  # noqa: E402
 REGRESSOR_STORY_ID = "1a1af87a-e85e-476f-87b7-1aeac2dadb1d"
 DOCLN_STORY_URL = "https://docln.net/ai-dich/23471-hoi-quy-tu-tien-truyen"
 _CHUONG_RE = re.compile(r"(?i)chương\s*0*(\d+)")
+# DocLN TOC may list glossary/extras as bare "Chương N" before real prose chapters.
+_GLOSSARY_TITLE_RE = re.compile(r"(?i)^chương\s*\d+\s*$")
+
+
+def _is_prose_chapter_entry(title: str, url: str) -> bool:
+    """Skip glossary/ARC-only TOC rows that are not story prose."""
+    title = (title or "").strip()
+    url_l = (url or "").lower()
+    if not title and not url:
+        return False
+    if not (_CHUONG_RE.search(title) or _CHUONG_RE.search(url)):
+        return False
+    if _GLOSSARY_TITLE_RE.match(title):
+        return False
+    if "thuật ngữ" in title.lower() or "thuat-ngu" in url_l:
+        return False
+    if re.search(r"(?i)\bthuật ngữ\b", title):
+        return False
+    return True
 
 PAIRWISE_PROMPT = """/no_think
 Bạn là biên tập LN Việt. Hai bản (A/B) dịch CÙNG một đoạn từ raw EN của truyện hồi quy tu chân.
@@ -70,7 +89,7 @@ def load_docln_chapter_url_map(
     DocLN title numbers skip (e.g. 11→13). Prefer 1-based order among TOC
     entries whose title/URL looks like ``Chương N`` (excludes glossary extras).
     """
-    cache = _cache_dir() / "docln_23471_url_map_by_index.json"
+    cache = _cache_dir() / "docln_23471_url_map_v2.json"
     if cache.is_file() and not force:
         try:
             data = json.loads(cache.read_text(encoding="utf-8"))
@@ -87,7 +106,7 @@ def load_docln_chapter_url_map(
         url = str(ch.get("url") or "")
         if not url:
             continue
-        if not (_CHUONG_RE.search(title) or _CHUONG_RE.search(url)):
+        if not _is_prose_chapter_entry(title, url):
             continue
         # Skip duplicate re-uploads of same path.
         if ordered and ordered[-1] == url:
@@ -112,10 +131,15 @@ def fetch_docln_chapter(
     url = url_map.get(chapter_number)
     if not url:
         raise KeyError(f"No DocLN URL for chapter {chapter_number}")
-    # Cache by BB index (stable across DocLN title skips).
-    cache = _cache_dir() / f"docln_bbch{chapter_number:04d}.txt"
+    import hashlib
+
+    url_key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
+    cache = _cache_dir() / f"docln_url_{url_key}.txt"
     if cache.is_file() and cache.stat().st_size > 80:
-        return cache.read_text(encoding="utf-8")
+        cached = cache.read_text(encoding="utf-8")
+        # Invalidate stale glossary pages cached before prose-map fix (2026-07-16).
+        if "Các thuật ngữ" not in cached[:1200] and "Tu Tiên (수선" not in cached[:1200]:
+            return cached
     if sleep_s > 0:
         time.sleep(sleep_s)
     text = fetch_chapter_text(url)

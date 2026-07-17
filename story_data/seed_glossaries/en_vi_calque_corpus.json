@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "updated_at": "2026-07-16",
+  "notes": "Measured EN→VI calques from Regressor ch1–40 vs DocLN reference. Used in translator/voice_rewriter prompts.",
+  "patterns": [
+    {
+      "id": "drive_properly",
+      "en": "drive properly",
+      "bad_vi": "lái xe đúng cách",
+      "good_vi": "lái xe kiểu gì / lái xe thế nào",
+      "context": "hostile dialogue"
+    },
+    {
+      "id": "couldnt_help_but",
+      "en": "couldn't help but",
+      "bad_vi": "không khỏi / Tôi không khỏi",
+      "good_vi": "giật mình / bảo sao không giật mình"
+    },
+    {
+      "id": "thats_right",
+      "en": "that's right / indeed",
+      "bad_vi": "Đúng vậy",
+      "good_vi": "Ừ / Đúng / Phải / Ừ nhỉ"
+    },
+    {
+      "id": "not_a_thing",
+      "en": "is not a ... thing",
+      "bad_vi": "không phải là điều/việc",
+      "good_vi": "không dễ / chẳng đơn giản / khó mà"
+    },
+    {
+      "id": "nepotism",
+      "en": "through nepotism / connections",
+      "bad_vi": "nhờ quan hệ nội bộ",
+      "good_vi": "nhờ dù lượn / nhờ quan hệ / leo lên được ghế"
+    },
+    {
+      "id": "startled",
+      "en": "startled / shocked",
+      "bad_vi": "hơi sốc / choáng váng",
+      "good_vi": "giật mình / sững người"
+    },
+    {
+      "id": "on_the_way_to",
+      "en": "we were on our way to",
+      "bad_vi": "Chúng ta vừa mới đang trên đường",
+      "good_vi": "Đang yên đang lành trên đường / đang đi"
+    },
+    {
+      "id": "in_order_to",
+      "en": "in order to",
+      "bad_vi": "để có thể / nhằm mục đích",
+      "good_vi": "để / cho"
+    },
+    {
+      "id": "with_the_attitude",
+      "en": "with the attitude of",
+      "bad_vi": "với tư cách là",
+      "good_vi": "là / với vai"
+    },
+    {
+      "id": "win_favor",
+      "en": "win favor / curry favor",
+      "bad_vi": "lấy lòng",
+      "good_vi": "chiều lòng / làm hài lòng"
+    }
+  ]
+}
