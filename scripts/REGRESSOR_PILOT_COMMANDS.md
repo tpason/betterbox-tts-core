@@ -1,234 +1,337 @@
-# Regressor pilot — command line
+# Regressor — follow & run (CLI playbook)
 
-Story: **A Regressor's Tale of Cultivation**  
-`story_id`: `1a1af87a-e85e-476f-87b7-1aeac2dadb1d`
+Cheat sheet để session sau chỉ cần copy-paste.
+
+| | |
+|---|---|
+| **Story** | A Regressor’s Tale of Cultivation |
+| **story_id** | `1a1af87a-e85e-476f-87b7-1aeac2dadb1d` |
+| **Genre** | `korean_cultivation` |
+| **Mode hiện tại** | **bulk** polish ch11→862 (monitor-only verify) |
+| **Logs** | `/tmp/betterbox-regressor/` |
+| **Quality stack (agents)** | **`STORY_PIPELINE_QUALITY_CONTEXT.md`** — env, modules, log markers, policy locks |
+| **Live status** | `.agent/STATUS.md` · skill `betterbox-regressor` |
 
 Luôn chạy từ repo root:
 
 ```bash
 cd /home/yuki/Desktop/python/BetterBox-TTS
 export PYTHONPATH="$PWD:${PYTHONPATH:-}"
+export STORY_DATABASE_URL="${STORY_DATABASE_URL:-postgresql://betterbox:betterbox@127.0.0.1:54329/betterbox_story}"
 PY=viterbox/venv/bin/python
 LOG_DIR=/tmp/betterbox-regressor
 ```
 
 ---
 
-## Kiểm tra nhanh
+## 0. Trước khi start (1 phút)
 
 ```bash
-# Tiến độ pilot + stage hiện tại (đọc quality_pilot_from/to trong DB)
+# DB
+cd story_db && docker compose up -d && cd ..
+
+# Ollama
+curl -sf http://127.0.0.1:11434/api/tags && echo "Ollama OK" \
+  || (OLLAMA_KEEP_ALIVE=24h ollama serve &)
+
+# Tiến độ
 $PY scripts/story_pipeline/regressor_quality_pilot.py status
 
-# Chất lượng: blocking, pending, ctx
-$PY scripts/story_pipeline/regressor_quality_pilot.py verify --from-chapter 1 --to-chapter 2
-
-# Thêm chapter tham chiếu (đã pass trước đó)
-$PY scripts/story_pipeline/regressor_quality_pilot.py verify \
-  --from-chapter 1 --to-chapter 2 --also-chapters 13 15
-
-# Infra trước khi báo ready: char-map, process, term gate, pytest
-$PY scripts/story_pipeline/regressor_quality_pilot.py preflight
-
-# Chỉ infra, không chạy pytest
-$PY scripts/story_pipeline/regressor_quality_pilot.py preflight --skip-tests
-
-# Job treo / log không cập nhật (đổi from/to theo stage)
-$PY scripts/story_pipeline/pipeline_watchdog.py \
-  --story-id 1a1af87a-e85e-476f-87b7-1aeac2dadb1d \
-  --from-chapter 7 --to-chapter 8 \
-  --worker-log "$LOG_DIR/polish-worker.log"
-
-# Process
-pgrep -af "polish_worker|regressor_auto_supervisor|regressor_auto_verify"
-
-# Log
-tail -f "$LOG_DIR/polish-worker.log"
-tail -f "$LOG_DIR/supervisor.log"
-tail -f "$LOG_DIR/verify.log"
+# Process còn sót?
+pgrep -af "polish_worker|regressor_auto_supervisor|regressor_auto_verify|run_regressor_watch" || echo "clean"
 ```
+
+Đọc `.agent/STATUS.md` nếu session trước để lại note pause.
 
 ---
 
-## Start / restart worker (lệnh thường dùng)
+## 1. Resume bulk (lệnh chính — dùng hàng ngày)
+
+Giữ chapter đã polish. **Không** chạy `prepare` / repair.
 
 ```bash
-# Sau khi sửa code — GIỮ chapter đã polish.
-# Tự lấy pilot range từ DB metadata (quality_pilot_from/to).
-SKIP_PREPARE=1 bash scripts/start_regressor_phase1_worker.sh
+SKIP_METADATA=1 BULK_FROM=11 BULK_TO=862 AUTO_ENQUEUE_LIMIT=50 \
+  bash scripts/run_regressor_bulk_auto.sh
 ```
 
 Script này start:
 
-- `polish_worker` (1 worker, quality-gate block, novel 7-pass)
-- `regressor_auto_verify.py --watch --no-repair` (khi `START_VERIFY=1`)
-- `regressor_auto_supervisor.py` (pilot: verify → repair; **bulk: skip auto-repair** khi worker active)
-- preflight post-start
-
-**Pilot:** supervisor có thể repair/retranslate chapter fail trong window nhỏ.  
-**Bulk:** dùng `run_regressor_bulk_auto.sh` — không repair tự động (xem mục Bulk bên dưới).
-
-```bash
-# Lần đầu stage hoặc reset có chủ đích (repair context + reset chapter trong range)
-bash scripts/start_regressor_phase1_worker.sh
-
-# Ép range cụ thể (override DB)
-SKIP_PREPARE=1 PILOT_FROM=7 PILOT_TO=8 bash scripts/start_regressor_phase1_worker.sh
-```
-
-**Quy tắc:** restart hàng ngày dùng `SKIP_PREPARE=1`. Chỉ bỏ khi muốn `prepare` reset stage.
-
----
-
-## Bulk polish (ch11–835 production)
-
-Khi `quality_pilot_status=bulk` trong DB metadata — **không** dùng pilot repair loop.
-
-```bash
-# Start / restart sau shutdown (giữ chapter đã polish)
-BULK_FROM=11 BULK_TO=835 AUTO_ENQUEUE_LIMIT=50 SKIP_METADATA=1 \
-  bash scripts/run_regressor_bulk_auto.sh
-```
-
-Env bắt buộc (bulk script tự set):
-
-```bash
-BULK_MODE=1
-VERIFY_REPAIR=0              # watch/verify chỉ monitor
-POLISH_AUTO_QUALITY_REPAIR=0 # worker không auto-retranslate khi gate fail
-```
-
-**Cấm trong bulk** (trừ khi user ép `FORCE_QUALITY_REPAIR=1` / `VERIFY_FORCE_REPAIR=1`):
-
-- `regressor_quality_pilot.py improve --repair`
-- `regressor_quality_pilot.py verify --apply`
-- `prepare` reset range
-- Restart bằng `start_regressor_phase1_worker.sh` **không** có bulk env
+- `polish_worker` (FIFO, `POLISH_AUTO_QUALITY_REPAIR=0`)
+- `regressor_auto_supervisor` + **SOFT_EDIT_IMPROVE=1** (mop soft-voice mỗi ~10 chương)
+- `run_regressor_watch` + verify **`--no-repair`**
 
 Theo dõi:
 
 ```bash
 tail -f "$LOG_DIR/polish-worker.log" "$LOG_DIR/supervisor.log" "$LOG_DIR/watch.log"
-$PY scripts/story_pipeline/regressor_quality_pilot.py status --from-chapter 1 --to-chapter 30
 ```
 
-Chi tiết: `.agent/INVESTIGATE_BULK_WIPE_LOOPS.md`
+Env do bulk script tự set (đừng tắt):
+
+```text
+BULK_MODE=1
+VERIFY_REPAIR=0
+POLISH_AUTO_QUALITY_REPAIR=0
+SOFT_EDIT_IMPROVE=1
+ENTITY_PLACEHOLDERS=1
+QUALITY_VERIFIER=warn
+BACKTRANSLATE_EVERY_N=0
+```
+
+Chi tiết thuật toán + trace: **`STORY_PIPELINE_QUALITY_CONTEXT.md`**.
 
 ---
 
-## Stage pass → mở rộng
+## 2. Stop sạch (pause session)
 
 ```bash
-# Khi stage hiện tại qa=passed hết (vd 5-6 → 7-8)
-$PY scripts/story_pipeline/regressor_quality_pilot.py next-stage
+pkill -f "polish_worker.py.*1a1af87a-e85e-476f-87b7-1aeac2dadb1d" || true
+pkill -f regressor_auto_supervisor.py || true
+pkill -f "regressor_auto_verify.py.*watch" || true
+pkill -f "run_regressor_watch.sh" || true
+sleep 2
+rm -f /tmp/betterbox-regressor/supervisor.lock 2>/dev/null || true
 
-# Enqueue + worker với range mới
-SKIP_PREPARE=1 bash scripts/start_regressor_phase1_worker.sh
+# Reset job đang `running` → `pending` (tránh treo giữa ch)
+$PY -c "
+from story_db.story_pipeline_db import repository as repo
+print('stale_reset', repo.reset_stale_running_jobs('polish_chapter', stale_after_minutes=0))
+"
+
+# Giữ: ollama serve + Docker (DB/reader)
+$PY scripts/story_pipeline/regressor_quality_pilot.py status
 ```
 
-Supervisor thường tự `next-stage` khi `passed N/N` và `running=0`. Nếu worker `[IDLE]` lâu, chạy tay 2 lệnh trên.
+Cập nhật ngắn `.agent/STATUS.md` (progress + next action) rồi đóng session.
 
 ---
 
-## Stop
+## 3. Quality ratchet (generic — mọi truyện)
+
+Không cần bản dịch tham chiếu. Ý tưởng:
+
+```text
+lần đầu (ch N) có thể mediocre
+  → đo lỗi → ghi catchup/surfaces
+  → mop ch N
+  → catchup mop ch 1..N-1   # quay lại làm tốt chapter cũ
+  → ch N+1 kế thừa → tốt hơn dần
+```
+
+DocLN (nếu có) chỉ là **plugin tùy chọn**, không phải điều kiện.
 
 ```bash
+# Sau khi có polished — bất kỳ story_id
+bash scripts/run_quality_ratchet.sh <story_id> 5          # ratchet ch5 + catchup 1..4
+bash scripts/run_quality_ratchet.sh <story_id> 1 5        # batch 1..5, catchup cuối
+
+# Regressor + DocLN (optional)
+DOCLN=1 bash scripts/run_quality_ratchet.sh 1a1af87a-e85e-476f-87b7-1aeac2dadb1d 1 2
+```
+
+Voice pilot gọi ratchet sau mỗi PASS (`QUALITY_RATCHET=1` default).  
+Bật DocLN thêm: `DOCLN_CURRICULUM=1`.
+
+Log: `/tmp/betterbox-regressor/quality_ratchet.jsonl`
+
+---
+
+## 3b. Cải chất lượng (soft-edit / soft-voice thủ công)
+
+Bulk **không** auto-retranslate. Improve bằng mop deterministic + glossary.
+
+### Soft-voice / soft-edit (calques kiểu `một cách…`)
+
+```bash
+# Chỉ đề xuất
+FROM_CHAPTER=20 TO_CHAPTER=50 bash scripts/run_regressor_soft_edit_improve.sh
+
+# Append pack + apply vào DB
+FROM_CHAPTER=20 TO_CHAPTER=50 MIN_COUNT=1 APPEND=1 APPLY=1 \
+  bash scripts/run_regressor_soft_edit_improve.sh
+```
+
+### Xưng hô mày/tao (overuse)
+
+Policy: bạn/hyung/mentor–học trò → `cậu/anh/em/tôi/ta`; `mày/tao` chỉ khi sỉ vả/côn đồ thật.
+
+GalTransl-style **relation matrix** (seed): `story_data/seed_glossaries/relation_pronoun_matrix.json`  
+— cặp hyung/mentor/office có `forbidden_you`; mop cũng bắt chương có cả hai tên + rough pronoun (dưới ngưỡng mật độ).
+
+### Quality stack (Phases A–E)
+
+| Env | Default (bulk script) | Role |
+|-----|----------------------|------|
+| `ENTITY_PLACEHOLDERS` | `1` | NovelTrans lock `__ENT_<id>__` around LLM; retry w/o on fail |
+| `QUALITY_VERIFIER` | `warn` | Post-pass verifier (placeholders block; register/soft warn) |
+| `BACKTRANSLATE_EVERY_N` | `0` | Sample VI→EN entity presence (set `25` to enable) |
+
+```bash
+# Series dictionary coverage
+viterbox/venv/bin/python scripts/story_pipeline/audit_series_dictionary.py \
+  --genre korean_cultivation --story-id 1a1af87a-e85e-476f-87b7-1aeac2dadb1d
+
+# Optional sample back-translate QA
+BACKTRANSLATE_EVERY_N=25 viterbox/venv/bin/python \
+  scripts/story_pipeline/sample_backtranslate_qa.py --from-chapter 1 --to-chapter 50
+
+# Monitor chất lượng cửa sổ đã polish (gợi ý mop khi cần)
+PYTHONPATH=. viterbox/venv/bin/python scripts/story_pipeline/monitor_regressor_quality.py \
+  --from-chapter 30 --to-chapter 80 --since-hours 24
+
+# Scan mật độ (+ relation hits)
+viterbox/venv/bin/python scripts/story_pipeline/mop_rough_pronouns.py \
+  --from-chapter 1 --to-chapter 50
+
+# Sửa artifact + LLM mop chương quá nhiều mày/tao (kể cả relation hits)
+APPLY=1 LLM=1 viterbox/venv/bin/python scripts/story_pipeline/mop_rough_pronouns.py \
+  --from-chapter 1 --to-chapter 50
+```
+
+Disable placeholders for debug: `ENTITY_PLACEHOLDERS=0 bash scripts/run_regressor_bulk_auto.sh`
+
+Supervisor bulk đã chạy improve định kỳ; lệnh mop dùng khi muốn mop tay cửa sổ vừa polish.
+
+### Term / glossary (Hán Việt khóa tên)
+
+```bash
+# QA scan deterministic (chỉnh from/to)
+$PY scripts/story_pipeline/check_translation_quality.py \
+  --story-id 1a1af87a-e85e-476f-87b7-1aeac2dadb1d \
+  --from-chapter 25 --to-chapter 40
+
+# Sửa surface đã biết trong seed glossary (file)
+#   story_data/seed_glossaries/korean_cultivation.json
+#   story_data/seed_glossaries/soft_voice_surfaces.json
+```
+
+**Policy khóa:**
+
+- Tên công pháp / tông môn / cảnh giới → **Hán Việt phát âm**, không dịch nghĩa  
+  (vd: Đoạn Sơn, Việt Tu Cùng Võ Lục, Điều Tu Việt Võ Lục, Tam Hoa, Ảnh Vệ, Sơn Điểu, Kim Đan)
+- **Không** blanket-replace bare `đỉnh phong` / `Năng lượng` / `Kỹ năng`
+- Dialog `hắn` thường OK cho genre này — đừng mass-fix
+
+### Char map tụt hậu
+
+Nếu `char_map_to_ch` lệch xa `max(polished)` (>~10), để worker tự extract hoặc chạy extract theo script pipeline (không sửa JSON char map tay trừ khi debug).
+
+### Audio
+
+**Chưa** enqueue TTS cho đến khi cửa sổ polish + soft mop ổn.
+
+---
+
+## 4. Cấm trong bulk (trừ khi bạn **cố ý** ép)
+
+Đã từng wipe polished text (xem `.agent/INVESTIGATE_BULK_WIPE_LOOPS.md`).
+
+```bash
+# ❌ Không chạy khi bulk đang chạy
+$PY scripts/story_pipeline/regressor_quality_pilot.py improve --repair
+$PY scripts/story_pipeline/regressor_quality_pilot.py verify --apply ...
+bash scripts/start_regressor_phase1_worker.sh   # thiếu BULK_* env
+
+# Chỉ khi user chủ động:
+# FORCE_QUALITY_REPAIR=1 / VERIFY_FORCE_REPAIR=1
+```
+
+---
+
+## 5. Troubleshooting nhanh
+
+| Triệu chứng | Lệnh |
+|---|---|
+| Worker IDLE, còn chapter chưa polish | `status` → check job pending; restart bulk `SKIP_METADATA=1` |
+| Job kẹt `running` | `reset_stale_running_jobs` (mục Stop) rồi resume bulk |
+| Ollama down | `curl …/api/tags` → `ollama serve` |
+| Log không lên | `tail -f $LOG_DIR/polish-worker.log` + `pgrep -af polish_worker` |
+| Hole chapter (ví dụ ch30 raw có, polished không) | Để worker claim — novel pipeline tự translate→polish từ raw EN |
+
+```bash
+# Xem hole quanh max polished
+$PY -c "
+from story_db.story_pipeline_db.db import connect
+SID='1a1af87a-e85e-476f-87b7-1aeac2dadb1d'
+with connect() as c:
+    r=c.execute('''
+      SELECT max(chapter_number) FILTER (WHERE is_polished) max_pol,
+             count(*) FILTER (WHERE is_polished) n_pol
+      FROM chapters WHERE story_id=%s::uuid
+    ''', (SID,)).fetchone()
+    print(dict(r))
+    holes=c.execute('''
+      SELECT chapter_number, is_translated, is_polished,
+             length(coalesce(raw_text_content,'')) raw_len
+      FROM chapters
+      WHERE story_id=%s::uuid
+        AND chapter_number <= (SELECT max(chapter_number) FROM chapters
+                               WHERE story_id=%s::uuid AND is_polished)
+        AND NOT is_polished
+      ORDER BY 1
+    ''', (SID,SID,SID)).fetchall()
+    print('holes', [dict(x) for x in holes])
+"
+```
+
+---
+
+## 6. Pilot staged (chỉ khi **chưa** bulk / window nhỏ)
+
+Chỉ dùng cho ch1–2, 3–4, … khi cố ý quay lại pilot. Production hiện tại = bulk.
+
+```bash
+$PY scripts/story_pipeline/regressor_quality_pilot.py status
+$PY scripts/story_pipeline/regressor_quality_pilot.py verify --from-chapter 1 --to-chapter 2
+SKIP_PREPARE=1 bash scripts/start_regressor_phase1_worker.sh   # pilot restart
+$PY scripts/story_pipeline/regressor_quality_pilot.py next-stage  # khi pass 100%
+```
+
+---
+
+## 7. Cheat sheet 30 giây
+
+```bash
+# Resume
+SKIP_METADATA=1 BULK_FROM=11 BULK_TO=862 AUTO_ENQUEUE_LIMIT=50 \
+  bash scripts/run_regressor_bulk_auto.sh
+
+# Watch
+tail -f /tmp/betterbox-regressor/polish-worker.log
+
+# Status
+viterbox/venv/bin/python scripts/story_pipeline/regressor_quality_pilot.py status
+
+# Soft mop tay
+FROM_CHAPTER=30 TO_CHAPTER=50 MIN_COUNT=1 APPEND=1 APPLY=1 \
+  bash scripts/run_regressor_soft_edit_improve.sh
+
+# Stop
 pkill -f "polish_worker.py.*1a1af87a-e85e-476f-87b7-1aeac2dadb1d"
 pkill -f regressor_auto_supervisor.py
 pkill -f "regressor_auto_verify.py.*watch"
+pkill -f "run_regressor_watch.sh"
 ```
 
 ---
 
-## Khi worker `[IDLE]` (không có job)
-
-Nguyên nhân thường gặp:
-
-1. Stage đã pass nhưng chưa `next-stage` / chưa enqueue chapter mới
-2. Job kẹt `running` trong DB (restart worker giữa chừng)
-3. Worker enqueue sai range (đã fix: start script đọc range từ DB)
-
-```bash
-# Reset job running ảo (worker không xử lý)
-$PY -c "
-from story_db.story_pipeline_db import repository as repo
-print('stale_reset', repo.reset_stale_running_jobs('polish_chapter', stale_after_minutes=5))
-"
-
-# Xem chapter + job trong range
-$PY -c "
-from story_db.story_pipeline_db.db import connect
-STORY='1a1af87a-e85e-476f-87b7-1aeac2dadb1d'
-lo, hi = 7, 8  # đổi theo stage
-with connect() as c:
-    for r in c.execute('''
-      SELECT c.chapter_number, c.is_polished, c.quality_status, j.status AS job_status
-      FROM chapters c
-      LEFT JOIN story_jobs j ON j.chapter_id=c.id AND j.job_type=''polish_chapter''
-      WHERE c.story_id=%s::uuid AND c.chapter_number BETWEEN %s AND %s
-      ORDER BY c.chapter_number
-    ''', (STORY, lo, hi)):
-        print(dict(r))
-"
-
-$PY scripts/story_pipeline/regressor_quality_pilot.py next-stage   # nếu stage cũ đã pass
-SKIP_PREPARE=1 bash scripts/start_regressor_phase1_worker.sh
-```
-
----
-
-## Repair / learn (chất lượng) — **pilot only**
-
-Không chạy repair/retranslate tự động khi đang **bulk** (`quality_pilot_status=bulk`). Xem mục Bulk polish.
-
-```bash
-# Phân tích issue glossary/char-map
-$PY scripts/story_pipeline/regressor_quality_pilot.py analyze
-
-# Sửa context + có thể repair enqueue
-$PY scripts/story_pipeline/regressor_quality_pilot.py improve --repair
-
-# Verify + enqueue lại chapter fail (không start worker)
-$PY scripts/story_pipeline/regressor_quality_pilot.py verify \
-  --from-chapter 7 --to-chapter 8 --apply --no-worker
-```
-
----
-
-## Ollama
-
-```bash
-curl -sf http://127.0.0.1:11434/api/tags && echo "Ollama OK"
-
-# Host default
-export OLLAMA_URL=http://127.0.0.1:11434
-```
-
----
-
-## Quy trình gợi ý
-
-| Bước | Lệnh |
-|------|------|
-| Xem tiến độ | `regressor_quality_pilot.py status` |
-| Sửa code xong | `SKIP_PREPARE=1 bash scripts/start_regressor_phase1_worker.sh` |
-| Theo dõi | `tail -f $LOG_DIR/polish-worker.log` |
-| Stage pass | `next-stage` → restart worker |
-| Trước báo done | `preflight` + `verify` |
-| Worker IDLE | `watchdog` → `reset_stale` → `next-stage` → restart |
-
----
-
-## Tham chiếu
+## Tham chiếu script
 
 | File | Vai trò |
 |------|---------|
-| `scripts/start_regressor_phase1_worker.sh` | Start worker + supervisor (pilot) |
-| `scripts/run_regressor_bulk_auto.sh` | Bulk ch11–835 + supervisor + watch |
-| `scripts/run_regressor_watch.sh` | Monitor-only (verify `--no-repair`) |
-| `scripts/story_pipeline/regressor_quality_pilot.py` | status, prepare, verify, next-stage |
-| `scripts/story_pipeline/regressor_auto_supervisor.py` | Vòng kín tự động |
-| `scripts/story_pipeline/pipeline_watchdog.py` | Phát hiện job/log treo |
-| `STORY_PIPELINE_RUNBOOK.md` | Runbook pipeline tổng |
-
-Logs mặc định: `/tmp/betterbox-regressor/`
+| `scripts/run_regressor_bulk_auto.sh` | **Default** — bulk + supervisor + watch |
+| `scripts/run_regressor_soft_edit_improve.sh` | Soft-voice scan / append / apply |
+| `scripts/run_regressor_watch.sh` | Monitor-only |
+| `scripts/start_regressor_phase1_worker.sh` | Pilot start (hoặc dưới bulk env) |
+| `scripts/story_pipeline/regressor_quality_pilot.py` | status / verify / next-stage / analyze |
+| `scripts/story_pipeline/regressor_auto_supervisor.py` | term-fix + soft-edit loop |
+| `story_data/seed_glossaries/korean_cultivation.json` | Term lock |
+| `story_data/seed_glossaries/soft_voice_surfaces.json` | Soft-voice pack |
+| `story_data/seed_glossaries/relation_pronoun_matrix.json` | GalTransl relation + GPT-dict notes |
+| `scripts/story_pipeline/relation_pronoun_matrix.py` | Load / presence-filter / mop helpers |
+| `scripts/story_pipeline/entity_placeholders.py` | NovelTrans entity lock |
+| `scripts/story_pipeline/chapter_quality_verifier.py` | Post-pass verifier |
+| `scripts/story_pipeline/audit_series_dictionary.py` | Series pack coverage |
+| `scripts/story_pipeline/sample_backtranslate_qa.py` | Sample back-translate QA |
+| `scripts/story_pipeline/monitor_regressor_quality.py` | Scan polished window → mop suggestions |
+| `scripts/story_pipeline/mop_rough_pronouns.py` | Rough pronoun mop |
