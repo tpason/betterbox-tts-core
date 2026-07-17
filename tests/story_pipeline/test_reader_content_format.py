@@ -37,8 +37,8 @@ Những thay đổi:
 
         self.assertEqual(
             format_polished_content(content, chapter_job()),
-            'Lệnh chuẩn bị chiến đấu đã được ban ra, nhưng không có cuộc họp bàn chiến thuật chi tiết nào cả. '
-            'Tất cả những gì họ được nghe chỉ là: sẵn sàng.\n\n'
+            "Lệnh chuẩn bị chiến đấu đã được ban ra, nhưng không có cuộc họp bàn chiến thuật chi tiết nào cả.\n\n"
+            "Tất cả những gì họ được nghe chỉ là: sẵn sàng.\n\n"
             '"Mày có đưa tao sợi chỉ nào đâu."',
         )
 
@@ -52,7 +52,7 @@ The room was silent.
 
         self.assertEqual(
             format_polished_content(content, {}),
-            "He opened his eyes. The room was silent.",
+            "He opened his eyes.\n\nThe room was silent.",
         )
 
     def test_does_not_remove_character_name_that_contains_chuong(self) -> None:
@@ -79,7 +79,7 @@ Dòng chữ này vốn đã có trong cổ tịch.
 
         self.assertEqual(
             format_polished_content(content, {}),
-            "Hắn mở quyển sách cũ. Ghi chú: Dòng chữ này vốn đã có trong cổ tịch.",
+            "Hắn mở quyển sách cũ.\n\nGhi chú:\n\nDòng chữ này vốn đã có trong cổ tịch.",
         )
 
     def test_preserves_system_stats_and_sound_breaks(self) -> None:
@@ -92,7 +92,7 @@ Tên: Hàn Tuyệt. Tuổi thọ: mười một trên sáu mươi lăm.
 
         self.assertEqual(
             format_polished_content(content, {}),
-            "Đinh!\n\nThông tin nhân vật hiện ra trước mắt. Tên: Hàn Tuyệt. Tuổi thọ: mười một trên sáu mươi lăm.",
+            "Đinh!\n\nThông tin nhân vật hiện ra trước mắt.\n\nTên: Hàn Tuyệt. Tuổi thọ: mười một trên sáu mươi lăm.",
         )
 
     def test_splits_long_paragraph_on_sentence_boundaries(self) -> None:

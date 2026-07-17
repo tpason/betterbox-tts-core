@@ -5,7 +5,6 @@ import unicodedata
 
 DEFAULT_MAX_PARAGRAPH_LENGTH = 520
 MAX_TITLE_STRIP_LINES = 4
-MIN_NARRATIVE_MERGE_LENGTH = 180
 
 CHAPTER_NUMBER_PATTERN = r"(?:\d+|[ivxlcdm]+)"
 LEADING_CHAPTER_NUMBER_RE = re.compile(
@@ -24,7 +23,6 @@ INLINE_CHAPTER_HEADING_RE = re.compile(
 )
 SENTENCE_RE = re.compile(r"[^.!?。！？…]+(?:[.!?。！？…]+[”\"'’]*)?")
 OPENING_QUOTE_RE = re.compile(r"([.!?。！？…][”\"'’]?)\s+(?=[\"'“‘])")
-SOUND_ONLY_RE = re.compile(r"^(?:Keng|Đinh|Tinh|Ting|Ầm|Rầm|Vù|Xoẹt|Két|Bốp|Chát)!$", re.IGNORECASE)
 
 
 def normalize_punctuation_spacing(value: str) -> str:
@@ -230,45 +228,6 @@ def format_paragraph_block(block: str) -> list[str]:
     return [item for part in parts for item in split_long_paragraph(part)]
 
 
-def can_merge_narrative_paragraph(value: str) -> bool:
-    if len(value) >= DEFAULT_MAX_PARAGRAPH_LENGTH:
-        return False
-    if re.search(r"^[\"']", value):
-        return False
-    if re.search(r"([\"'])$", value) and re.search(r"[\"']", value[:-1]):
-        return False
-    return SOUND_ONLY_RE.search(value) is None
-
-
-def merge_short_narrative_paragraphs(paragraphs: list[str]) -> list[str]:
-    result: list[str] = []
-    buffer = ""
-
-    def flush() -> None:
-        nonlocal buffer
-        if buffer:
-            result.append(buffer)
-            buffer = ""
-
-    for paragraph in paragraphs:
-        if not can_merge_narrative_paragraph(paragraph):
-            flush()
-            result.append(paragraph)
-            continue
-
-        candidate = (
-            normalize_punctuation_spacing(f"{buffer} {paragraph}") if buffer else paragraph
-        )
-        if buffer and (len(candidate) > DEFAULT_MAX_PARAGRAPH_LENGTH or len(paragraph) >= MIN_NARRATIVE_MERGE_LENGTH):
-            flush()
-            buffer = paragraph
-        else:
-            buffer = candidate
-
-    flush()
-    return result
-
-
 def merge_dangling_quote_paragraphs(paragraphs: list[str]) -> list[str]:
     result: list[str] = []
     for paragraph in paragraphs:
@@ -359,6 +318,6 @@ def format_polished_content(content: str, job: dict | None = None) -> str:
     ]
     paragraphs = [paragraph for paragraph in paragraphs if paragraph]
     paragraphs = merge_dangling_quote_paragraphs(paragraphs)
+    # Only repair broken parentheticals — keep blank-line breaks the author intended.
     paragraphs = merge_broken_parenthetical_paragraphs(paragraphs)
-    paragraphs = merge_short_narrative_paragraphs(paragraphs)
     return "\n\n".join(paragraphs).strip()
