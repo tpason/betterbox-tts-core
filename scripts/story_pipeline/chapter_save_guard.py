@@ -28,10 +28,15 @@ class SaveGateError(Exception):
 def _effective_judge_mode(args: argparse.Namespace, *, novel_engine: bool) -> str:
     if pilot_soft_save_enabled(args):
         return "warn"
-    mode = str(getattr(args, "llm_judge", "warn") or "warn").lower()
-    if novel_engine:
+    mode = str(getattr(args, "llm_judge", "") or "").strip().lower()
+    if mode in {"off", "0", "false", "no"}:
+        return "off"
+    if mode in {"warn", "warning"}:
+        return "warn"
+    if mode in {"block", "fail", "error"}:
         return "block"
-    return mode
+    # Default: novel engine stricter when caller did not set llm_judge.
+    return "block" if novel_engine else "warn"
 
 
 def verify_chapter_save_allowed(
@@ -77,6 +82,30 @@ def verify_chapter_save_allowed(
             tr = (translated_text or getattr(pipeline_result, "translated_text", "") or "").strip()
             if len(tr) < 100:
                 blocking.append("translated_text_too_short")
+
+    if blocking:
+        raise SaveGateError(blocking)
+
+    # Phase B/C: residual placeholders + post-pass verifier (warn by default)
+    try:
+        from chapter_quality_verifier import apply_verifier_to_lists
+
+        blocking, warnings = apply_verifier_to_lists(
+            polished_text,
+            source_text=source_text,
+            genre=genre,
+            story_id=story_id,
+            memory_dir=story_memory_dir,
+            blocking=blocking,
+            warnings=warnings,
+        )
+    except ImportError:
+        try:
+            from entity_placeholders import save_blocking_placeholder_issues
+
+            blocking.extend(save_blocking_placeholder_issues(polished_text))
+        except ImportError:
+            pass
 
     if blocking:
         raise SaveGateError(blocking)

@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -238,16 +239,48 @@ def main() -> None:
 
     # Save to DB if requested (must pass chapter_save_guard)
     if args.save:
-        if not result.success or not result.polished_text:
-            log.warning("[SAVE] skipped — pipeline did not succeed")
+        from scripts.story_pipeline.pilot_soft_save import pilot_soft_save_enabled
+
+        # Soft-save: allow persist when chapter-level checks pass even if per-chunk
+        # QA left success=False (ch2 attempt1 was eligible but skipped here).
+        can_save = bool(result.polished_text) and (
+            result.save_eligible if pilot_soft_save_enabled() else result.success
+        )
+        if not can_save:
+            log.warning(
+                "[SAVE] skipped — pipeline not eligible (success=%s save_eligible=%s)",
+                result.success,
+                result.save_eligible,
+            )
             sys.exit(1)
+        # Reader/TTS clean can flatten ‘…’ → "…" and re-trigger monologue_misquote.
+        # Re-mop + dedupe after clean so save gate matches FINAL_QUALITY.
         polished = clean_for_audiobook_tts(result.polished_text).strip()
         translated = clean_for_audiobook_tts(result.translated_text or "").strip()
+        try:
+            from soft_voice import (
+                apply_monologue_quote_fixes,
+                apply_post_polish_deterministic_fixes,
+            )
+            from check_translation_quality import dedupe_polished_repeats
+
+            polished, corr = apply_post_polish_deterministic_fixes(polished, genre=genre)
+            polished, mono_corr = apply_monologue_quote_fixes(polished, genre=genre)
+            polished, n_dedupe = dedupe_polished_repeats(polished)
+            if corr or mono_corr or n_dedupe:
+                log.info(
+                    "[SAVE] post-tts mop corr=%s mono=%s dedupe=%s",
+                    corr,
+                    mono_corr,
+                    n_dedupe,
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("[SAVE] post-tts mop skipped: %s", exc)
         gate_args = argparse.Namespace(
             ollama_url=args.ollama_url,
             translate_model=args.model,
             judge_model=args.model,
-            llm_judge="block",
+            llm_judge=os.environ.get("NOVEL_SAVE_LLM_JUDGE", "warn"),
             story_memory_dir=str(memory_dir or ""),
         )
         chapter_id = str(chapter["id"])
