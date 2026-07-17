@@ -248,29 +248,49 @@ def open_paren_depth(value: str) -> int:
     return depth
 
 
+SENTENCE_TERMINAL_RE = re.compile(r"[.!?。！？…][\"'」』”’]*$")
+DIALOGUE_OPEN_RE = re.compile(r"^[\"'「『“‘]")
+
+
+def is_sentence_complete(value: str) -> bool:
+    return SENTENCE_TERMINAL_RE.search(value.strip()) is not None
+
+
 def should_glue_parenthetical(prev: str, nxt: str) -> bool:
     if re.search(r"[\(\[\{]\s*$", prev):
         return True
     if re.search(r"^[\)\]\}]", nxt):
         return True
-    # Keep joining until the open paren from a blank-line split is closed.
     return open_paren_depth(prev) > 0
 
 
+def should_glue_continuation(prev: str, nxt: str) -> bool:
+    """Soft-wrap fragments lack terminal punct; finished author beats stay separate."""
+    if is_sentence_complete(prev):
+        return False
+    if DIALOGUE_OPEN_RE.search(nxt.strip()):
+        return False
+    return True
+
+
+def should_glue_paragraph_fragment(prev: str, nxt: str) -> bool:
+    return should_glue_parenthetical(prev, nxt) or should_glue_continuation(prev, nxt)
+
+
 def glue_paragraph_fragments(prev: str, nxt: str) -> str:
-    if re.search(r"[\(\[\{]\s*$", prev) or re.search(r"^[,.!?;:，。！？；：)\"'\]\}]", nxt):
+    if re.search(r"[\(\[\{]\s*$", prev) or re.search(r"^[,.!?;:，。！？；：)\"'\]\}」』]", nxt):
         return normalize_punctuation_spacing(f"{prev}{nxt}")
     return normalize_punctuation_spacing(f"{prev} {nxt}")
 
 
-def merge_broken_parenthetical_paragraphs(paragraphs: list[str]) -> list[str]:
-    """Rejoin annotations split across blank lines: `Tu sĩ (\\n\\nViệt Tu\\n\\n)`."""
+def merge_broken_paragraph_fragments(paragraphs: list[str]) -> list[str]:
+    """Rejoin soft-wrap / parenthetical blank-line splits; keep finished short paragraphs."""
     if not paragraphs:
         return paragraphs
     result = [paragraphs[0]]
     for paragraph in paragraphs[1:]:
         prev = result[-1]
-        if should_glue_parenthetical(prev, paragraph):
+        if should_glue_paragraph_fragment(prev, paragraph):
             result[-1] = glue_paragraph_fragments(prev, paragraph)
         else:
             result.append(paragraph)
@@ -318,6 +338,6 @@ def format_polished_content(content: str, job: dict | None = None) -> str:
     ]
     paragraphs = [paragraph for paragraph in paragraphs if paragraph]
     paragraphs = merge_dangling_quote_paragraphs(paragraphs)
-    # Only repair broken parentheticals — keep blank-line breaks the author intended.
-    paragraphs = merge_broken_parenthetical_paragraphs(paragraphs)
+    # Repair soft-wrap / parenthetical splits — keep finished author paragraphs.
+    paragraphs = merge_broken_paragraph_fragments(paragraphs)
     return "\n\n".join(paragraphs).strip()

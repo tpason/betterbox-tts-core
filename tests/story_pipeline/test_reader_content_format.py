@@ -79,7 +79,7 @@ Dòng chữ này vốn đã có trong cổ tịch.
 
         self.assertEqual(
             format_polished_content(content, {}),
-            "Hắn mở quyển sách cũ.\n\nGhi chú:\n\nDòng chữ này vốn đã có trong cổ tịch.",
+            "Hắn mở quyển sách cũ.\n\nGhi chú: Dòng chữ này vốn đã có trong cổ tịch.",
         )
 
     def test_preserves_system_stats_and_sound_breaks(self) -> None:
@@ -124,6 +124,39 @@ Lục
             '"Vượt qua Tu sĩ (Việt Tu), vượt qua khuôn khổ võ học (Việt Võ) để đạt tới (Lục)!"',
         )
         self.assertNotIn("\n\n", result)
+
+    def test_rejoins_soft_wrapped_sentence_fragments(self) -> None:
+        content = """Một con
+
+Đại Bằng
+
+bằng gió xé trời lao xuống.
+
+Uy lực pháp thuật ấy vượt xa hẳn thứ mà Thái tử
+
+Makli Hyun
+
+từng phô diễn!
+"""
+        self.assertEqual(
+            format_polished_content(content, {}),
+            "Một con Đại Bằng bằng gió xé trời lao xuống.\n\n"
+            "Uy lực pháp thuật ấy vượt xa hẳn thứ mà Thái tử Makli Hyun từng phô diễn!",
+        )
+
+    def test_preserves_finished_short_author_paragraphs(self) -> None:
+        content = """Không thể né.
+
+Phải đứng!
+
+Két—!
+
+Tôi mỉm cười.
+"""
+        self.assertEqual(
+            format_polished_content(content, {}),
+            "Không thể né.\n\nPhải đứng!\n\nKét—!\n\nTôi mỉm cười.",
+        )
 
     def test_is_idempotent_for_clean_content(self) -> None:
         content = 'Hắn mở mắt. Căn phòng vẫn im lặng.\n\n"Ngươi đến rồi?"'
