@@ -54,10 +54,10 @@ ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
    docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") up -d --no-deps caddy"
 
 if [ "$WITH_CRAWL" = "1" ]; then
-  echo "[deploy-stack] up --build --no-deps story-crawler"
+  echo "[deploy-stack] up --build --no-deps story-crawler story-discovery"
   ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
     "cd $(printf %q "$SYNC_VPS_PATH") && \
-     docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") --profile crawl up -d --build --no-deps story-crawler"
+     docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") --profile crawl up -d --build --no-deps story-crawler story-discovery"
 fi
 
 if [ "$WITH_READER" = "1" ]; then

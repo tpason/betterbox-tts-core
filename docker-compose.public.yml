@@ -110,6 +110,37 @@ services:
     logging: *default-logging
     command: ["sh", "docker/scripts/run-crawler-scheduler.sh"]
 
+  # Discover new story catalogs (metadata upsert only). Same crawl profile.
+  # Keep sources HTTP-only on 4GB VPS — avoid skydemonorder/qidian Playwright.
+  story-discovery:
+    profiles: ["crawl"]
+    build:
+      context: .
+      dockerfile: docker/story-pipeline.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
+      PYTHONPATH: /app
+      DISCOVERY_INTERVAL_SECONDS: ${DISCOVERY_INTERVAL_SECONDS:-86400}
+      DISCOVERY_SOURCES: ${DISCOVERY_SOURCES:-truyenfull_today royalroad}
+      DISCOVERY_PAGES: ${DISCOVERY_PAGES:-2}
+      DISCOVERY_MIN_CHAPTERS: ${DISCOVERY_MIN_CHAPTERS:-30}
+      DISCOVERY_MIN_FREE_RAM_GB: ${DISCOVERY_MIN_FREE_RAM_GB:-1.2}
+      DISCOVERY_MAX_CPU_PERCENT: ${DISCOVERY_MAX_CPU_PERCENT:-80}
+      DISCOVERY_OUTPUT_DIR: ${DISCOVERY_OUTPUT_DIR:-/app/story_data/discovery}
+      DISCOVERY_URL_SKIP_STATE: ${DISCOVERY_URL_SKIP_STATE:-/app/story_data/discovery/url_skip_state.json}
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./story_db:/app/story_db:ro
+      - ./docker:/app/docker:ro
+      - ./story_data:/app/story_data
+    working_dir: /app
+    logging: *default-logging
+    command: ["sh", "docker/scripts/run-story-discovery.sh"]
+
 volumes:
   pgdata:
   caddy_data:

@@ -14,6 +14,7 @@ on:
       - "docker/Caddyfile.public"
       - "docker/scripts/deploy_public_*.sh"
       - "docker/scripts/run-crawler-scheduler.sh"
+      - "docker/scripts/run-story-discovery.sh"
       - "docker/scripts/check_resources.py"
       - "docker/scripts/wait_for_db.py"
       - "docker/story-pipeline.Dockerfile"
@@ -57,3 +58,12 @@ jobs:
           export SYNC_VPS_HOST="${SYNC_VPS_HOST:-root@167.233.211.214}"
           chmod +x docker/scripts/deploy_public_stack.sh docker/scripts/deploy_public_reader.sh
           bash docker/scripts/deploy_public_stack.sh
+
+      - name: Post-deploy health
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          HOST="${VPS_HOST:-root@167.233.211.214}"
+          ssh -o BatchMode=yes "$HOST" \
+            'curl -sf http://127.0.0.1:3000/api/health | head -c 200; echo; \
+             cd /opt/linhquyen && docker compose -f docker-compose.public.yml --env-file .env.public --profile crawl ps --format "{{.Name}} {{.Status}}"'
