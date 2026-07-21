@@ -29,6 +29,26 @@ NON_VI_SOURCE_CODES = (
 )
 NON_VI_RAW_LANGUAGE_CODES = ("en", "zh", "ko", "ja", "zh-cn", "zh-tw")
 
+# Sources where source_story_id is a durable site id (not a mutable slug).
+# Used to collapse slug-change duplicates (e.g. Royal Road title renames).
+# Do NOT include truyenfull_today — source_story_id there can collide across stories.
+STABLE_SOURCE_STORY_ID_CODES = frozenset(
+    {
+        "royalroad",
+        "scribblehub",
+        "skydemonorder",
+        "lightnovelpub",
+        "wetriedtls",
+        "fanqie",
+        "qidian",
+        "hostednovel",
+        "fenrirealm",
+        "jadescrolls",
+        "novelfire",
+        "fanmtl",
+    }
+)
+
 # English-origin sources that support bilingual reader (EN raw + VI polish).
 ENGLISH_LEARNING_SOURCE_CODES = (
     "royalroad",
@@ -739,6 +759,154 @@ def find_canonical_story_by_title(title: str, source_id: str) -> dict[str, Any] 
     return canonical
 
 
+def find_story_by_source_story_id(
+    source_id: str,
+    source_story_id: str,
+) -> dict[str, Any] | None:
+    """Return the richest story row for (source_id, source_story_id), if any."""
+    sid = (source_story_id or "").strip()
+    if not sid:
+        return None
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT s.*
+            FROM stories s
+            WHERE s.source_id = %s
+              AND s.source_story_id = %s
+            ORDER BY
+              (SELECT COUNT(*) FROM chapters c WHERE c.story_id = s.id AND c.is_downloaded) DESC,
+              (SELECT COUNT(*) FROM chapters c WHERE c.story_id = s.id) DESC,
+              s.created_at ASC
+            LIMIT 1
+            """,
+            (source_id, sid),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def _update_story_identity_fields(
+    story_id: str,
+    *,
+    story: dict[str, Any],
+    source_url: str | None,
+    touch_catalog_checked_at: bool,
+    title_en: str | None,
+    title_ko: str | None,
+    title_zh: str | None,
+) -> dict[str, Any]:
+    """Patch an existing story when rematched by durable source_story_id."""
+    with connect() as conn:
+        try:
+            row = conn.execute(
+                """
+                UPDATE stories
+                SET source_url = COALESCE(%s, source_url),
+                    catalog_url = COALESCE(%s, catalog_url),
+                    title = COALESCE(%s, title),
+                    original_title = COALESCE(%s, original_title),
+                    display_title = COALESCE(%s, display_title),
+                    author = COALESCE(%s, author),
+                    category = COALESCE(%s, category),
+                    status = COALESCE(%s, status),
+                    description = COALESCE(%s, description),
+                    cover_image_url = COALESCE(%s, cover_image_url),
+                    metadata = COALESCE(metadata, '{}'::jsonb) || %s::jsonb,
+                    rank_name = COALESCE(%s, rank_name),
+                    rank_position = COALESCE(%s, rank_position),
+                    total_chapters = GREATEST(total_chapters, COALESCE(%s, 0)),
+                    free_chapters = COALESCE(%s, free_chapters),
+                    locked_chapters = COALESCE(%s, locked_chapters),
+                    is_completed = COALESCE(%s, is_completed),
+                    last_catalog_checked_at = CASE
+                        WHEN %s THEN now()
+                        ELSE last_catalog_checked_at
+                    END,
+                    title_en = COALESCE(%s, title_en),
+                    title_ko = COALESCE(%s, title_ko),
+                    title_zh = COALESCE(%s, title_zh),
+                    updated_at = now()
+                WHERE id = %s
+                RETURNING *
+                """,
+                (
+                    source_url,
+                    story.get("catalog_url") or source_url,
+                    story.get("title"),
+                    story.get("original_title") or story.get("title"),
+                    story.get("display_title"),
+                    story.get("author"),
+                    story.get("category"),
+                    story.get("status"),
+                    story.get("description"),
+                    story.get("cover_image_url"),
+                    Jsonb(story.get("metadata") or {}),
+                    story.get("rank_name"),
+                    story.get("rank_position"),
+                    story.get("total_chapters") or 0,
+                    story.get("free_chapters"),
+                    story.get("locked_chapters"),
+                    story.get("is_completed"),
+                    touch_catalog_checked_at,
+                    title_en,
+                    title_ko,
+                    title_zh,
+                    story_id,
+                ),
+            ).fetchone()
+        except UniqueViolation:
+            # New slug already owned by a duplicate row — keep identity URL as-is.
+            conn.rollback()
+            row = conn.execute(
+                """
+                UPDATE stories
+                SET title = COALESCE(%s, title),
+                    original_title = COALESCE(%s, original_title),
+                    display_title = COALESCE(%s, display_title),
+                    author = COALESCE(%s, author),
+                    category = COALESCE(%s, category),
+                    status = COALESCE(%s, status),
+                    description = COALESCE(%s, description),
+                    cover_image_url = COALESCE(%s, cover_image_url),
+                    metadata = COALESCE(metadata, '{}'::jsonb) || %s::jsonb,
+                    rank_name = COALESCE(%s, rank_name),
+                    rank_position = COALESCE(%s, rank_position),
+                    total_chapters = GREATEST(total_chapters, COALESCE(%s, 0)),
+                    last_catalog_checked_at = CASE
+                        WHEN %s THEN now()
+                        ELSE last_catalog_checked_at
+                    END,
+                    title_en = COALESCE(%s, title_en),
+                    title_ko = COALESCE(%s, title_ko),
+                    title_zh = COALESCE(%s, title_zh),
+                    updated_at = now()
+                WHERE id = %s
+                RETURNING *
+                """,
+                (
+                    story.get("title"),
+                    story.get("original_title") or story.get("title"),
+                    story.get("display_title"),
+                    story.get("author"),
+                    story.get("category"),
+                    story.get("status"),
+                    story.get("description"),
+                    story.get("cover_image_url"),
+                    Jsonb(story.get("metadata") or {}),
+                    story.get("rank_name"),
+                    story.get("rank_position"),
+                    story.get("total_chapters") or 0,
+                    touch_catalog_checked_at,
+                    title_en,
+                    title_ko,
+                    title_zh,
+                    story_id,
+                ),
+            ).fetchone()
+        assert row is not None
+        return dict(row)
+
+
 def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
     source = get_source(source_code)
     touch_catalog_checked_at = story.get("touch_catalog_checked_at", True)
@@ -750,6 +918,45 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
     title_en = story.get("title_en") or (story["title"] if lang == "en" else None)
     title_ko = story.get("title_ko") or (story["title"] if lang == "ko" else None)
     title_zh = story.get("title_zh") or (story["title"] if lang == "zh" else None)
+
+    source_story_id = (story.get("source_story_id") or "").strip() or None
+    # Same-source durable id (e.g. Royal Road fiction id): update URL in place
+    # instead of inserting a second row when the slug changes.
+    if (
+        source_story_id
+        and source_code in STABLE_SOURCE_STORY_ID_CODES
+        and not story.get("skip_dedup")
+    ):
+        by_sid = find_story_by_source_story_id(str(source["id"]), source_story_id)
+        if by_sid is not None:
+            new_url = (story.get("source_url") or "").strip() or None
+            updated = _update_story_identity_fields(
+                str(by_sid["id"]),
+                story=story,
+                source_url=new_url if new_url and new_url != by_sid.get("source_url") else None,
+                touch_catalog_checked_at=touch_catalog_checked_at,
+                title_en=title_en,
+                title_ko=title_ko,
+                title_zh=title_zh,
+            )
+            metadata = story.get("metadata") or {}
+            category_names = split_category_names(story.get("category"))
+            for tag in metadata.get("tags") or []:
+                if isinstance(tag, str):
+                    category_names.extend(split_category_names(tag))
+            if category_names:
+                with connect() as conn:
+                    conn.execute(
+                        """
+                        UPDATE stories
+                        SET metadata = COALESCE(metadata, '{}'::jsonb) || %s::jsonb,
+                            updated_at = now()
+                        WHERE id = %s
+                        """,
+                        (Jsonb({"source_tags": list(dict.fromkeys(category_names))}), updated["id"]),
+                    )
+            sync_story_categories(updated["id"], category_names, language=story.get("language"))
+            return updated
 
     # Cross-source duplicate check using language-specific title columns + author match.
     # original_title alone is NOT used: crawlers may store the display title there.
@@ -935,7 +1142,8 @@ def upsert_chapter(story_id: str, chapter: dict[str, Any]) -> dict[str, Any]:
                 is_locked, lock_reason, raw_language, raw_text_path, translated_text_path,
                 polished_text_path, audio_path, is_downloaded, is_translated, is_polished,
                 is_audio_generated, raw_text_content, translated_text_content,
-                polished_text_content, text_content_backfilled_at, last_lock_checked_at
+                polished_text_content, text_content_backfilled_at, downloaded_at,
+                last_lock_checked_at
             )
             VALUES (
                 %(story_id)s, %(source_chapter_id)s, %(chapter_number)s, %(title)s,
@@ -951,6 +1159,7 @@ def upsert_chapter(story_id: str, chapter: dict[str, Any]) -> dict[str, Any]:
                     THEN now()
                     ELSE NULL
                 END,
+                CASE WHEN %(is_downloaded)s THEN now() ELSE NULL END,
                 now()
             )
             ON CONFLICT (story_id, chapter_number)
@@ -979,6 +1188,11 @@ def upsert_chapter(story_id: str, chapter: dict[str, Any]) -> dict[str, Any]:
                 is_translated = chapters.is_translated OR EXCLUDED.is_translated,
                 is_polished = chapters.is_polished OR EXCLUDED.is_polished,
                 is_audio_generated = chapters.is_audio_generated OR EXCLUDED.is_audio_generated,
+                downloaded_at = CASE
+                    WHEN chapters.is_downloaded OR EXCLUDED.is_downloaded
+                    THEN COALESCE(chapters.downloaded_at, now())
+                    ELSE chapters.downloaded_at
+                END,
                 last_lock_checked_at = now(),
                 updated_at = now()
             RETURNING *
@@ -1267,7 +1481,36 @@ def claim_story_jobs(
         return [dict(row) for row in rows]
 
 
+def _parse_chapter_claim_job_id(job_id: str) -> tuple[str, str | None, str | None] | None:
+    """Return (chapter_id, locked_by, locked_at_iso) for chapter-claim job ids."""
+    jid = str(job_id)
+    if jid.startswith("chapter-claim|"):
+        parts = jid.split("|", 3)
+        if len(parts) != 4:
+            return None
+        return parts[1], parts[2] or None, parts[3] or None
+    if jid.startswith("chapter-claim:"):
+        # Legacy id without lease — refuse to clear locks (stale-safe).
+        return jid.split(":", 1)[1], None, None
+    return None
+
+
 def complete_story_job(job_id: str, *, result_payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    jid = str(job_id)
+    claim = _parse_chapter_claim_job_id(jid)
+    if claim is not None:
+        chapter_id, locked_by, locked_at = claim
+        cleared = complete_chapter_polish_claim(
+            chapter_id,
+            locked_by=locked_by,
+            locked_at=locked_at,
+        )
+        return {
+            "id": jid,
+            "status": "done" if cleared else "ignored_stale_claim",
+            "payload": result_payload or {},
+            "claim_cleared": cleared,
+        }
     with connect() as conn:
         row = conn.execute(
             """
@@ -1325,6 +1568,23 @@ def reset_stale_running_jobs(job_type: str, *, stale_after_minutes: int = 120) -
 
 
 def fail_story_job(job_id: str, error: str, *, retry_delay_seconds: int = 60) -> dict[str, Any]:
+    jid = str(job_id)
+    claim = _parse_chapter_claim_job_id(jid)
+    if claim is not None:
+        chapter_id, locked_by, locked_at = claim
+        cleared = fail_chapter_polish_claim(
+            chapter_id,
+            error,
+            retry_delay_seconds=retry_delay_seconds,
+            locked_by=locked_by,
+            locked_at=locked_at,
+        )
+        return {
+            "id": jid,
+            "status": "pending" if cleared else "ignored_stale_claim",
+            "last_error": error[:4000],
+            "claim_cleared": cleared,
+        }
     with connect() as conn:
         row = conn.execute(
             """
@@ -1344,6 +1604,261 @@ def fail_story_job(job_id: str, error: str, *, retry_delay_seconds: int = 60) ->
         return dict(row)
 
 
+_CHAPTER_CLAIM_ORDER_SQL = {
+    "fifo": "c.chapter_number ASC, c.id ASC",
+    "newest_story": "s.created_at DESC NULLS LAST, c.chapter_number ASC",
+    "non_vi_first": f"{_NON_VI_STORY_PRIORITY_CASE} ASC, s.created_at DESC NULLS LAST, c.chapter_number ASC",
+    "non_vi_rank_tier": f"{STORY_PRIORITY_ORDER_SQL}, c.chapter_number ASC",
+}
+
+
+def _chapter_row_to_polish_job(row: dict[str, Any], *, max_attempts: int) -> dict[str, Any]:
+    """Shape a claimed chapter row like a story_jobs polish_chapter record."""
+    meta = row.get("story_metadata") or {}
+    if not isinstance(meta, dict):
+        meta = {}
+    slug = str(meta.get("slug") or "")
+    chapter_num = int(row.get("chapter_number") or 0)
+    chapter_title = row.get("chapter_title") or f"chapter{chapter_num:04d}"
+    raw_language = str(row.get("raw_language") or row.get("story_language") or "vi").lower()
+    chapter_id = str(row["chapter_id"])
+    locked_by = str(row.get("polish_locked_by") or "")
+    locked_at = row.get("polish_locked_at")
+    if hasattr(locked_at, "isoformat"):
+        locked_at_iso = locked_at.isoformat()
+    else:
+        locked_at_iso = str(locked_at or "")
+    # Lease token in id so stale complete/fail cannot clear a newer worker's lock.
+    claim_id = f"chapter-claim|{chapter_id}|{locked_by}|{locked_at_iso}"
+    return {
+        "id": claim_id,
+        "job_type": "polish_chapter",
+        "chapter_id": chapter_id,
+        "story_id": str(row["story_id"]),
+        "source_code": str(row.get("source_code") or ""),
+        "model": None,
+        "input_path": None,
+        "output_path": None,
+        "payload": {
+            "raw_language": raw_language,
+            "story_slug": slug,
+            "chapter_number": chapter_num,
+            "chapter_title": chapter_title,
+            "source_chapter_title": chapter_title,
+            "translate_story_metadata": True,
+            "source_story_title": row.get("story_original_title") or row.get("story_title") or "",
+            "source_story_author": meta.get("source_author") or row.get("story_author") or "",
+            "source_story_description": meta.get("source_description")
+            or row.get("story_description")
+            or "",
+            "post_translate": "polish",
+            "genre": "",
+            "char_map_file": "",
+            "claim_source": "chapter",
+            "polish_locked_by": locked_by,
+            "polish_locked_at": locked_at_iso,
+        },
+        "claim_source": "chapter",
+        "status": "running",
+        "attempts": int(row.get("polish_attempts") or 0),
+        "max_attempts": max_attempts,
+        "locked_by": locked_by,
+        "locked_at": locked_at,
+    }
+
+
+def claim_unpolished_chapters(
+    worker_id: str,
+    limit: int = 1,
+    *,
+    source_codes: Sequence[str] | None = None,
+    story_ids: Sequence[str] | None = None,
+    claim_order: str = "non_vi_rank_tier",
+    max_attempts: int = 3,
+    stale_after_minutes: int = 120,
+    non_vi_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Claim downloaded-but-unpolished chapters via soft-lock columns (no story_jobs)."""
+    source_codes = [code for code in (source_codes or []) if code]
+    story_ids = [story_id for story_id in (story_ids or []) if story_id]
+    order_sql = _CHAPTER_CLAIM_ORDER_SQL.get(claim_order, _CHAPTER_CLAIM_ORDER_SQL["non_vi_rank_tier"])
+    limit = max(1, int(limit))
+    max_attempts = max(1, int(max_attempts))
+    stale_after_minutes = max(1, int(stale_after_minutes))
+
+    filters = [
+        "s.is_active = TRUE",
+        "c.is_downloaded = TRUE",
+        "c.is_polished = FALSE",
+        "(c.raw_text_content IS NOT NULL OR c.raw_text_path IS NOT NULL)",
+        "c.polish_attempts < %s",
+        # Active locks (locked_by set) only reclaim after stale window.
+        # Unlocked rows use polish_locked_at as backoff deadline (fail_chapter_polish_claim).
+        """(
+            (
+                c.polish_locked_by IS NULL
+                AND (c.polish_locked_at IS NULL OR c.polish_locked_at <= now())
+            )
+            OR (
+                c.polish_locked_by IS NOT NULL
+                AND c.polish_locked_at IS NOT NULL
+                AND c.polish_locked_at < now() - make_interval(mins => %s)
+            )
+        )""",
+    ]
+    params: list[Any] = [max_attempts, stale_after_minutes]
+    if story_ids:
+        filters.append("c.story_id = ANY(%s::uuid[])")
+        params.append(story_ids)
+    elif source_codes:
+        filters.append("src.code = ANY(%s::text[])")
+        params.append(source_codes)
+    elif non_vi_only:
+        filters.append(
+            f"(src.code IN ({_non_vi_sources_sql}) OR lower(COALESCE(s.language, '')) IN ({_non_vi_langs_sql}))"
+        )
+
+    where_sql = " AND ".join(filters)
+    params.append(limit)
+    params.append(worker_id)
+
+    with connect() as conn:
+        rows = conn.execute(
+            f"""
+            WITH selected AS (
+                SELECT c.id
+                FROM chapters c
+                JOIN stories s ON s.id = c.story_id
+                JOIN sources src ON src.id = s.source_id
+                WHERE {where_sql}
+                ORDER BY {order_sql}
+                LIMIT %s
+                FOR UPDATE OF c SKIP LOCKED
+            ),
+            updated AS (
+                UPDATE chapters c
+                SET polish_locked_by = %s,
+                    polish_locked_at = now(),
+                    polish_attempts = c.polish_attempts + 1,
+                    polish_last_error = NULL,
+                    updated_at = now()
+                FROM selected
+                WHERE c.id = selected.id
+                RETURNING c.*
+            )
+            SELECT
+                u.id AS chapter_id,
+                u.story_id,
+                u.chapter_number,
+                u.title AS chapter_title,
+                u.raw_language,
+                u.raw_text_path,
+                u.raw_text_content,
+                u.polish_attempts,
+                u.polish_locked_by,
+                u.polish_locked_at,
+                s.title AS story_title,
+                s.original_title AS story_original_title,
+                s.author AS story_author,
+                s.description AS story_description,
+                s.language AS story_language,
+                s.category AS story_category,
+                s.metadata AS story_metadata,
+                src.code AS source_code
+            FROM updated u
+            JOIN stories s ON s.id = u.story_id
+            JOIN sources src ON src.id = s.source_id
+            """,
+            tuple(params),
+        ).fetchall()
+        return [_chapter_row_to_polish_job(dict(row), max_attempts=max_attempts) for row in rows]
+
+
+def complete_chapter_polish_claim(
+    chapter_id: str,
+    *,
+    locked_by: str | None = None,
+    locked_at: str | None = None,
+) -> bool:
+    """Clear soft-lock only if this caller still owns the lease. Returns True if cleared."""
+    if not locked_by or not locked_at:
+        return False
+    with connect() as conn:
+        row = conn.execute(
+            """
+            UPDATE chapters
+            SET polish_locked_by = NULL,
+                polish_locked_at = NULL,
+                polish_last_error = NULL,
+                updated_at = now()
+            WHERE id = %s::uuid
+              AND polish_locked_by = %s
+              AND polish_locked_at = %s::timestamptz
+            RETURNING id
+            """,
+            (chapter_id, locked_by, locked_at),
+        ).fetchone()
+        return row is not None
+
+
+def fail_chapter_polish_claim(
+    chapter_id: str,
+    error: str,
+    *,
+    retry_delay_seconds: int = 60,
+    max_attempts: int = 3,
+    locked_by: str | None = None,
+    locked_at: str | None = None,
+) -> bool:
+    """Release soft-lock for this lease only; backoff via polish_locked_at."""
+    if not locked_by or not locked_at:
+        return False
+    with connect() as conn:
+        row = conn.execute(
+            """
+            UPDATE chapters
+            SET polish_last_error = %s,
+                polish_locked_by = NULL,
+                polish_locked_at = CASE
+                    WHEN polish_attempts >= %s THEN NULL
+                    ELSE now() + make_interval(secs => %s)
+                END,
+                updated_at = now()
+            WHERE id = %s::uuid
+              AND polish_locked_by = %s
+              AND polish_locked_at = %s::timestamptz
+            RETURNING id
+            """,
+            (error[:4000], max_attempts, retry_delay_seconds, chapter_id, locked_by, locked_at),
+        ).fetchone()
+        return row is not None
+
+
+def reset_stale_polish_claims(*, stale_after_minutes: int = 120) -> int:
+    """Clear crashed worker soft-locks on unpolished chapters."""
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            UPDATE chapters
+            SET polish_locked_by = NULL,
+                polish_locked_at = NULL,
+                polish_last_error = COALESCE(polish_last_error, '') || ' [reset: stale polish claim]',
+                updated_at = now()
+            WHERE is_polished = FALSE
+              AND polish_locked_by IS NOT NULL
+              AND polish_locked_at IS NOT NULL
+              AND polish_locked_at < now() - make_interval(mins => %s)
+            RETURNING id
+            """,
+            (stale_after_minutes,),
+        ).fetchall()
+        return len(rows)
+
+
+class StalePolishClaimError(RuntimeError):
+    """Chapter polish soft-lock lease no longer matches; refuse to write outputs."""
+
+
 def update_chapter_text_outputs(
     chapter_id: str,
     *,
@@ -1354,16 +1869,25 @@ def update_chapter_text_outputs(
     polished_text_content: str | None = None,
     clear_audio: bool = False,
     quality_status: str | None = None,
+    require_polish_locked_by: str | None = None,
+    require_polish_locked_at: str | None = None,
 ) -> dict[str, Any]:
     """Update text output columns for a chapter.
 
     clear_audio: khi True và polished_text_content được set, xóa is_audio_generated + audio_path.
     Dùng khi re-polish (--overwrite) để audio cũ không còn được serve sau khi text thay đổi.
     quality_status: when set, updated atomically with text columns (save guard).
+    require_polish_locked_*: when both set, UPDATE only if soft-lock lease still matches.
     """
+    lease_sql = ""
+    if require_polish_locked_by and require_polish_locked_at:
+        lease_sql = """
+              AND polish_locked_by = %(require_polish_locked_by)s
+              AND polish_locked_at = %(require_polish_locked_at)s::timestamptz
+        """
     with connect() as conn:
         row = conn.execute(
-            """
+            f"""
             UPDATE chapters
             SET translated_text_path = COALESCE(%(translated_text_path)s::text, translated_text_path),
                 polished_text_path = COALESCE(%(polished_text_path)s::text, polished_text_path),
@@ -1398,6 +1922,7 @@ def update_chapter_text_outputs(
                 quality_status = COALESCE(%(quality_status)s::text, quality_status),
                 updated_at = now()
             WHERE id = %(chapter_id)s
+            {lease_sql}
             RETURNING *
             """,
             {
@@ -1409,9 +1934,17 @@ def update_chapter_text_outputs(
                 "polished_text_content": polished_text_content,
                 "clear_audio": clear_audio,
                 "quality_status": quality_status,
+                "require_polish_locked_by": require_polish_locked_by,
+                "require_polish_locked_at": require_polish_locked_at,
             },
         ).fetchone()
-        assert row is not None
+        if row is None:
+            if require_polish_locked_by and require_polish_locked_at:
+                raise StalePolishClaimError(
+                    f"stale polish claim for chapter={chapter_id} "
+                    f"locked_by={require_polish_locked_by}"
+                )
+            raise AssertionError(f"chapter not found: {chapter_id}")
         return dict(row)
 
 
@@ -1829,6 +2362,53 @@ def claim_active_stories(
         return [dict(row) for row in rows]
 
 
+def classify_crawl_failure(error: str | None) -> str:
+    """Classify crawl failure as permanent | transient | unknown."""
+    text = (error or "").lower()
+    if not text:
+        return "unknown"
+    permanent_markers = (
+        " 404",
+        "404 ",
+        "404:",
+        "not found for url",
+        "404 client error",
+        "resolves to search",
+        "not a story page",
+    )
+    if any(marker in text for marker in permanent_markers):
+        return "permanent"
+    transient_markers = (
+        "502",
+        "503",
+        "504",
+        "service unavailable",
+        "connection reset",
+        "connection aborted",
+        "temporary failure",
+        "timed out",
+        "timeout",
+        "name resolution",
+        "failed to resolve",
+    )
+    if any(marker in text for marker in transient_markers):
+        return "transient"
+    return "unknown"
+
+
+def crawl_fail_backoff_hours(
+    streak: int,
+    *,
+    base_hours: int = 2,
+    max_hours: int = 48,
+) -> int:
+    """Exponential backoff hours: base * 2^(streak-1), capped."""
+    streak = max(1, int(streak or 1))
+    base_hours = max(1, int(base_hours or 1))
+    max_hours = max(base_hours, int(max_hours or base_hours))
+    return min(max_hours, base_hours * (2 ** (streak - 1)))
+
+
 def release_story_claim(
     story_id: str,
     *,
@@ -1837,6 +2417,10 @@ def release_story_claim(
     new_chapters: int = 0,
     empty_backoff_hours: int = 12,
     fresh_backoff_hours: int = 1,
+    error: str | None = None,
+    failed_backoff_hours: int = 2,
+    failed_backoff_max_hours: int = 48,
+    deactivate_on_permanent_fail: bool = True,
 ) -> dict[str, Any] | None:
     # On successful primary crawl, drop host-outage flags so alternate queue
     # and claim exclusion do not stick after recovery.
@@ -1844,39 +2428,80 @@ def release_story_claim(
     new_chapters = max(0, int(new_chapters or 0))
     empty_backoff_hours = max(0, int(empty_backoff_hours or 0))
     fresh_backoff_hours = max(0, int(fresh_backoff_hours or 0))
+    failed_backoff_hours = max(1, int(failed_backoff_hours or 1))
+    failed_backoff_max_hours = max(failed_backoff_hours, int(failed_backoff_max_hours or failed_backoff_hours))
+    now = datetime.now(timezone.utc)
     next_meta: dict[str, Any] = {
         "last_crawl_worker": worker_id,
         "last_crawl_status": status,
-        "last_crawl_finished_at": datetime.now(timezone.utc).isoformat(),
+        "last_crawl_finished_at": now.isoformat(),
         "last_crawl_new_chapters": new_chapters,
     }
-    if status == "ok" and new_chapters <= 0 and empty_backoff_hours > 0:
-        next_meta["next_catalog_check_at"] = (
-            datetime.now(timezone.utc) + timedelta(hours=empty_backoff_hours)
-        ).isoformat()
-    elif status == "ok" and new_chapters > 0 and fresh_backoff_hours > 0:
-        next_meta["next_catalog_check_at"] = (
-            datetime.now(timezone.utc) + timedelta(hours=fresh_backoff_hours)
-        ).isoformat()
+    err = (error or "").strip()
+    if err:
+        next_meta["last_crawl_error"] = err[:800]
 
     drop_keys = ["crawl_claimed_by", "crawl_claimed_at", "crawl_claimed_until"]
     if clear_host_flags:
         drop_keys.extend(
             ["source_host_unavailable", "source_host_unavailable_at", "needs_alternate_source"]
         )
+    if status == "ok":
+        drop_keys.extend(["last_crawl_error", "crawl_fail_streak", "crawl_fail_class"])
 
+    deactivate = False
     with connect() as conn:
+        current = conn.execute(
+            """
+            SELECT metadata
+            FROM stories
+            WHERE id = %s
+              AND metadata->>'crawl_claimed_by' = %s::text
+            """,
+            (story_id, worker_id),
+        ).fetchone()
+        if current is None:
+            return None
+        prev_meta = dict(current.get("metadata") or {})
+
+        if status == "ok" and new_chapters <= 0 and empty_backoff_hours > 0:
+            next_meta["next_catalog_check_at"] = (
+                now + timedelta(hours=empty_backoff_hours)
+            ).isoformat()
+        elif status == "ok" and new_chapters > 0 and fresh_backoff_hours > 0:
+            next_meta["next_catalog_check_at"] = (
+                now + timedelta(hours=fresh_backoff_hours)
+            ).isoformat()
+        elif status == "failed":
+            streak = int(prev_meta.get("crawl_fail_streak") or 0) + 1
+            fail_class = classify_crawl_failure(err)
+            next_meta["crawl_fail_streak"] = streak
+            next_meta["crawl_fail_class"] = fail_class
+            if fail_class == "permanent" and deactivate_on_permanent_fail:
+                deactivate = True
+                next_meta["deactivated_reason"] = "permanent_crawl_fail"
+                next_meta["deactivated_at"] = now.isoformat()
+                backoff_h = max(failed_backoff_max_hours, 168)
+            else:
+                backoff_h = crawl_fail_backoff_hours(
+                    streak,
+                    base_hours=failed_backoff_hours,
+                    max_hours=failed_backoff_max_hours,
+                )
+            next_meta["next_catalog_check_at"] = (now + timedelta(hours=backoff_h)).isoformat()
+
         row = conn.execute(
             """
             UPDATE stories
             SET metadata = (COALESCE(metadata, '{}'::jsonb) - %s::text[])
                     || %s::jsonb,
+                is_active = CASE WHEN %s THEN FALSE ELSE is_active END,
                 updated_at = now()
             WHERE id = %s
               AND metadata->>'crawl_claimed_by' = %s::text
             RETURNING *
             """,
-            (drop_keys, Jsonb(next_meta), story_id, worker_id),
+            (drop_keys, Jsonb(next_meta), deactivate, story_id, worker_id),
         ).fetchone()
         return dict(row) if row is not None else None
 

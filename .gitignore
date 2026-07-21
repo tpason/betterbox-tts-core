@@ -55,7 +55,9 @@ out/
 # Local database / runtime data
 /story_db/postgres/
 /story_pipeline_db/
-/story_db/story_pipeline_db/
+# Track story_pipeline_db Python package (needed for VPS crawler CI deploy);
+# only ignore bytecode caches.
+/story_db/story_pipeline_db/__pycache__/
 *.sqlite
 *.sqlite3
 *.db
