@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from unittest.mock import MagicMock
+
+from scripts.story_pipeline.crawl_stories_from_db import (
+    _chapter_fetch_eligible,
+    _chapter_state_skip,
+    _first_missing_chapter,
+    _max_downloaded_chapter,
+    _prefetch_chapters,
+    _truyenfull_catalog_anchor,
+    _truyenfull_tail_min_page,
+)
+from scripts.story_pipeline.crawl_truyenfull_today_chapters import (
+    _catalog_page_number,
+    _extract_total_chapters_from_text,
+)
+
+
+def test_chapter_state_skip_downloaded():
+    states = {5: {"is_downloaded": True, "has_raw": True, "is_locked": False}}
+    assert _chapter_state_skip(states, {}, 5, overwrite=False) == "downloaded"
+    assert _chapter_state_skip(states, {}, 5, overwrite=True) is None
+    assert _chapter_state_skip(states, {}, 6, overwrite=False) is None
+
+
+def test_chapter_state_skip_locked():
+    states = {3: {"is_downloaded": False, "has_raw": False, "is_locked": True}}
+    assert _chapter_state_skip(states, {}, 3, overwrite=False) == "locked"
+
+
+def test_max_downloaded_chapter():
+    states = {
+        1: {"is_downloaded": True, "has_raw": True},
+        9: {"is_downloaded": False, "has_raw": True},
+        4: {"is_downloaded": False, "has_raw": False},
+    }
+    assert _max_downloaded_chapter(states) == 9
+
+
+def test_truyenfull_tail_min_page():
+    assert _truyenfull_tail_min_page(0) == 1
+    assert _truyenfull_tail_min_page(25) == 1
+    assert _truyenfull_tail_min_page(40) == 1
+    assert _truyenfull_tail_min_page(41) == 1
+    assert _truyenfull_tail_min_page(6973) == 347
+
+
+def test_truyenfull_catalog_anchor_gap_pulls_earlier_page():
+    states = {
+        **{n: {"is_downloaded": True, "has_raw": True} for n in range(1, 50)},
+        50: {"is_downloaded": False, "has_raw": False},
+        **{n: {"is_downloaded": True, "has_raw": True} for n in range(51, 101)},
+    }
+    assert _first_missing_chapter(states, through=100) == 50
+    assert _truyenfull_catalog_anchor(states) == 50
+    assert _truyenfull_tail_min_page(50) == 1
+
+
+def test_truyenfull_catalog_anchor_contiguous_uses_tail():
+    states = {n: {"is_downloaded": True, "has_raw": True} for n in range(1, 101)}
+    assert _first_missing_chapter(states, through=100) is None
+    assert _truyenfull_catalog_anchor(states) == 100
+    assert _truyenfull_tail_min_page(100) == 3
+
+
+def test_extract_total_chapters_from_text():
+    assert _extract_total_chapters_from_text("Truyện có 7.196 chương") == 7196
+    assert _extract_total_chapters_from_text("no count here") is None
+
+
+def test_catalog_page_number():
+    story = "https://truyenfull.live/foo/"
+    assert _catalog_page_number(story, story) == 1
+    assert _catalog_page_number(story, "https://truyenfull.live/foo/trang-12/") == 12
+
+
+def test_prefetch_skips_db_downloaded():
+    args = argparse.Namespace(
+        chapter_workers=2,
+        timeout=5,
+        retries=1,
+        retry_sleep=0.0,
+        overwrite=False,
+    )
+    chapters = [
+        {"number": 1, "url": "https://example.com/1"},
+        {"number": 2, "url": "https://example.com/2"},
+    ]
+    states = {1: {"is_downloaded": True, "has_raw": True, "is_locked": False}}
+    fetch_fn = MagicMock(return_value="text")
+    prefetched = _prefetch_chapters(
+        chapters,
+        raw_path_fn=lambda n: Path(f"/tmp/nope/chapter{n:04d}.txt"),
+        fetch_fn=fetch_fn,
+        args=args,
+        states=states,
+    )
+    assert len(prefetched) == 1
+    assert "https://example.com/2" in prefetched
+    fetch_fn.assert_called_once()
+
+
+def test_chapter_fetch_eligible_respects_states():
+    args = argparse.Namespace(overwrite=False)
+    states = {7: {"is_downloaded": True, "has_raw": True, "is_locked": False}}
+    assert not _chapter_fetch_eligible(
+        {"number": 7},
+        7,
+        Path("/tmp/missing.txt"),
+        args,
+        states=states,
+    )

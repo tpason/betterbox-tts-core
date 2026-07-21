@@ -6,15 +6,19 @@ common text helpers, and unified block detection.
 """
 from __future__ import annotations
 
-import re
+import base64
+import html as html_lib
+import json
 import random
+import re
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 import requests
+from bs4 import BeautifulSoup
 from requests import Session
 from requests.adapters import HTTPAdapter
 
@@ -249,6 +253,40 @@ def parse_chapter_number(title: str, url: str, fallback: int) -> int:
         if match:
             return int(match.group(1))
     return fallback
+
+
+def decode_hako_protected_content(node: Any) -> str:
+    """Decode Hako/DocLN ``#chapter-c-protected[data-c]`` chapter payloads.
+
+    Schemes observed: ``none`` (raw base64), ``base64_reverse``, ``xor_shuffle``.
+    Chunks are prefixed with a 4-digit sort index.
+    """
+    scheme = node.get("data-s") or "none"
+    key = node.get("data-k") or ""
+    try:
+        chunks = json.loads(html_lib.unescape(node.get("data-c") or "[]"))
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(chunks, list):
+        return ""
+
+    decoded_chunks: list[str] = []
+    for chunk in sorted(chunks, key=lambda item: int(str(item)[:4] or 0)):
+        chunk = str(chunk)
+        payload = chunk[4:]
+        if scheme == "base64_reverse":
+            payload = payload[::-1]
+        try:
+            raw = base64.b64decode(payload)
+        except Exception:
+            continue
+        if scheme == "xor_shuffle" and key:
+            key_bytes = key.encode("utf-8")
+            raw = bytes(value ^ key_bytes[index % len(key_bytes)] for index, value in enumerate(raw))
+        decoded_chunks.append(raw.decode("utf-8", errors="replace"))
+
+    fragment = BeautifulSoup("".join(decoded_chunks), "html.parser")
+    return clean_text(fragment.get_text("\n", strip=True))
 
 
 # ---------------------------------------------------------------------------

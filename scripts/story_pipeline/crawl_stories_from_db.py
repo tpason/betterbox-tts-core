@@ -479,6 +479,7 @@ def _prefetch_chapters(
     fetch_fn: Callable[..., str],
     args: argparse.Namespace,
     *,
+    states: dict[int, dict[str, Any]] | None = None,
     is_eligible: Callable[[dict], bool] | None = None,
 ) -> dict[str, str | Exception]:
     """Parallel-fetch chapter texts for chapters not yet on disk / filtered out.
@@ -491,6 +492,7 @@ def _prefetch_chapters(
         raw_path_fn: takes chapter_number -> Path to raw text file
         fetch_fn: chapter text fetcher, called as fetch_fn(url, timeout, retries, retry_sleep)
         args: namespace with chapter_workers, timeout, retries, retry_sleep, overwrite
+        states: optional DB chapter states for skip (DB-only mode)
         is_eligible: optional extra filter — return False to skip prefetching a chapter
     """
     chapter_workers: int = getattr(args, "chapter_workers", 1)
@@ -498,9 +500,16 @@ def _prefetch_chapters(
         return {}
 
     pending = [
-        (i, ch) for i, ch in enumerate(chapters, start=1)
-        if (is_eligible is None or is_eligible(ch))
-        and (args.overwrite or not raw_path_fn(int(ch.get("number") or i)).exists())
+        (i, ch)
+        for i, ch in enumerate(chapters, start=1)
+        if _chapter_fetch_eligible(
+            ch,
+            int(ch.get("number") or i),
+            raw_path_fn(int(ch.get("number") or i)),
+            args,
+            states=states,
+            extra_check=is_eligible,
+        )
     ]
     if not pending:
         return {}
@@ -551,6 +560,68 @@ def _chapter_state_skip(
     if not overwrite and (state.get("has_raw") or state.get("is_downloaded")):
         return "downloaded"
     return None
+
+
+def _max_downloaded_chapter(states: dict[int, dict[str, Any]]) -> int:
+    downloaded = [
+        number
+        for number, state in states.items()
+        if state.get("has_raw") or state.get("is_downloaded")
+    ]
+    return max(downloaded) if downloaded else 0
+
+
+def _first_missing_chapter(states: dict[int, dict[str, Any]], *, through: int) -> int | None:
+    """First chapter in 1..through without raw/downloaded, else None if contiguous."""
+    if through <= 0:
+        return None
+    for number in range(1, through + 1):
+        state = states.get(number) or {}
+        if not (state.get("has_raw") or state.get("is_downloaded")):
+            return number
+    return None
+
+
+def _truyenfull_catalog_anchor(states: dict[int, dict[str, Any]]) -> int:
+    """Chapter number that tail catalog pagination must not skip past."""
+    max_downloaded = _max_downloaded_chapter(states)
+    if max_downloaded <= 0:
+        return 0
+    first_gap = _first_missing_chapter(states, through=max_downloaded)
+    return first_gap if first_gap is not None else max_downloaded
+
+
+def _truyenfull_tail_min_page(
+    anchor_chapter: int,
+    *,
+    chapters_per_page: int = 20,
+    page_overlap: int = 2,
+) -> int:
+    """First catalog page to fetch when story already has raw chapters in DB."""
+    if anchor_chapter <= 0:
+        return 1
+    per_page = max(1, int(chapters_per_page or 1))
+    overlap = max(0, int(page_overlap or 0))
+    first_page = (anchor_chapter - 1) // per_page + 1
+    return max(1, first_page - overlap)
+
+
+def _chapter_fetch_eligible(
+    chapter: dict[str, Any],
+    number: int,
+    raw_path: Path,
+    args: argparse.Namespace,
+    *,
+    states: dict[int, dict[str, Any]] | None = None,
+    extra_check: Callable[[dict[str, Any]], bool] | None = None,
+) -> bool:
+    if extra_check is not None and not extra_check(chapter):
+        return False
+    if states is not None:
+        skip = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip in {"locked", "downloaded"}:
+            return False
+    return args.overwrite or not raw_path.exists()
 
 
 def crawl_hako_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
@@ -709,11 +780,21 @@ def crawl_wattpad_story(story_row: dict[str, Any], args: argparse.Namespace) -> 
 
 def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Namespace) -> None:
     story_url = normalize_truyenfull_url(story_row["source_url"])
+    states = repo.list_story_chapter_crawl_states(story_row["id"]) if story_row.get("id") else {}
+    catalog_anchor = _truyenfull_catalog_anchor(states)
+    min_page = _truyenfull_tail_min_page(catalog_anchor) if catalog_anchor > 0 else 1
+    if min_page > 1:
+        print(
+            f"[TF] tail catalog from page {min_page} "
+            f"(anchor_ch={catalog_anchor}, story={story_row.get('title') or story_url})",
+            flush=True,
+        )
     catalog = crawl_truyenfull_today_catalog(
         story_url,
         timeout=args.timeout,
         retries=args.retries,
         retry_sleep=args.retry_sleep,
+        min_page=min_page,
     )
     slug = catalog.get("slug") or Path(story_url).name
     canonical_url = normalize_truyenfull_url(catalog.get("story_url") or story_url)
@@ -756,10 +837,14 @@ def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Names
         raw_path_fn=lambda n: chapter_path(_text_root, slug, n),
         fetch_fn=fetch_truyenfull_today_text,
         args=args,
+        states=states,
     )
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
         raw_path = chapter_path(_text_root, slug, number)
+        skip_reason = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip_reason == "downloaded":
+            continue
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
                 story,
@@ -857,15 +942,20 @@ def crawl_truyenyy_story(story_row: dict[str, Any], args: argparse.Namespace) ->
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _text_root = Path(args.text_output_root)
+    states = repo.list_story_chapter_crawl_states(story["id"])
     prefetched = _prefetch_chapters(
         chapters,
         raw_path_fn=lambda n: chapter_path(_text_root, slug, n),
         fetch_fn=fetch_truyenyy_text,
         args=args,
+        states=states,
     )
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
         raw_path = chapter_path(_text_root, slug, number)
+        skip_reason = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip_reason == "downloaded":
+            continue
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
                 story,
@@ -959,11 +1049,13 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _text_root = Path(args.text_output_root)
+    states = repo.list_story_chapter_crawl_states(story["id"])
     prefetched = _prefetch_chapters(
         chapters,
         raw_path_fn=lambda n: chapter_path(_text_root, slug, n),
         fetch_fn=fetch_docln_text,
         args=args,
+        states=states,
         is_eligible=lambda ch: not ch.get("is_locked"),
     )
     for index, chapter in enumerate(chapters, start=1):
@@ -982,6 +1074,9 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
                 lock_reason=chapter.get("lock_reason") or "locked_or_premium",
             )
             print(f"[SKIP] locked docln {slug}/chapter{number:04d}")
+            continue
+        skip_reason = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip_reason == "downloaded":
             continue
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
@@ -1091,11 +1186,13 @@ def crawl_manhwatv_story(story_row: dict[str, Any], args: argparse.Namespace) ->
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _text_root = Path(args.text_output_root)
+    states = repo.list_story_chapter_crawl_states(story["id"])
     prefetched = _prefetch_chapters(
         chapters,
         raw_path_fn=lambda n: chapter_path(_text_root, slug, n),
         fetch_fn=fetch_manhwatv_text,
         args=args,
+        states=states,
         is_eligible=lambda ch: not ch.get("is_locked"),
     )
     for index, chapter in enumerate(chapters, start=1):
@@ -1114,6 +1211,9 @@ def crawl_manhwatv_story(story_row: dict[str, Any], args: argparse.Namespace) ->
                 lock_reason=chapter.get("lock_reason") or "locked_or_premium",
             )
             print(f"[SKIP] locked manhwatv {slug}/chapter{number:04d}")
+            continue
+        skip_reason = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip_reason == "downloaded":
             continue
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
@@ -1555,16 +1655,12 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
     _en_root = Path(args.raw_en_output_root)
     states = repo.list_story_chapter_crawl_states(story["id"])
 
-    def _rr_eligible(ch: dict[str, Any]) -> bool:
-        number = int(ch.get("number") or 0)
-        return _chapter_state_skip(states, ch, number, overwrite=args.overwrite) is None
-
     prefetched = _prefetch_chapters(
         chapters,
         raw_path_fn=lambda n: chapter_path(_en_root, slug, n),
         fetch_fn=fetch_royalroad_text,
         args=args,
-        is_eligible=_rr_eligible,
+        states=states,
     )
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
@@ -2356,7 +2452,7 @@ def process_story(
     args: argparse.Namespace,
     unavailable_hosts: set[str],
     host_lock: Lock,
-) -> tuple[str, str]:
+) -> tuple[str, str, str | None]:
     source_code = story["source_code"]
     host = host_from_url(story.get("source_url"))
     if host:
@@ -2368,7 +2464,7 @@ def process_story(
                 )
                 # Do not mark every sibling story needs_alternate — only the story
                 # that actually failed should get the persistent flag.
-                return source_code, "skipped"
+                return source_code, "skipped", None
 
     print(f"\n[STORY] {source_code}: {story['title']} | {story['source_url']}")
     try:
@@ -2458,8 +2554,8 @@ def process_story(
             crawl_novelight_story(story, args)
         else:
             print(f"[SKIP] unsupported source: {source_code}")
-            return source_code, "unsupported"
-        return source_code, "ok"
+            return source_code, "unsupported", None
+        return source_code, "ok", None
     except Exception as exc:
         print(
             "[ERROR] story failed "
@@ -2473,7 +2569,7 @@ def process_story(
             mark_story_needs_alternate_source(story)
         if args.stop_on_error:
             raise
-        return source_code, "failed"
+        return source_code, "failed", f"{type(exc).__name__}: {exc}"
 
 
 def mark_story_needs_alternate_source(story: dict[str, Any]) -> None:
@@ -2510,17 +2606,24 @@ def process_claimed_story(
     host_lock: Lock,
 ) -> tuple[str, str]:
     before = repo.get_story_chapter_progress(story["id"])
+    release_kwargs = dict(
+        empty_backoff_hours=getattr(args, "empty_backoff_hours", 12),
+        fresh_backoff_hours=max(1, int(getattr(args, "min_catalog_check_hours", 0) or 1)),
+        failed_backoff_hours=getattr(args, "failed_backoff_hours", 2),
+        failed_backoff_max_hours=getattr(args, "failed_backoff_max_hours", 48),
+        deactivate_on_permanent_fail=not getattr(args, "no_deactivate_permanent_fail", False),
+    )
     try:
-        source_code, status = process_story(story, args, unavailable_hosts, host_lock)
+        source_code, status, error = process_story(story, args, unavailable_hosts, host_lock)
         after = repo.get_story_chapter_progress(story["id"])
         new_chapters = max(0, int(after.get("downloaded_count") or 0) - int(before.get("downloaded_count") or 0))
-        repo.release_story_claim(
+        released = repo.release_story_claim(
             story["id"],
             worker_id=args.worker_id,
             status=status,
             new_chapters=new_chapters,
-            empty_backoff_hours=getattr(args, "empty_backoff_hours", 12),
-            fresh_backoff_hours=max(1, int(getattr(args, "min_catalog_check_hours", 0) or 1)),
+            error=error,
+            **release_kwargs,
         )
         if status == "ok":
             print(
@@ -2528,9 +2631,23 @@ def process_claimed_story(
                 f"new_chapters={new_chapters} status={status}",
                 flush=True,
             )
+        elif status == "failed" and released is not None:
+            meta = released.get("metadata") or {}
+            print(
+                f"[BACKOFF] story={story.get('title') or story['id']} status=failed "
+                f"streak={meta.get('crawl_fail_streak')} class={meta.get('crawl_fail_class')} "
+                f"next={meta.get('next_catalog_check_at')} active={released.get('is_active')}",
+                flush=True,
+            )
         return source_code, status
-    except Exception:
-        repo.release_story_claim(story["id"], worker_id=args.worker_id, status="failed")
+    except Exception as exc:
+        repo.release_story_claim(
+            story["id"],
+            worker_id=args.worker_id,
+            status="failed",
+            error=f"{type(exc).__name__}: {exc}",
+            **release_kwargs,
+        )
         raise
 
 
@@ -2620,6 +2737,23 @@ def main() -> None:
             "Khi crawl ok nhưng không có chapter raw mới, hoãn next_catalog_check_at thêm N giờ. "
             "0 = không set backoff theo empty."
         ),
+    )
+    parser.add_argument(
+        "--failed-backoff-hours",
+        type=int,
+        default=2,
+        help="Base hours for exponential backoff after crawl failure (streak 1).",
+    )
+    parser.add_argument(
+        "--failed-backoff-max-hours",
+        type=int,
+        default=48,
+        help="Cap for failed-crawl exponential backoff hours.",
+    )
+    parser.add_argument(
+        "--no-deactivate-permanent-fail",
+        action="store_true",
+        help="Do not set is_active=false on permanent failures (404 / search-page).",
     )
     parser.add_argument("--timeout", type=int, default=30)
     parser.add_argument("--retries", type=int, default=5)
@@ -2787,7 +2921,8 @@ def main() -> None:
         futures = [executor.submit(process_story, story, args, unavailable_hosts, host_lock) for story in stories]
         for future in as_completed(futures):
             try:
-                source_code, status = future.result()
+                result = future.result()
+                source_code, status = result[0], result[1]
                 count_status(source_counts, source_code, status)
                 if status == "ok":
                     ok_count += 1
