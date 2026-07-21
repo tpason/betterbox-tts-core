@@ -51,11 +51,19 @@ if [ "$WITH_READER" = "1" ]; then
 fi
 
 echo "[deploy-stack] compose up (postgres/caddy/crawler)"
+# Never recreate story-reader unless WITH_READER=1 — avoids racing the reader-repo workflow.
+services="postgres caddy"
 PROFILE_ARGS=""
 if [ "$WITH_CRAWL" = "1" ]; then
   PROFILE_ARGS="--profile crawl"
+  services="$services story-crawler"
 fi
+if [ "$WITH_READER" = "1" ]; then
+  services="$services story-reader"
+fi
+
+echo "[deploy-stack] up --build: $services"
 ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
-  "cd $(printf %q "$SYNC_VPS_PATH") && docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") ${PROFILE_ARGS} up -d --build"
+  "cd $(printf %q "$SYNC_VPS_PATH") && docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") ${PROFILE_ARGS} up -d --build $services"
 
 echo "[deploy-stack] done"
