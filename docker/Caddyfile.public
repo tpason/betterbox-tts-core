@@ -1,0 +1,4 @@
+linhquyen.cc, www.linhquyen.cc {
+	encode gzip
+	reverse_proxy story-reader:3000
+}

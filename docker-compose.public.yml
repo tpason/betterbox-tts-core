@@ -1,0 +1,116 @@
+# Public VPS stack: reader + Postgres + Caddy (+ optional crawl profile).
+# Usage:
+#   cp .env.public.example .env.public   # edit secrets + domain
+#   docker compose -f docker-compose.public.yml --env-file .env.public up -d --build
+#   docker compose -f docker-compose.public.yml --env-file .env.public --profile crawl up -d --build
+
+name: linhquyen-public
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  postgres:
+    # Match host dump tooling (pg_dump 18); PG16 restore rejects format 1.16.
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: betterbox_story
+      POSTGRES_USER: betterbox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # PG18+ images expect the parent dir (not .../data). See docker-library/postgres#1259
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U betterbox -d betterbox_story"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+    # not published — only docker network
+
+  story-reader:
+    build:
+      context: story_reader
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+        NEXT_PUBLIC_READER_WS_URL: ${NEXT_PUBLIC_READER_WS_URL:-}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
+      PORT: "3000"
+      READER_BIND_HOST: 0.0.0.0
+      NODE_ENV: production
+      READER_REALTIME_TOKEN: ${READER_REALTIME_TOKEN:-}
+      READER_SIGNUP_DISABLED: ${READER_SIGNUP_DISABLED:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./story_data/covers:/app/public/covers:ro
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - story-reader
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile.public:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *default-logging
+
+  # Crawl-only on VPS (no Ollama/polish). Enable: --profile crawl
+  story-crawler:
+    profiles: ["crawl"]
+    build:
+      context: .
+      dockerfile: docker/story-pipeline.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
+      PYTHONPATH: /app
+      CRAWLER_INTERVAL_SECONDS: ${CRAWLER_INTERVAL_SECONDS:-600}
+      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today royalroad}
+      CRAWLER_WORKERS: ${CRAWLER_WORKERS:-1}
+      CRAWLER_MIN_FREE_RAM_GB: ${CRAWLER_MIN_FREE_RAM_GB:-0.8}
+      CRAWLER_MAX_CPU_PERCENT: ${CRAWLER_MAX_CPU_PERCENT:-85}
+      CRAWLER_ONLY_INCOMPLETE: ${CRAWLER_ONLY_INCOMPLETE:-1}
+      CRAWLER_MIN_CATALOG_CHECK_HOURS: ${CRAWLER_MIN_CATALOG_CHECK_HOURS:-12}
+      CRAWLER_CLAIM_COOLDOWN_MINUTES: ${CRAWLER_CLAIM_COOLDOWN_MINUTES:-120}
+      CRAWLER_EMPTY_BACKOFF_HOURS: ${CRAWLER_EMPTY_BACKOFF_HOURS:-24}
+      CRAWLER_FAILED_BACKOFF_HOURS: ${CRAWLER_FAILED_BACKOFF_HOURS:-2}
+      CRAWLER_FAILED_BACKOFF_MAX_HOURS: ${CRAWLER_FAILED_BACKOFF_MAX_HOURS:-48}
+      CRAWLER_CHAPTER_DELAY: ${CRAWLER_CHAPTER_DELAY:-2.0}
+      CRAWLER_CHAPTER_WORKERS: ${CRAWLER_CHAPTER_WORKERS:-1}
+      CRAWLER_NO_ENQUEUE_POLISH: ${CRAWLER_NO_ENQUEUE_POLISH:-1}
+      CRAWLER_POST_TRANSLATE: ${CRAWLER_POST_TRANSLATE:-polish}
+      # Disable alternate merge on small VPS (saves RAM/CPU).
+      CHAPTER_UPDATE_ALTERNATE: ${CHAPTER_UPDATE_ALTERNATE:-0}
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./story_db:/app/story_db:ro
+      - ./docker:/app/docker:ro
+      - ./story_data:/app/story_data
+    working_dir: /app
+    logging: *default-logging
+    command: ["sh", "docker/scripts/run-crawler-scheduler.sh"]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

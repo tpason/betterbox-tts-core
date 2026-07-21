@@ -1,0 +1,59 @@
+# Deploy public VPS stack when main changes (compose / crawler / deploy scripts).
+#
+# Required GitHub Actions secret:
+#   VPS_SSH_KEY  — private key that can SSH to the VPS
+# Optional:
+#   VPS_HOST     — default root@167.233.211.214
+name: Deploy public VPS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docker-compose.public.yml"
+      - "docker/Caddyfile.public"
+      - "docker/scripts/deploy_public_*.sh"
+      - "docker/scripts/run-crawler-scheduler.sh"
+      - "docker/scripts/check_resources.py"
+      - "docker/scripts/wait_for_db.py"
+      - "docker/story-pipeline.Dockerfile"
+      - "docker/story-pipeline-requirements.txt"
+      - "scripts/story_pipeline/**"
+      - "story_db/**"
+      - ".github/workflows/deploy-public.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-public-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Trust VPS host key
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          HOST_SPEC="${VPS_HOST:-root@167.233.211.214}"
+          HOST="${HOST_SPEC#*@}"
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+      # Reader is a nested repo — deployed by story_reader's own workflow.
+      - name: Deploy stack + crawler
+        env:
+          SYNC_VPS_HOST: ${{ secrets.VPS_HOST }}
+          WITH_READER: "0"
+          WITH_CRAWL: "1"
+        run: |
+          export SYNC_VPS_HOST="${SYNC_VPS_HOST:-root@167.233.211.214}"
+          chmod +x docker/scripts/deploy_public_stack.sh docker/scripts/deploy_public_reader.sh
+          bash docker/scripts/deploy_public_stack.sh
