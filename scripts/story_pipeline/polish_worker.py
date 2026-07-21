@@ -858,6 +858,14 @@ def _save_chapter_to_db(
     pipeline_result=None,
     novel_engine: bool = False,
 ) -> None:
+    payload = job.get("payload") or {}
+    lease_by = str(payload.get("polish_locked_by") or job.get("locked_by") or "") or None
+    lease_at = str(payload.get("polish_locked_at") or "") or None
+    if hasattr(job.get("locked_at"), "isoformat") and not lease_at:
+        lease_at = job["locked_at"].isoformat()
+    # Chapter-claim jobs must always bind save to the soft-lock lease.
+    if job.get("claim_source") == "chapter" and (not lease_by or not lease_at):
+        raise repo.StalePolishClaimError("missing polish claim lease on chapter-claim job")
     try:
         commit_guarded_chapter_outputs(
             job["chapter_id"],
@@ -879,7 +887,11 @@ def _save_chapter_to_db(
                 "novel_engine": novel_engine,
                 "translated_text": translated_text or "",
             },
+            require_polish_locked_by=lease_by if job.get("claim_source") == "chapter" else None,
+            require_polish_locked_at=lease_at if job.get("claim_source") == "chapter" else None,
         )
+    except repo.StalePolishClaimError:
+        raise
     except SaveGateError as exc:
         raise QualityGateError(f"save_gate: {', '.join(exc.blocking)}") from exc
 
@@ -2352,8 +2364,8 @@ def process_job(job: dict, args: argparse.Namespace) -> None:
 
 
 def _auto_enqueue_pending_polish_jobs(args: argparse.Namespace) -> int:
-    """Enqueue polish_chapter for downloaded-but-unpolished chapters."""
-    if not getattr(args, "auto_enqueue_pending", True):
+    """Legacy no-op: polish claims chapters by flags (no story_jobs materialize)."""
+    if not getattr(args, "auto_enqueue_pending", False):
         return 0
     from polish_job_enqueue import enqueue_pending_polish_jobs
 
@@ -2457,6 +2469,14 @@ def run_one(job: dict, args: argparse.Namespace) -> None:
             f"raw_language={(job.get('payload') or {}).get('raw_language', 'vi')}"
         )
         process_job(job, args)
+    except repo.StalePolishClaimError as exc:
+        # Lost soft-lock lease — do not retry quality or enqueue repair for this worker.
+        log(f"[STALE_CLAIM] {label} | job={job.get('id')}: {exc}")
+        repo.complete_story_job(
+            job["id"],
+            result_payload={"skipped": "stale_polish_claim", "error": str(exc)},
+        )
+        return
     except QualityGateError as exc:
         log(f"[ERROR] {label} | job={job.get('id')}: {exc}")
         issues = _on_quality_gate_fail(exc)
@@ -2526,7 +2546,9 @@ def main() -> None:
     # Tip tốc độ: đặt OLLAMA_FLASH_ATTENTION=1 trong môi trường chạy Ollama để giảm
     # 20-40% inference time nhờ Flash Attention 2. Không cần thay đổi code.
     # Ví dụ: OLLAMA_FLASH_ATTENTION=1 ollama serve
-    parser = argparse.ArgumentParser(description="Worker xử lý polish/translate chapter jobs từ story_jobs.")
+    parser = argparse.ArgumentParser(
+        description="Worker polish/translate: claim chapters by flags (default) + soft_edit via story_jobs."
+    )
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=0, help="0 means use --workers.")
     parser.add_argument(
@@ -2605,9 +2627,9 @@ def main() -> None:
     parser.add_argument(
         "--auto-enqueue-pending",
         action=argparse.BooleanOptionalAction,
-        default=os.environ.get("POLISH_AUTO_ENQUEUE", "1").lower() not in {"0", "false", "no"},
-        help="Khi idle: tự enqueue polish_chapter cho chapter chưa polished. "
-        "Có --story-id: scope theo story; không có: ưu tiên non-VI theo reader_rank/rank_position (default: on).",
+        default=os.environ.get("POLISH_AUTO_ENQUEUE", "0").lower() in {"1", "true", "yes"},
+        help="Legacy: materialize polish_chapter vào story_jobs khi idle (default: off). "
+        "Worker mặc định claim trực tiếp chapters (is_downloaded AND NOT is_polished).",
     )
     parser.add_argument(
         "--enqueue-from-chapter",
@@ -2906,9 +2928,15 @@ def main() -> None:
     args.job_types = job_types
 
     for jt in job_types:
+        if jt == "polish_chapter":
+            continue
         stale_reset = repo.reset_stale_running_jobs(jt, stale_after_minutes=120)
         if stale_reset:
             log(f"[STARTUP] reset {stale_reset} stale running {jt} jobs back to pending")
+    if "polish_chapter" in job_types:
+        stale_chapters = repo.reset_stale_polish_claims(stale_after_minutes=120)
+        if stale_chapters:
+            log(f"[STARTUP] reset {stale_chapters} stale chapter polish claims")
 
     batch_size = args.batch_size or args.workers
     source_label = ",".join(args.source_code) if args.source_code else "all"
@@ -2926,11 +2954,39 @@ def main() -> None:
         f"num_ctx={args.num_ctx}, term_fix={args.term_fix_pass}, "
         f"quality_loop={getattr(args, 'auto_quality_loop', True)}, "
         f"inline_retries={getattr(args, 'quality_inline_retries', 1)}, "
-        f"auto_enqueue={getattr(args, 'auto_enqueue_pending', True)}"
+        f"auto_enqueue={getattr(args, 'auto_enqueue_pending', False)}, "
+        f"polish_claim=chapters"
     )
 
-    if getattr(args, "auto_enqueue_pending", True):
+    if getattr(args, "auto_enqueue_pending", False):
         _auto_enqueue_pending_polish_jobs(args)
+
+    def _claim_batch(claim_limit: int) -> list[dict]:
+        jobs: list[dict] = []
+        remaining = claim_limit
+        if remaining > 0 and "polish_chapter" in job_types:
+            chapter_jobs = repo.claim_unpolished_chapters(
+                args.worker_id,
+                limit=remaining,
+                source_codes=args.source_code,
+                story_ids=args.story_id,
+                claim_order=claim_order,
+            )
+            jobs.extend(chapter_jobs)
+            remaining = claim_limit - len(jobs)
+        queue_types = [t for t in job_types if t != "polish_chapter"]
+        if remaining > 0 and queue_types:
+            jobs.extend(
+                repo.claim_story_jobs(
+                    queue_types,
+                    args.worker_id,
+                    limit=remaining,
+                    source_codes=args.source_code,
+                    story_ids=args.story_id,
+                    claim_order=claim_order,
+                )
+            )
+        return jobs
 
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         in_flight: dict[Future[None], str] = {}
@@ -2943,14 +2999,7 @@ def main() -> None:
 
             if can_claim and available_slots > 0:
                 claim_limit = min(batch_size, available_slots)
-                jobs = repo.claim_story_jobs(
-                    job_types,
-                    args.worker_id,
-                    limit=claim_limit,
-                    source_codes=args.source_code,
-                    story_ids=args.story_id,
-                    claim_order=claim_order,
-                )
+                jobs = _claim_batch(claim_limit)
                 if args.once:
                     claimed_once = True
                 if jobs:
@@ -2963,16 +3012,16 @@ def main() -> None:
 
             if not in_flight:
                 if args.once:
-                    log("No pending jobs.")
+                    log("No pending polish chapters / soft_edit jobs.")
                     return
-                if getattr(args, "auto_enqueue_pending", True):
+                if getattr(args, "auto_enqueue_pending", False):
                     _auto_enqueue_pending_polish_jobs(args)
                 now = time.monotonic()
                 if args.idle_log_interval > 0 and now - last_idle_log >= args.idle_log_interval:
                     log(
-                        "[IDLE] no eligible jobs "
+                        "[IDLE] no eligible work "
                         f"types={','.join(job_types)} source={source_label} story={story_label} "
-                        "waiting for pending jobs with run_after <= now and attempts < max_attempts"
+                        "(polish: is_downloaded AND NOT is_polished; soft_edit: story_jobs pending)"
                     )
                     last_idle_log = now
                 time.sleep(args.idle_sleep)

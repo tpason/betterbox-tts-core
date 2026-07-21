@@ -137,7 +137,10 @@ def enqueue_pending_polish_jobs(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Enqueue polish_chapter jobs by reader/crawl rank (no Ollama)."
+        description=(
+            "Report (default) or legacy-enqueue polish backlog. "
+            "Prefer polish_worker chapter claims — do not materialize story_jobs."
+        )
     )
     parser.add_argument("--limit", type=int, default=int(os.environ.get("POLISH_ENQUEUE_LIMIT", "50")))
     parser.add_argument("--story-id", action="append", default=[])
@@ -151,13 +154,19 @@ def main() -> None:
     parser.add_argument("--from-chapter", type=int, default=0)
     parser.add_argument("--to-chapter", type=int, default=0)
     parser.add_argument("--max-attempts", type=int, default=3)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--dry-run",
+        action=argparse.BooleanOptionalAction,
+        default=os.environ.get("POLISH_ENQUEUE_WRITE", "0").lower() not in {"1", "true", "yes"},
+        help="Count backlog only (default). Pass --no-dry-run / POLISH_ENQUEUE_WRITE=1 to insert story_jobs.",
+    )
     args = parser.parse_args()
     args.auto_enqueue_limit = args.limit
     args.enqueue_from_chapter = args.from_chapter
     args.enqueue_to_chapter = args.to_chapter
     count = enqueue_pending_polish_jobs(args, reason="enqueue_polish_jobs_from_db", log_fn=print)
-    print(f"enqueue_polish_jobs_from_db: enqueued={count}")
+    mode = "would_enqueue" if args.dry_run else "enqueued"
+    print(f"enqueue_polish_jobs_from_db: {mode}={count} dry_run={args.dry_run}")
 
 
 if __name__ == "__main__":
