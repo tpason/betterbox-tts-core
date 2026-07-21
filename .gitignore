@@ -42,6 +42,7 @@ out/
 .env*.local
 !.env.example
 !**/.env.example
+!.env.public.example
 .python-version
 
 # Cache and test artifacts
