@@ -12,15 +12,22 @@ bash docker/scripts/sync_public_stack.sh push-media
 bash docker/scripts/sync_public_stack.sh pull-full --yes  # before canceling VPS
 ```
 
-## Daily cron (00:00 Asia/Ho_Chi_Minh)
+## Daily cron (00:00 Asia/Ho_Chi_Minh) + catch-up
 
 ```text
 pull-content → pull-reader → push-content
 ```
 
+`sync_public_cron.sh` retries (~6 × 5 min) when VPS SSH/postgres is down (deploy window).
+Success stamps `story_data/sync/last_ok.day`. `--catch-up` no-ops if already ok today
+(used by `@reboot` and hourly safety so a missed midnight does not wait until tomorrow).
+
 ```bash
 crontab -l | grep sync_public
 tail -f story_data/sync/cron.log
+cat story_data/sync/last_ok.day
+# manual catch-up now:
+bash docker/scripts/sync_public_cron.sh --catch-up
 ```
 
 ## Deploy (code)
@@ -35,7 +42,14 @@ See [DEPLOY_PUBLIC.md](DEPLOY_PUBLIC.md) — manual scripts + GitHub Actions on 
 | READER | VPS → local | users, bookmarks, comments |
 | SKIP | never | story_jobs, admin_*, pipeline_runs |
 
-`pull-content` uses `MERGE_MODE=pull`: VPS raw/catalog updates apply, but local `polished_*` / `translated_*` / `audio_*` / quality / reader_formatted are never cleared by a raw-only VPS row. `push-content` still overwrites VPS with local authority.
+`push-content` also runs **`push_media`** (rsync `story_data/covers/` → VPS). Generated ComfyUI covers stay **gitignored**; do not commit PNGs — sync via rsync so the public reader mount `/covers/...` stays filled.
+
+```bash
+# After local cover batch:
+bash docker/scripts/sync_public_stack.sh push-media      # PNG files only
+bash docker/scripts/sync_public_stack.sh push-content    # DB cover_image_url + media
+```
+
 
 ## Checklist before canceling VPS
 
