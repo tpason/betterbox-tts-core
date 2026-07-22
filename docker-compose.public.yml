@@ -36,9 +36,9 @@ services:
     build:
       context: story_reader
       dockerfile: Dockerfile
-      # Join project network so hostname `postgres` resolves during ISR bake.
-      # (`network: default` is the engine bridge, not linhquyen-public_default.)
-      network: linhquyen-public_default
+      # ISR bake against live postgres is done by deploy_public_reader.sh
+      # (DOCKER_BUILDKIT=0 --network=linhquyen-public_default). BuildKit
+      # rejects custom compose networks here.
       args:
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
         NEXT_PUBLIC_READER_WS_URL: ${NEXT_PUBLIC_READER_WS_URL:-}
