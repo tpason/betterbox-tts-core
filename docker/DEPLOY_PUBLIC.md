@@ -23,7 +23,16 @@ docker compose -f docker-compose.public.yml --env-file .env.public logs -f story
 
 - Crawl: raw chapters only (`CRAWLER_NO_ENQUEUE_POLISH=1`)
 - Discovery: catalog upsert once/day (`DISCOVERY_INTERVAL_SECONDS=86400`), sources `truyenfull_today royalroad` (no Playwright)
+- Realtime: reader runs `start:ws`; crawler/discovery POST `READER_REALTIME_URL` + token on new chapters
 - Polish stays on local GPU/Ollama; nightly cron `pull-content` → `pull-reader` → `push-content`
+
+```bash
+# Smoke WS + broadcast (on VPS)
+curl -sf http://127.0.0.1:3000/api/health
+# From crawler net:
+docker compose -f docker-compose.public.yml --env-file .env.public --profile crawl exec -T story-crawler \
+  python scripts/story_pipeline/reader_realtime_broadcast.py --type notification_update
+```
 
 ## CI/CD (deploy on push/merge to main)
 

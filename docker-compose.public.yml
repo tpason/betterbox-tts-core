@@ -101,6 +101,9 @@ services:
       CRAWLER_POST_TRANSLATE: ${CRAWLER_POST_TRANSLATE:-polish}
       # Disable alternate merge on small VPS (saves RAM/CPU).
       CHAPTER_UPDATE_ALTERNATE: ${CHAPTER_UPDATE_ALTERNATE:-0}
+      # Notify open reader tabs when new chapters land (same Docker network).
+      READER_REALTIME_URL: ${READER_REALTIME_URL:-http://story-reader:3000}
+      READER_REALTIME_TOKEN: ${READER_REALTIME_TOKEN:-}
     volumes:
       - ./scripts:/app/scripts:ro
       - ./story_db:/app/story_db:ro
@@ -132,6 +135,8 @@ services:
       DISCOVERY_MAX_CPU_PERCENT: ${DISCOVERY_MAX_CPU_PERCENT:-80}
       DISCOVERY_OUTPUT_DIR: ${DISCOVERY_OUTPUT_DIR:-/app/story_data/discovery}
       DISCOVERY_URL_SKIP_STATE: ${DISCOVERY_URL_SKIP_STATE:-/app/story_data/discovery/url_skip_state.json}
+      READER_REALTIME_URL: ${READER_REALTIME_URL:-http://story-reader:3000}
+      READER_REALTIME_TOKEN: ${READER_REALTIME_TOKEN:-}
     volumes:
       - ./scripts:/app/scripts:ro
       - ./story_db:/app/story_db:ro
