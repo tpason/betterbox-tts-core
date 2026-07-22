@@ -36,9 +36,12 @@ services:
     build:
       context: story_reader
       dockerfile: Dockerfile
+      # Reach running postgres during `next build` ISR (hostname `postgres`).
+      network: default
       args:
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
         NEXT_PUBLIC_READER_WS_URL: ${NEXT_PUBLIC_READER_WS_URL:-}
+        STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
     restart: unless-stopped
     depends_on:
       postgres:
