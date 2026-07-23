@@ -82,21 +82,23 @@ ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
      up -d --no-deps --force-recreate story-reader
   "
 
-echo "[deploy-reader] health + warm ISR (live DB)"
+echo "[deploy-reader] health + on-demand ISR revalidate (live DB)"
 ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
-  'set -euo pipefail
+  "set -euo pipefail
+   cd $(printf %q "$SYNC_VPS_PATH")
    for i in 1 2 3 4 5 6 7 8 9 10; do
      curl -sf http://127.0.0.1:3000/api/health >/dev/null && break
      sleep 2
    done
    curl -sf http://127.0.0.1:3000/api/health | head -c 200; echo
-   # First pass triggers on-demand revalidation; second pass should serve DB-backed HTML.
-   for pass in 1 2; do
-     for p in / /categories /discover /rankings /updates /dao-luan; do
-       curl -sf -o /dev/null "http://127.0.0.1:3000$p" || true
-     done
-     sleep 2
+   TOKEN=\$(grep -E '^READER_REALTIME_TOKEN=' $(printf %q "$SYNC_VPS_ENV") | head -1 | cut -d= -f2-)
+   if [ -n \"\$TOKEN\" ]; then
+     curl -sf -X POST -H \"Authorization: Bearer \$TOKEN\" \
+       http://127.0.0.1:3000/api/admin/revalidate >/dev/null || true
+   fi
+   for p in / /categories /discover /rankings /updates /dao-luan; do
+     curl -sf -o /dev/null \"http://127.0.0.1:3000\$p\" || true
    done
-   curl -s http://127.0.0.1:3000/categories | grep -oE "[0-9]+ thể loại" | head -1 || true
-  '
+   curl -s http://127.0.0.1:3000/categories | grep -oE '[0-9]+ thể loại' | head -1 || true
+  "
 echo "[deploy-reader] done"
