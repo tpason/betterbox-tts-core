@@ -85,15 +85,20 @@ def atomic_update_cover(
     return row is not None
 
 
-def should_skip(story: dict[str, Any], *, overwrite: bool, canonical: Path) -> str | None:
+def should_skip(story: dict[str, Any], *, overwrite: bool, canonical: Path, missing_local: bool = False) -> str | None:
     if overwrite:
         return None
+    url = (story.get("cover_image_url") or "").strip()
     meta = story.get("metadata") if isinstance(story.get("metadata"), dict) else {}
+    if url.startswith("/covers/") and (canonical.is_file() or meta.get("cover_source") == "comfyui"):
+        return "local /covers/ already set (use --overwrite)"
+    if missing_local:
+        # Blank or remote CDN → generate and replace with /covers/...
+        return None
     if meta.get("cover_source") == "comfyui" and canonical.is_file():
         return "comfyui cover already exists (use --overwrite)"
-    url = (story.get("cover_image_url") or "").strip()
     if url:
-        return f"cover_image_url already set ({url!r}; use --overwrite)"
+        return f"cover_image_url already set ({url!r}; use --overwrite or --missing-local)"
     return None
 
 
@@ -104,7 +109,12 @@ def process_story(story: dict[str, Any], args: argparse.Namespace) -> int:
     reader_copy = READER_PUBLIC_DIR / f"{base}.png"
     cover_url = f"/covers/{base}.png"
 
-    skip = should_skip(story, overwrite=args.overwrite, canonical=canonical)
+    skip = should_skip(
+        story,
+        overwrite=args.overwrite,
+        canonical=canonical,
+        missing_local=bool(getattr(args, "missing_local", False)),
+    )
     if skip and not args.prompt_only:
         print(f"[SKIP] {name}: {skip}")
         return 0
@@ -207,11 +217,13 @@ def process_story(story: dict[str, Any], args: argparse.Namespace) -> int:
         "cover_watermark": wm if (wm and not args.no_watermark) else None,
         "cover_title_overlay": title_text or None,
     }
+    # --missing-local replaces remote CDN URLs with /covers/...
+    do_overwrite = bool(args.overwrite or getattr(args, "missing_local", False))
     updated = atomic_update_cover(
         str(story["id"]),
         cover_url=cover_url,
         metadata=meta,
-        overwrite=args.overwrite,
+        overwrite=do_overwrite,
     )
     if updated:
         print(f"[DB] cover_image_url={cover_url}")
@@ -232,13 +244,18 @@ def build_parser() -> argparse.ArgumentParser:
     sel.add_argument("--story-title", default="", help="Title ILIKE match")
     sel.add_argument("--slug", default="", help="Exact story slug")
     sel.add_argument("--missing-only", action="store_true", help="Batch stories with blank cover_image_url")
+    sel.add_argument(
+        "--missing-local",
+        action="store_true",
+        help="Batch stories lacking local /covers/ path (blank or remote HTTP URL → replace)",
+    )
 
-    p.add_argument("--limit", type=int, default=10, help="With --missing-only")
+    p.add_argument("--limit", type=int, default=10, help="With --missing-only / --missing-local")
     p.add_argument(
         "--min-chapters",
         type=int,
         default=1,
-        help="With --missing-only: require at least N chapters (default 1; skip stubs)",
+        help="With batch flags: require at least N chapters (default 1; skip stubs)",
     )
     p.add_argument("--write", action="store_true", help="Render + save + update DB (default dry-run)")
     p.add_argument("--dry-run", action="store_true", help="Alias for default no-write behavior")
@@ -285,18 +302,23 @@ def main() -> int:
         args.size = parse_size(args.size)
 
     stories: list[dict[str, Any]]
-    if args.missing_only:
+    if args.missing_only or args.missing_local:
         stories = prompts.list_stories_missing_cover(
             limit=args.limit,
             min_chapters=args.min_chapters,
+            missing_local=bool(args.missing_local),
         )
         if not stories:
             print("[OK] no stories missing covers")
             return 0
-        print(f"[BATCH] {len(stories)} stories (min_chapters={args.min_chapters})")
+        mode = "missing-local" if args.missing_local else "missing-only"
+        print(f"[BATCH] {len(stories)} stories ({mode}, min_chapters={args.min_chapters})")
     else:
         if not (args.story_id or args.story_title or args.slug):
-            print("[ERROR] need --story-id / --story-title / --slug / --missing-only", file=sys.stderr)
+            print(
+                "[ERROR] need --story-id / --story-title / --slug / --missing-only / --missing-local",
+                file=sys.stderr,
+            )
             return 1
         stories = [
             prompts.load_story(

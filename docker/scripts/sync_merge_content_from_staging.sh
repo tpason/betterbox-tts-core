@@ -50,12 +50,15 @@ psql_live() {
 }
 
 # table|conflict_cols
+# chapters: natural key is (story_id, chapter_number). Local vs VPS may assign
+# different UUIDs for the same chapter after independent crawls; conflict on id
+# then hits chapters_story_id_chapter_number_key. Keep live.id on update.
 TABLE_SPECS="
 sources|id
 categories|id
 stories|id
 story_categories|story_id, category_id
-chapters|id
+chapters|story_id, chapter_number
 chapter_audio_segments|id
 chapter_quality_reports|chapter_id
 story_source_rank_snapshots|id
@@ -76,16 +79,21 @@ build_update_set() {
   local conflict_arr
   conflict_arr="$(echo "$conflict" | sed "s/[[:space:]]*,[[:space:]]*/','/g")"
 
-  if [ "$MERGE_MODE" = "pull" ] && [ "$table" = "chapters" ]; then
+  if [ "$table" = "chapters" ]; then
+    # Always preserve live PK so FKs (audio segments, quality, jobs) stay valid.
     psql_live -v ON_ERROR_STOP=1 -tA <<SQL | trim_sql
 SELECT string_agg(expr, ', ' ORDER BY ordinal_position)
 FROM (
   SELECT
     ordinal_position,
     CASE
-      WHEN column_name = ANY (string_to_array(trim('${CHAPTER_PULL_KEEP_NULLABLE}'), ' ')) THEN
+      WHEN column_name = 'id' THEN
+        format('%I = %I.%I', column_name, '${table}', column_name)
+      WHEN '${MERGE_MODE}' = 'pull'
+        AND column_name = ANY (string_to_array(trim('${CHAPTER_PULL_KEEP_NULLABLE}'), ' ')) THEN
         format('%I = COALESCE(%I.%I, EXCLUDED.%I)', column_name, '${table}', column_name, column_name)
-      WHEN column_name = ANY (string_to_array(trim('${CHAPTER_PULL_OR_BOOL}'), ' ')) THEN
+      WHEN '${MERGE_MODE}' = 'pull'
+        AND column_name = ANY (string_to_array(trim('${CHAPTER_PULL_OR_BOOL}'), ' ')) THEN
         format('%I = %I.%I OR EXCLUDED.%I', column_name, '${table}', column_name, column_name)
       WHEN column_name = 'updated_at' THEN
         format('%I = GREATEST(%I.%I, EXCLUDED.%I)', column_name, '${table}', column_name, column_name)
@@ -103,6 +111,7 @@ SQL
 
   if [ "$MERGE_MODE" = "pull" ] && [ "$table" = "stories" ]; then
     # Catalog from VPS; local metadata keys (char_map, etc.) win on conflict.
+    # Keep local ComfyUI /covers/ URLs — VPS often still has remote CDN covers.
     psql_live -v ON_ERROR_STOP=1 -tA <<SQL | trim_sql
 SELECT string_agg(expr, ', ' ORDER BY ordinal_position)
 FROM (
@@ -111,6 +120,17 @@ FROM (
     CASE
       WHEN column_name = 'metadata' THEN
         'metadata = COALESCE(EXCLUDED.metadata, ''{}''::jsonb) || COALESCE(stories.metadata, ''{}''::jsonb)'
+      WHEN column_name = 'cover_image_url' THEN
+        'cover_image_url = CASE
+           WHEN NULLIF(BTRIM(stories.cover_image_url), '''') LIKE ''/covers/%''
+             THEN stories.cover_image_url
+           WHEN NULLIF(BTRIM(EXCLUDED.cover_image_url), '''') LIKE ''/covers/%''
+             THEN EXCLUDED.cover_image_url
+           WHEN NULLIF(BTRIM(stories.cover_image_url), '''') IS NOT NULL
+                AND NULLIF(BTRIM(EXCLUDED.cover_image_url), '''') IS NULL
+             THEN stories.cover_image_url
+           ELSE COALESCE(NULLIF(BTRIM(EXCLUDED.cover_image_url), ''''), stories.cover_image_url)
+         END'
       WHEN column_name = 'updated_at' THEN
         format('%I = GREATEST(%I.%I, EXCLUDED.%I)', column_name, '${table}', column_name, column_name)
       ELSE

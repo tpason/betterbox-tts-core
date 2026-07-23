@@ -250,18 +250,34 @@ def load_story(
     raise ValueError("Need --story-id, --story-title, or --slug")
 
 
-def list_stories_missing_cover(*, limit: int = 10, min_chapters: int = 1) -> list[dict[str, Any]]:
-    """Stories with blank cover_image_url. Default skips 0-chapter stubs."""
+def list_stories_missing_cover(
+    *,
+    limit: int = 10,
+    min_chapters: int = 1,
+    missing_local: bool = False,
+) -> list[dict[str, Any]]:
+    """Stories needing covers.
+
+    - default: blank ``cover_image_url`` only
+    - ``missing_local``: blank OR not a local ``/covers/...`` path (replace remote CDN URLs)
+    """
     limit = max(1, int(limit))
     min_chapters = max(0, int(min_chapters))
+    if missing_local:
+        url_pred = (
+            "(s.cover_image_url IS NULL OR btrim(s.cover_image_url) = '' "
+            "OR s.cover_image_url !~ '^/covers/')"
+        )
+    else:
+        url_pred = "(s.cover_image_url IS NULL OR btrim(s.cover_image_url) = '')"
     with connect() as conn:
         rows = conn.execute(
-            """
+            f"""
             SELECT s.*, src.code AS source_code
             FROM stories s
             JOIN sources src ON src.id = s.source_id
             WHERE s.is_active = TRUE
-              AND (s.cover_image_url IS NULL OR btrim(s.cover_image_url) = '')
+              AND {url_pred}
               AND COALESCE(s.total_chapters, 0) >= %s
             ORDER BY COALESCE(s.total_chapters, 0) DESC, s.updated_at DESC
             LIMIT %s

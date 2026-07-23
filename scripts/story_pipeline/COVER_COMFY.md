@@ -101,11 +101,17 @@ viterbox/venv/bin/python scripts/story_pipeline/generate_story_cover_comfy.py \
 … --overwrite --write
 ```
 
-Defaults: dry-run unless `--write`. `--missing-only` = null/blank `cover_image_url` only (does not auto-fix broken HTTP covers).
+Defaults: dry-run unless `--write`. `--missing-only` = null/blank `cover_image_url` only. `--missing-local` = blank **or** remote HTTP URL (replace with `/covers/...`).
 
 Useful flags: `--size 896x1152`, `--seed`, `--steps`, `--cfg`, `--ollama-timeout 300`, `--comfy-url`, `--no-publish`, `--keep-comfy-loaded`, `--watermark yuki` (default), `--no-watermark`, `--watermark-opacity 0.28`, story title overlay on by default (`--no-title` to skip, `--title-position bottom|top`).
 
-Title + watermark are applied **after** ComfyUI render (Pillow) — SDXL still generates art without letters. Title uses story `display_title` / `title`.
+```bash
+# Replace remote CDN covers with local ComfyUI /covers/… (~381 with chapters)
+viterbox/venv/bin/python scripts/story_pipeline/generate_story_cover_comfy.py \
+  --missing-local --min-chapters 1 --limit 400 --write --keep-comfy-loaded
+```
+
+Title font: **Playfair Display** (Latin) / **Noto Serif Display** (Vietnamese). Title + watermark applied **after** ComfyUI render (Pillow). Title uses `display_title` / `title`.
 
 ## DB / serving
 

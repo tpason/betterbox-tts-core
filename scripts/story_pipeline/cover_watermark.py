@@ -7,23 +7,46 @@ from __future__ import annotations
 
 import io
 import textwrap
+from pathlib import Path
 from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
 Corner = Literal["br", "bl", "tr", "tl"]
 
-_FONT_CANDIDATES = (
+_FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+
+# Bookish display fonts. Playfair for Latin titles; Noto Serif Display for VI/CJK-safe.
+_TITLE_FONT_LATIN = (
+    str(_FONTS_DIR / "PlayfairDisplay-Bold.ttf"),
+    "/usr/share/fonts/truetype/noto/NotoSerifDisplay-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+)
+_TITLE_FONT_EXTENDED = (
+    "/usr/share/fonts/truetype/noto/NotoSerifDisplay-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf",
     "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "DejaVuSans-Bold.ttf",
+    str(_FONTS_DIR / "PlayfairDisplay-Bold.ttf"),
+)
+_WATERMARK_FONTS = (
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "DejaVuSans.ttf",
 )
 
 
-def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    for path in _FONT_CANDIDATES:
+def _needs_extended_script(text: str) -> bool:
+    """True when title has characters beyond basic Latin (e.g. Vietnamese)."""
+    return any(ord(ch) > 0x024F for ch in text if not ch.isspace())
+
+
+def _load_font(size: int, *, for_title: bool = False, text: str = "") -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    if for_title:
+        candidates = _TITLE_FONT_EXTENDED if _needs_extended_script(text) else _TITLE_FONT_LATIN
+    else:
+        candidates = _WATERMARK_FONTS
+    for path in candidates:
         try:
             return ImageFont.truetype(path, size)
         except OSError:
@@ -36,7 +59,6 @@ def _wrap_title(text: str, draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont,
     if not text:
         return []
 
-    # Prefer natural title/subtitle split on colon or em/en dash.
     for sep in (": ", " — ", " – ", " - "):
         if sep in text:
             left, right = text.split(sep, 1)
@@ -44,7 +66,6 @@ def _wrap_title(text: str, draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont,
             if left and right:
                 if draw.textlength(left, font=font) <= max_width and draw.textlength(right, font=font) <= max_width:
                     return [left, right]
-                # Fall through to word wrap if either side is too wide.
             break
 
     words = text.split()
@@ -72,7 +93,6 @@ def _fit_title_font(
 ) -> tuple[ImageFont.ImageFont, list[str]]:
     text = " ".join((text or "").split())
 
-    # Prefer title + subtitle when a colon/dash separator exists.
     for sep in (": ", " — ", " – ", " - "):
         if sep not in text:
             continue
@@ -80,17 +100,17 @@ def _fit_title_font(
         if not (left and right):
             break
         for size in range(max_size, min_size - 1, -2):
-            font = _load_font(size)
+            font = _load_font(size, for_title=True, text=text)
             if draw.textlength(left, font=font) <= max_width and draw.textlength(right, font=font) <= max_width:
                 return font, [left, right]
         break
 
     for size in range(max_size, min_size - 1, -2):
-        font = _load_font(size)
+        font = _load_font(size, for_title=True, text=text)
         lines = _wrap_title(text, draw, font, max_width)
         if len(lines) <= max_lines and all(draw.textlength(line, font=font) <= max_width for line in lines):
             return font, lines
-    font = _load_font(min_size)
+    font = _load_font(min_size, for_title=True, text=text)
     approx_chars = max(8, int(max_width / max(1, min_size * 0.55)))
     lines = textwrap.wrap(text, width=approx_chars)[:max_lines]
     return font, lines or [text[:approx_chars]]
@@ -115,8 +135,8 @@ def apply_cover_title(
 
     side_margin = int(w * 0.07)
     max_width = w - 2 * side_margin
-    max_size = max(28, int(h * 0.055))
-    min_size = max(16, int(h * 0.028))
+    max_size = max(30, int(h * 0.058))
+    min_size = max(18, int(h * 0.030))
     font, lines = _fit_title_font(
         label,
         draw,
@@ -126,7 +146,7 @@ def apply_cover_title(
         min_size=min_size,
     )
 
-    line_gap = max(4, int(font.size * 0.18)) if hasattr(font, "size") else 6
+    line_gap = max(4, int(getattr(font, "size", 24) * 0.16))
     heights = []
     for line in lines:
         bbox = draw.textbbox((0, 0), line, font=font)
@@ -138,35 +158,31 @@ def apply_cover_title(
     if position == "top":
         band_top = int(h * 0.04)
     else:
-        # Leave room for corner watermark at very bottom.
         band_top = h - band_h - int(h * 0.05)
 
-    # Soft dark scrim behind title for contrast (not a hard card).
     scrim = Image.new("RGBA", (w, band_h), (0, 0, 0, 0))
     scrim_draw = ImageDraw.Draw(scrim)
     for i in range(band_h):
+        t = i / max(1, band_h - 1)
         if position == "top":
-            t = i / max(1, band_h - 1)
-            alpha = int(150 * (1.0 - t * 0.85))
+            alpha = int(160 * (1.0 - t * 0.85))
         else:
-            t = i / max(1, band_h - 1)
-            alpha = int(150 * (0.15 + 0.85 * t))
+            alpha = int(160 * (0.12 + 0.88 * t))
         scrim_draw.line([(0, i), (w, i)], fill=(0, 0, 0, alpha))
     overlay.alpha_composite(scrim, (0, band_top))
 
     y = band_top + pad_y
-    stroke = max(2, int((getattr(font, "size", 24) or 24) * 0.08))
+    stroke = max(2, int((getattr(font, "size", 24) or 24) * 0.07))
     for line, lh in zip(lines, heights):
         tw = int(draw.textlength(line, font=font))
         x = (w - tw) // 2
-        # Dark stroke then cream fill — readable on busy art.
         draw.text(
             (x, y),
             line,
             font=font,
-            fill=(255, 248, 235, 245),
+            fill=(255, 246, 230, 250),
             stroke_width=stroke,
-            stroke_fill=(0, 0, 0, 220),
+            stroke_fill=(12, 8, 4, 230),
         )
         y += lh + line_gap
 
@@ -195,7 +211,7 @@ def apply_cover_watermark(
     w, h = base.size
     font_size = max(12, int(min(w, h) * font_ratio))
     margin = max(8, int(min(w, h) * margin_ratio))
-    font = _load_font(font_size)
+    font = _load_font(font_size, for_title=False)
 
     overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
