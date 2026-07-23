@@ -37,9 +37,18 @@ RSYNC_EXCLUDES=(
   --exclude .claude --exclude .agent --exclude .agents
   --exclude test-results --exclude e2e-report --exclude .cache
   --exclude .next/cache
-  # Covers bind-mounted from story_data/covers on the VPS.
+  # Bind-mounted from story_data/ on the VPS — never wipe via rsync --delete.
   --exclude public/covers
+  --exclude public/assets
 )
+# Keep WebGL media pack on the VPS (gitignored in story_reader).
+if [ -d "$READER_SRC/public/assets" ]; then
+  echo "[deploy-reader] sync reader-assets → $SYNC_VPS_HOST:$SYNC_VPS_PATH/story_data/reader-assets"
+  ssh -o BatchMode=yes "$SYNC_VPS_HOST" "mkdir -p $(printf %q "$SYNC_VPS_PATH/story_data/reader-assets")"
+  rsync -az --delete \
+    "$READER_SRC/public/assets/" \
+    "$SYNC_VPS_HOST:$SYNC_VPS_PATH/story_data/reader-assets/"
+fi
 if [ "$PREBUILT" != "1" ]; then
   RSYNC_EXCLUDES+=(--exclude .next)
 fi

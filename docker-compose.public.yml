@@ -59,6 +59,8 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./story_data/covers:/app/public/covers:ro
+      # Gitignored WebGL/media pack — provisioned on VPS, not wiped by CI rsync --delete.
+      - ./story_data/reader-assets:/app/public/assets:ro
     logging: *default-logging
 
   caddy:
