@@ -55,6 +55,16 @@ services:
       READER_REALTIME_TOKEN: ${READER_REALTIME_TOKEN:-}
       READER_SIGNUP_DISABLED: ${READER_SIGNUP_DISABLED:-1}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Mail (Resend preferred — see story_reader/EMAIL_SETUP.md)
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_LOG_ONLY: ${MAIL_LOG_ONLY:-0}
+      MAIL_DIGEST_CRON_TOKEN: ${MAIL_DIGEST_CRON_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-0}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -91,7 +101,11 @@ services:
       STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
       PYTHONPATH: /app
       CRAWLER_INTERVAL_SECONDS: ${CRAWLER_INTERVAL_SECONDS:-600}
-      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today royalroad}
+      # VPS has no translate/polish — crawl Vietnamese TruyenFull only.
+      # DocLN: Cloudflare blocks datacenter IPs; crawl on local via
+      # docker/scripts/run_local_docln_crawl.sh then sync_public_reconcile.
+      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today}
+      CRAWLER_PREFER_VI: ${CRAWLER_PREFER_VI:-1}
       CRAWLER_WORKERS: ${CRAWLER_WORKERS:-1}
       CRAWLER_MIN_FREE_RAM_GB: ${CRAWLER_MIN_FREE_RAM_GB:-0.8}
       CRAWLER_MAX_CPU_PERCENT: ${CRAWLER_MAX_CPU_PERCENT:-85}
@@ -134,7 +148,8 @@ services:
       STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
       PYTHONPATH: /app
       DISCOVERY_INTERVAL_SECONDS: ${DISCOVERY_INTERVAL_SECONDS:-86400}
-      DISCOVERY_SOURCES: ${DISCOVERY_SOURCES:-truyenfull_today royalroad}
+      # HTTP-only VI discovery on 4GB VPS (no Playwright). DocLN discovery runs on local.
+      DISCOVERY_SOURCES: ${DISCOVERY_SOURCES:-truyenfull_today}
       DISCOVERY_PAGES: ${DISCOVERY_PAGES:-2}
       DISCOVERY_MIN_CHAPTERS: ${DISCOVERY_MIN_CHAPTERS:-30}
       DISCOVERY_MIN_FREE_RAM_GB: ${DISCOVERY_MIN_FREE_RAM_GB:-1.2}
