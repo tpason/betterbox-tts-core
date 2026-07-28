@@ -524,6 +524,49 @@ def cmd_quality_catchup(args: argparse.Namespace) -> int:
     return rc
 
 
+def cmd_generate_cover(args: argparse.Namespace) -> int:
+    """Delegate to generate_story_cover_comfy.py (ComfyUI + Ollama). Always --write from admin."""
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts/story_pipeline/generate_story_cover_comfy.py"),
+        "--write",
+    ]
+    if args.story_id:
+        cmd.extend(["--story-id", args.story_id])
+    if args.missing_only:
+        cmd.append("--missing-only")
+    if args.missing_local:
+        cmd.append("--missing-local")
+    if args.overwrite:
+        cmd.append("--overwrite")
+    if args.limit:
+        cmd.extend(["--limit", str(args.limit)])
+    if args.min_chapters is not None:
+        cmd.extend(["--min-chapters", str(args.min_chapters)])
+    if args.keep_comfy_loaded:
+        cmd.append("--keep-comfy-loaded")
+    if args.comfy_url:
+        cmd.extend(["--comfy-url", args.comfy_url])
+    if args.ollama_url:
+        cmd.extend(["--ollama-url", args.ollama_url])
+    if not (args.story_id or args.missing_only or args.missing_local):
+        print("[ERROR] need --story-id or --missing-only / --missing-local", file=sys.stderr)
+        return 1
+    rc = subprocess.call(cmd, cwd=ROOT)
+    if not args.json:
+        return rc
+    _emit(
+        {
+            "ok": rc == 0,
+            "action": "generate-cover",
+            "exit_code": rc,
+            "command": cmd,
+        },
+        as_json=True,
+    )
+    return rc
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Admin pipeline actions (thin wrapper)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -638,6 +681,21 @@ def main() -> None:
     catchup_p.add_argument("--to-chapter", type=int, default=0)
     catchup_p.add_argument("--json", action="store_true")
 
+    cover_p = sub.add_parser(
+        "generate-cover",
+        help="generate_story_cover_comfy.py — ComfyUI cover (GPU; keep TTS idle)",
+    )
+    cover_p.add_argument("--story-id", default="")
+    cover_p.add_argument("--missing-only", action="store_true")
+    cover_p.add_argument("--missing-local", action="store_true")
+    cover_p.add_argument("--overwrite", action="store_true")
+    cover_p.add_argument("--limit", type=int, default=10)
+    cover_p.add_argument("--min-chapters", type=int, default=1)
+    cover_p.add_argument("--keep-comfy-loaded", action="store_true")
+    cover_p.add_argument("--comfy-url", default="")
+    cover_p.add_argument("--ollama-url", default="")
+    cover_p.add_argument("--json", action="store_true")
+
     args = parser.parse_args()
     handlers = {
         "repolish": cmd_repolish,
@@ -646,6 +704,7 @@ def main() -> None:
         "repair": cmd_repair,
         "audit": cmd_audit,
         "quality-catchup": cmd_quality_catchup,
+        "generate-cover": cmd_generate_cover,
         "recrawl-story": cmd_recrawl_story,
         "recrawl-chapters": cmd_recrawl_chapters,
         "translate-metadata": cmd_translate_metadata,
