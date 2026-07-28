@@ -53,7 +53,8 @@ services:
       READER_BIND_HOST: 0.0.0.0
       NODE_ENV: production
       READER_REALTIME_TOKEN: ${READER_REALTIME_TOKEN:-}
-      READER_SIGNUP_DISABLED: ${READER_SIGNUP_DISABLED:-1}
+      # Default open signup; set READER_SIGNUP_DISABLED=1 in .env.public to freeze.
+      READER_SIGNUP_DISABLED: ${READER_SIGNUP_DISABLED:-0}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       # Mail (Resend preferred — see story_reader/EMAIL_SETUP.md)
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -65,6 +66,11 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_SECURE: ${SMTP_SECURE:-0}
+      # Web Push (closed-tab follow notifications)
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@linhquyen.cc}
+      PUSH_SEND_SECRET: ${PUSH_SEND_SECRET:-}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:

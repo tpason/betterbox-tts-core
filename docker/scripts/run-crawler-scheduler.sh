@@ -44,6 +44,10 @@ while true; do
     set -- "$@" --no-enqueue-polish
   fi
 
+  if [ "${CRAWLER_PREFER_VI:-0}" = "1" ]; then
+    set -- "$@" --prefer-vi
+  fi
+
   if [ -n "${CRAWLER_SOURCES:-}" ]; then
     set -- "$@" --sources ${CRAWLER_SOURCES}
   fi

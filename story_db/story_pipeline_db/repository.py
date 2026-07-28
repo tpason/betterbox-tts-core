@@ -84,6 +84,15 @@ CASE
 END
 """.strip()
 
+# Invert of _NON_VI_STORY_PRIORITY_CASE — for crawl/discovery when no translate on VPS.
+_VI_STORY_PRIORITY_CASE = f"""
+CASE
+  WHEN src.code IN ({_non_vi_sources_sql}) THEN 1
+  WHEN lower(COALESCE(s.language, '')) IN ({_non_vi_langs_sql}) THEN 1
+  ELSE 0
+END
+""".strip()
+
 # Prefer BetterBox reader_rank (refresh_story_analytics) over crawl rank_position.
 _EFFECTIVE_RANK_EXPR = """
 COALESCE(
@@ -107,8 +116,12 @@ COALESCE(
 )
 """.strip()
 
-STORY_PRIORITY_ORDER_SQL = f"""
-{_NON_VI_STORY_PRIORITY_CASE} ASC,
+
+def story_priority_order_sql(*, prefer_vi: bool = False) -> str:
+    """Crawl claim/list ORDER BY. prefer_vi=True for VPS without translate/polish."""
+    lang_case = _VI_STORY_PRIORITY_CASE if prefer_vi else _NON_VI_STORY_PRIORITY_CASE
+    return f"""
+{lang_case} ASC,
 {_RANK_TIER_CASE} ASC,
 {_EFFECTIVE_RANK_EXPR} ASC NULLS LAST,
 s.reader_score DESC NULLS LAST,
@@ -116,6 +129,10 @@ src.code ASC,
 s.updated_at DESC,
 s.created_at DESC
 """.strip()
+
+
+# Default: non-VI first (local translate/polish capacity). Use story_priority_order_sql(prefer_vi=True) on VPS crawl.
+STORY_PRIORITY_ORDER_SQL = story_priority_order_sql(prefer_vi=False)
 
 
 def effective_story_rank(
@@ -150,13 +167,15 @@ def story_priority_sort_key(
     reader_rank: int | None = None,
     reader_score: float | None = None,
     language: str | None = None,
+    prefer_vi: bool = False,
 ) -> tuple[int, int, int, float, str]:
-    """Python mirror of STORY_PRIORITY_ORDER_SQL for in-memory sorts."""
+    """Python mirror of story_priority_order_sql() for in-memory sorts."""
     non_vi = 0 if is_non_vi_story(source_code=source_code, language=language) else 1
+    lang_bucket = (1 - non_vi) if prefer_vi else non_vi
     eff = effective_story_rank(rank_position=rank_position, reader_rank=reader_rank)
     rank = eff if eff is not None else 2_147_483_647
     score = float(reader_score or 0.0)
-    return (non_vi, rank_tier(eff), rank, -score, source_code)
+    return (lang_bucket, rank_tier(eff), rank, -score, source_code)
 
 
 def slugify_category(value: str) -> str:
@@ -2191,7 +2210,9 @@ def list_active_stories(
     min_catalog_check_hours: int = 0,
     limit: int = 0,
     ignore_alternate_backoff: bool = True,
+    prefer_vi: bool = False,
 ) -> list[dict[str, Any]]:
+    order_sql = story_priority_order_sql(prefer_vi=prefer_vi)
     query = """
         SELECT s.*, src.code AS source_code, src.base_url AS source_base_url
         FROM stories s
@@ -2214,7 +2235,7 @@ def list_active_stories(
                 OR (s.metadata->>'alternate_skip_until')::timestamptz <= now()
           )
         """
-    query += f" ORDER BY {STORY_PRIORITY_ORDER_SQL}"
+    query += f" ORDER BY {order_sql}"
     if limit > 0:
         query += " LIMIT %s"
         params.append(limit)
@@ -2279,6 +2300,7 @@ def claim_active_stories(
     claim_ttl_minutes: int = 240,
     finished_cooldown_minutes: int = 240,
     host_unavailable_reprobe_hours: int = 12,
+    prefer_vi: bool = False,
 ) -> list[dict[str, Any]]:
     source_codes = [code for code in (source_codes or []) if code]
     limit = max(1, int(limit or 1))
@@ -2286,6 +2308,7 @@ def claim_active_stories(
     finished_cooldown_minutes = max(0, int(finished_cooldown_minutes or 0))
     # 0 = never exclude by source_host_unavailable (always eligible to reclaim).
     host_unavailable_reprobe_hours = max(0, int(host_unavailable_reprobe_hours or 0))
+    order_sql = story_priority_order_sql(prefer_vi=prefer_vi)
     query = """
         WITH selected AS (
             SELECT s.id
@@ -2322,7 +2345,7 @@ def claim_active_stories(
               )
     """
     query += f"""
-            ORDER BY {STORY_PRIORITY_ORDER_SQL}
+            ORDER BY {order_sql}
             LIMIT %s
             FOR UPDATE SKIP LOCKED
         )

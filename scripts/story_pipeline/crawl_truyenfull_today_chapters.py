@@ -146,7 +146,33 @@ def collect_story_page_urls(soup: BeautifulSoup, story_url: str, max_pages: int)
     return urls
 
 
-def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0, max_pages: int = 0) -> dict:
+def _extract_total_chapters_from_text(page_text: str) -> int | None:
+    for pattern in (
+        r"(\d[\d.,]*)\s*chương",
+        r"chương\s*:\s*(\d[\d.,]*)",
+        r"(\d[\d.,]*)\s*chapter",
+    ):
+        match = re.search(pattern, page_text, flags=re.IGNORECASE)
+        if match:
+            return int(match.group(1).replace(".", "").replace(",", ""))
+    return None
+
+
+def _catalog_page_number(story_url: str, page_url: str) -> int:
+    if page_url.rstrip("/") == story_url.rstrip("/"):
+        return 1
+    match = re.search(r"/trang-(\d+)/?", urlparse(page_url).path)
+    return int(match.group(1)) if match else 1
+
+
+def parse_catalog(
+    story_url: str,
+    timeout: int = 30,
+    retries: int = 3,
+    retry_sleep: float = 2.0,
+    max_pages: int = 0,
+    min_page: int = 1,
+) -> dict:
     story_url = normalize_truyenfull_url(story_url)
     session = _make_session()
     try:
@@ -190,14 +216,26 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
             cover_image_url = urljoin(story_url, cover_image_url) if cover_image_url else ""
 
         page_urls = collect_story_page_urls(first_soup, story_url, max_pages)
+        min_page = max(1, int(min_page or 1))
+        tail_page_urls = [
+            page_url
+            for page_url in page_urls[1:]
+            if _catalog_page_number(story_url, page_url) >= min_page
+        ]
         soups = [first_soup]
-        for page_url in page_urls[1:]:
-            soups.append(BeautifulSoup(fetch_html(page_url, timeout, retries, retry_sleep, session=session), "html.parser"))
+        for page_url in tail_page_urls:
+            soups.append(
+                BeautifulSoup(
+                    fetch_html(page_url, timeout, retries, retry_sleep, session=session),
+                    "html.parser",
+                )
+            )
             time.sleep(retry_sleep)
 
         chapters: list[TruyenFullChapter] = []
         seen: set[str] = set()
-        for soup in soups:
+        chapter_soups = soups if min_page <= 1 else soups[1:]
+        for soup in chapter_soups:
             for anchor in soup.select("#list-chapter a[href], .list-chapter a[href], a[href*='/chuong-']"):
                 href = anchor.get("href") or ""
                 chapter_url = urljoin(story_url, href).split("#", 1)[0]
@@ -218,6 +256,8 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
                 )
 
         chapters.sort(key=lambda item: item.number)
+        listed_total = _extract_total_chapters_from_text(page_text)
+        total_chapters = listed_total or len(chapters)
         return {
             "source": "truyenfull_today",
             "source_story_id": parse_story_id(story_url),
@@ -229,7 +269,7 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
             "status": status,
             "tags": list(dict.fromkeys(tags)),
             "cover_image_url": cover_image_url,
-            "total_chapters": len(chapters),
+            "total_chapters": total_chapters,
             "chapters": [asdict(chapter) for chapter in chapters],
         }
     finally:

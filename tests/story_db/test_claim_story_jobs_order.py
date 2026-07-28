@@ -4,6 +4,7 @@ from story_db.story_pipeline_db.repository import (
     _CLAIM_ORDER_SQL,
     effective_story_rank,
     rank_tier,
+    story_priority_order_sql,
     story_priority_sort_key,
 )
 
@@ -65,6 +66,24 @@ def test_story_priority_sort_key_orders_non_vi_before_vi_at_same_rank():
     non_vi = story_priority_sort_key(source_code="royalroad", rank_position=2)
     vi = story_priority_sort_key(source_code="truyenfull_today", rank_position=2)
     assert non_vi < vi
+
+
+def test_story_priority_sort_key_prefer_vi_orders_vi_before_non_vi():
+    non_vi = story_priority_sort_key(source_code="royalroad", rank_position=2, prefer_vi=True)
+    vi = story_priority_sort_key(source_code="truyenfull_today", rank_position=2, prefer_vi=True)
+    assert vi < non_vi
+
+
+def test_story_priority_order_sql_prefer_vi_inverts_language_bucket():
+    non_vi_sql = story_priority_order_sql(prefer_vi=False)
+    vi_sql = story_priority_order_sql(prefer_vi=True)
+    assert non_vi_sql != vi_sql
+    assert non_vi_sql == STORY_PRIORITY_ORDER_SQL
+    # Non-VI source codes get bucket 0 (first) by default, bucket 1 when prefer_vi.
+    assert "THEN 0" in non_vi_sql.split("ELSE", 1)[0]
+    assert "THEN 1" in vi_sql.split("ELSE", 1)[0]
+    assert "royalroad" in vi_sql
+    assert "truyenfull_today" not in vi_sql  # VI via ELSE branch
 
 
 def test_story_priority_sort_key_prefers_reader_rank_over_crawl_rank():

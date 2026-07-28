@@ -114,7 +114,8 @@ def is_source_unavailable_error(exc: Exception) -> bool:
     if isinstance(exc, RuntimeError) and exc.__cause__ is not None:
         return is_source_unavailable_error(exc.__cause__)
     if isinstance(exc, HTTPError) and exc.response is not None:
-        return exc.response.status_code in {502, 503, 504}
+        # 403: Cloudflare challenge / WAF on VPS IPs (e.g. DocLN) — skip host for this run.
+        return exc.response.status_code in {403, 502, 503, 504}
     if isinstance(exc, requests.ConnectionError):
         return True
     text = str(exc).lower()
@@ -127,6 +128,10 @@ def is_source_unavailable_error(exc: Exception) -> bool:
             "connection reset by peer",
             "connection aborted",
             "temporary failure in name resolution",
+            "403 client error",
+            "cf-mitigated",
+            "just a moment",
+            "cloudflare",
         ]
     )
 
@@ -2724,6 +2729,14 @@ def main() -> None:
         help="Chỉ check lại story chưa được đánh dấu full/completed trong DB.",
     )
     parser.add_argument(
+        "--prefer-vi",
+        action="store_true",
+        help=(
+            "Claim/list ưu tiên story tiếng Việt trước (VPS không có translate/polish). "
+            "Mặc định tắt: ưu tiên non-VI như local polish capacity."
+        ),
+    )
+    parser.add_argument(
         "--min-catalog-check-hours",
         type=int,
         default=0,
@@ -2840,7 +2853,8 @@ def main() -> None:
         batch_size = args.claim_batch_size or max(1, args.workers)
         print(
             f"worker_id={args.worker_id}, workers={args.workers}, claim_batch_size={batch_size}, "
-            f"claim_ttl_minutes={args.claim_ttl_minutes}, worker_host={socket.gethostname()}"
+            f"claim_ttl_minutes={args.claim_ttl_minutes}, prefer_vi={args.prefer_vi}, "
+            f"worker_host={socket.gethostname()}"
         )
         processed = 0
         while True:
@@ -2859,6 +2873,7 @@ def main() -> None:
                 claim_ttl_minutes=args.claim_ttl_minutes,
                 finished_cooldown_minutes=args.claim_finished_cooldown_minutes,
                 host_unavailable_reprobe_hours=args.host_unavailable_reprobe_hours,
+                prefer_vi=args.prefer_vi,
             )
             stories = [story for story in stories if story_matches_runtime_filters(story, args)]
             if not stories:
@@ -2903,6 +2918,7 @@ def main() -> None:
         only_incomplete=args.only_incomplete,
         min_catalog_check_hours=args.min_catalog_check_hours,
         limit=args.limit_stories,
+        prefer_vi=args.prefer_vi,
     )
     if not stories:
         raise SystemExit("Không có story active trong DB.")
