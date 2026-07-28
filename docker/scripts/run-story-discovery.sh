@@ -35,7 +35,9 @@ while true; do
   fi
 
   if [ -n "${DISCOVERY_SOURCES:-}" ]; then
-    set -- "$@" --sources ${DISCOVERY_SOURCES}
+    # Env often uses commas; argparse expects separate tokens.
+    # shellcheck disable=SC2086
+    set -- "$@" --sources $(echo "${DISCOVERY_SOURCES}" | tr ',' ' ')
   fi
 
   if [ "${DISCOVERY_NO_URL_SKIP:-0}" = "1" ]; then

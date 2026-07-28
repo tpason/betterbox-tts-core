@@ -49,7 +49,9 @@ while true; do
   fi
 
   if [ -n "${CRAWLER_SOURCES:-}" ]; then
-    set -- "$@" --sources ${CRAWLER_SOURCES}
+    # Env often uses commas; argparse expects separate tokens.
+    # shellcheck disable=SC2086
+    set -- "$@" --sources $(echo "${CRAWLER_SOURCES}" | tr ',' ' ')
   fi
 
   if [ "${CRAWLER_LIMIT_STORIES:-0}" != "0" ]; then

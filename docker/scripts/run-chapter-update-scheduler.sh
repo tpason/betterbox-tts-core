@@ -30,6 +30,8 @@ while true; do
     --claim-finished-cooldown-minutes "${CRAWLER_CLAIM_COOLDOWN_MINUTES:-60}" \
     --host-unavailable-reprobe-hours "${CRAWLER_HOST_UNAVAILABLE_REPROBE_HOURS:-12}" \
     --empty-backoff-hours "${CRAWLER_EMPTY_BACKOFF_HOURS:-12}" \
+    --failed-backoff-hours "${CRAWLER_FAILED_BACKOFF_HOURS:-2}" \
+    --failed-backoff-max-hours "${CRAWLER_FAILED_BACKOFF_MAX_HOURS:-48}" \
     --timeout "${CRAWLER_TIMEOUT:-30}" \
     --retries "${CRAWLER_RETRIES:-5}" \
     --retry-sleep "${CRAWLER_RETRY_SLEEP:-2.0}" \
@@ -47,8 +49,14 @@ while true; do
     set -- "$@" --no-enqueue-polish
   fi
 
+  if [ "${CRAWLER_PREFER_VI:-0}" = "1" ]; then
+    set -- "$@" --prefer-vi
+  fi
+
   if [ -n "${CRAWLER_SOURCES:-}" ]; then
-    set -- "$@" --sources ${CRAWLER_SOURCES}
+    # Env often uses commas; argparse expects separate tokens.
+    # shellcheck disable=SC2086
+    set -- "$@" --sources $(echo "${CRAWLER_SOURCES}" | tr ',' ' ')
   fi
 
   if [ "${CRAWLER_LIMIT_STORIES:-0}" != "0" ]; then

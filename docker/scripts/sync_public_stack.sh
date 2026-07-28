@@ -119,6 +119,16 @@ rsync_to_vps() {
   rsync -avz --progress "$@"
 }
 
+# Remove VPS /tmp sync artifacts after successful transfer/merge.
+# Keep remote dumps on failure so operators can inspect. Local SYNC_DIR dumps are unchanged.
+vps_rm_remote_dumps() {
+  local path
+  [ "$#" -eq 0 ] && return 0
+  for path in "$@"; do
+    vps_ssh "rm -f $(printf %q "$path")" || true
+  done
+}
+
 push_media() {
   log "push-media → $SYNC_VPS_HOST:$SYNC_VPS_PATH"
   if [ "$DRY_RUN" -eq 1 ]; then
@@ -187,6 +197,7 @@ push_content() {
   cc="$(vps_pg_exec psql -U betterbox -d betterbox_story -tAc 'SELECT count(*) FROM chapters;' | tr -d '[:space:]')"
   ru="$(vps_pg_exec psql -U betterbox -d betterbox_story -tAc 'SELECT count(*) FROM reader_users;' | tr -d '[:space:]')"
   log "VPS counts stories=$sc chapters=$cc reader_users=$ru"
+  vps_rm_remote_dumps "$remote_dump" /tmp/sync_merge_content_from_staging.sh
   write_last_sync "push-content" true "bytes=$bytes stories=$sc chapters=$cc reader_users=$ru"
   log "push-content done"
 }
@@ -214,6 +225,8 @@ pull_reader() {
     PGID=\$(docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") ps -q postgres); \
     docker cp \"\$PGID\":/tmp/reader.dump $(printf %q "$remote_dump")"
   rsync -avz --progress "$SYNC_VPS_HOST:$remote_dump" "$dump"
+  # Remote copy no longer needed once local dump is intact.
+  vps_rm_remote_dumps "$remote_dump"
   local bytes
   bytes="$(stat -c %s "$dump")"
   log "restore READER → local ($((bytes / 1000))KB)"
@@ -253,6 +266,7 @@ pull_full() {
     PGID=\$(docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") ps -q postgres); \
     docker cp \"\$PGID\":/tmp/full.dump $(printf %q "$remote_dump")"
   rsync -avz --progress "$SYNC_VPS_HOST:$remote_dump" "$dump"
+  vps_rm_remote_dumps "$remote_dump"
   # Also pull media from VPS
   mkdir -p "$REPO_ROOT/story_data/covers"
   rsync_to_vps "$SYNC_VPS_HOST:$SYNC_VPS_PATH/story_data/covers/" "$REPO_ROOT/story_data/covers/" || true
@@ -297,6 +311,7 @@ pull_content() {
     PGID=\$(docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") ps -q postgres); \
     docker cp \"\$PGID\":/tmp/content_pull.dump $(printf %q "$remote_dump")"
   rsync -avz --progress "$SYNC_VPS_HOST:$remote_dump" "$dump"
+  vps_rm_remote_dumps "$remote_dump"
 
   # Staging on local Postgres 18 container (VPS dumps are PG18).
   # Use globals for EXIT trap — bash unsets `local` before trap runs on failure.

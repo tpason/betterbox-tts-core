@@ -21,8 +21,11 @@ docker compose -f docker-compose.public.yml --env-file .env.public logs -f story
 docker compose -f docker-compose.public.yml --env-file .env.public logs -f story-discovery
 ```
 
-- Crawl: raw chapters only (`CRAWLER_NO_ENQUEUE_POLISH=1`)
-- Discovery: catalog upsert once/day (`DISCOVERY_INTERVAL_SECONDS=86400`), sources `truyenfull_today royalroad` (no Playwright)
+- Crawl: raw chapters only (`CRAWLER_NO_ENQUEUE_POLISH=1`), **HTTP Vietnamese** (`CRAWLER_SOURCES=truyenfull_today,truyenyy,sttruyen,truyenhoangdung,truyenup`, `CRAWLER_PREFER_VI=1`, `CRAWLER_WORKERS=2`)
+- **Blocked on VPS datacenter IP:** DocLN / Wattpad VN / Hako / TruyenChuHay — crawl those on local then `sync_public_reconcile`
+- Discovery: catalog upsert once/day (`DISCOVERY_INTERVAL_SECONDS=86400`), source `truyenfull_today` (discoverable + reachable; no Playwright)
+- Do **not** enable Playwright sources (`skydemonorder`, `qidian`) on ~4GB VPS
+- Env lists may use commas; scheduler scripts normalize commas → spaces for argparse
 - Realtime: reader runs `start:ws`; crawler/discovery POST `READER_REALTIME_URL` + token on new chapters
 - Polish stays on local GPU/Ollama; nightly cron `pull-content` → `pull-reader` → `push-content`
 

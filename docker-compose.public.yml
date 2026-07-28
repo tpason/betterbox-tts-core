@@ -107,12 +107,11 @@ services:
       STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
       PYTHONPATH: /app
       CRAWLER_INTERVAL_SECONDS: ${CRAWLER_INTERVAL_SECONDS:-600}
-      # VPS has no translate/polish — crawl Vietnamese TruyenFull only.
-      # DocLN: Cloudflare blocks datacenter IPs; crawl on local via
-      # docker/scripts/run_local_docln_crawl.sh then sync_public_reconcile.
-      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today}
+      # VPS has no translate/polish — HTTP VI sources reachable from datacenter.
+      # Blocked on VPS: docln/wattpad_vn/hako — crawl on local then sync_public_reconcile.
+      CRAWLER_SOURCES: ${CRAWLER_SOURCES:-truyenfull_today,truyenyy,sttruyen,truyenhoangdung,truyenup}
       CRAWLER_PREFER_VI: ${CRAWLER_PREFER_VI:-1}
-      CRAWLER_WORKERS: ${CRAWLER_WORKERS:-1}
+      CRAWLER_WORKERS: ${CRAWLER_WORKERS:-2}
       CRAWLER_MIN_FREE_RAM_GB: ${CRAWLER_MIN_FREE_RAM_GB:-0.8}
       CRAWLER_MAX_CPU_PERCENT: ${CRAWLER_MAX_CPU_PERCENT:-85}
       CRAWLER_ONLY_INCOMPLETE: ${CRAWLER_ONLY_INCOMPLETE:-1}
@@ -154,9 +153,9 @@ services:
       STORY_DATABASE_URL: postgresql://betterbox:${POSTGRES_PASSWORD}@postgres:5432/betterbox_story
       PYTHONPATH: /app
       DISCOVERY_INTERVAL_SECONDS: ${DISCOVERY_INTERVAL_SECONDS:-86400}
-      # HTTP-only VI discovery on 4GB VPS (no Playwright). DocLN discovery runs on local.
+      # HTTP-only VI discovery on 4GB VPS (no Playwright). wattpad_vn RST from datacenter.
       DISCOVERY_SOURCES: ${DISCOVERY_SOURCES:-truyenfull_today}
-      DISCOVERY_PAGES: ${DISCOVERY_PAGES:-2}
+      DISCOVERY_PAGES: ${DISCOVERY_PAGES:-3}
       DISCOVERY_MIN_CHAPTERS: ${DISCOVERY_MIN_CHAPTERS:-30}
       DISCOVERY_MIN_FREE_RAM_GB: ${DISCOVERY_MIN_FREE_RAM_GB:-1.2}
       DISCOVERY_MAX_CPU_PERCENT: ${DISCOVERY_MAX_CPU_PERCENT:-80}

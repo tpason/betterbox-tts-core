@@ -65,6 +65,10 @@ cat story_data/sync/last_reconcile.json
 
 `sync_public_cron.sh` remains a thin wrapper → `--apply` for old crontab lines.
 
+## Disk hygiene (VPS `/tmp`)
+
+`sync_public_stack.sh` writes remote dumps under `/tmp/betterbox_*.dump` during transfer, then **deletes them after a successful** push/pull. Local dumps stay in `story_data/sync/`. Leftover remote dumps (e.g. from failed runs or older script versions) are safe to delete when no sync is active; do not remove Postgres volumes or `story_data/covers`.
+
 ## Deploy (code)
 
 See [DEPLOY_PUBLIC.md](DEPLOY_PUBLIC.md).
