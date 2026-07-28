@@ -266,3 +266,231 @@ Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=1
 Added: 2026-07-14 | Source: manual | Hits: 0
 
 Symptom: TOC/metadata showed Chương 1: Chương 1 (sometimes triple with UI prefix). Cause: crawl/import stored duplicated prefixes (~2.1k rows). Fix: scripts/story_pipeline/normalize_duplicate_chapter_titles.py --apply (only when marker appears ≥2×). Reader also normalizes on mapChapter / formatChapterLabel. Do not blindly rewrite Chapter→Chương for healthy EN titles.
+
+---
+
+## [qa,auto] stiff_calque:Động N→Thức thứ (chiêu thức)
+Added: 2026-07-15 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=27
+
+---
+
+## [soft_voice,regressor,docln,polish] DocLN Hồi Quy as soft-edit style reference (not chapter paste)
+Added: 2026-07-15 | Source: manual | Hits: 0
+
+Use https://docln.net/ai-dich/23471-hoi-quy-tu-tien-truyen as style + realm/arc *reference* only.
+Pack: story_data/seed_glossaries/regressor_docln_style_reference.json (merged into soft_prompt_rules_block).
+Do not scrape/paste DocLN chapter text into DB. Soft-edit defaults max_edit_ratio=0.15 for korean_cultivation.
+ART Luyện Khí stages = Tinh (not Tầng). Conflicts: Triều vs Hướng Nguyên, Kết Đan vs Kim Đan — accept both, no bulk rewrite.
+Audit: scripts/story_pipeline/audit_docln_style_reference.py
+
+---
+
+## [qa,auto] stiff_calque:Luyện Khí Tầng N→Tinh
+Added: 2026-07-15 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=22
+
+---
+
+## [qa,auto] term_alignment:luy_n_kh_:'luyện khí Tầng 1'
+Added: 2026-07-15 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=22
+
+---
+
+## [qa,auto] dry_rhythm:low_breaks:11.2/1k
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=21
+
+---
+
+## [qa,auto] dry_rhythm:low_breaks:11.8/1k
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=22
+
+---
+
+## [qa,auto] dry_rhythm:low_breaks:10.5/1k
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=25
+
+---
+
+## [qa,auto] stiff_prose:viec_x_khong_phai
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=27
+
+---
+
+## [qa,auto] dry_rhythm:low_breaks:7.3/1k
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=35
+
+---
+
+## [qa,auto] dry_rhythm:low_breaks:10.0/1k
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=36
+
+---
+
+## [worker,auto] dead_job: novel pipeline: large_en_block:1, stiff_prose:duoc_thuc_hien, chunk_qa:length_ratio:Transl…
+Added: 2026-07-16 | Source: pipeline_watchdog | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (pipeline_watchdog).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=30
+
+---
+
+## [qa,auto] stiff_prose:khong_phai_la
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=13
+
+---
+
+## [qa,auto] stiff_prose:dung_vay
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=14
+
+---
+
+## [qa,auto] stiff_prose:dung_cach
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=24
+
+---
+
+## [qa,auto] stiff_prose:dung_vay_overuse:4
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=29
+
+---
+
+## [qa,auto] stiff_prose:dung_vay_overuse:6
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=15
+
+---
+
+## [qa,auto] monologue_misquote:11
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=24
+
+---
+
+## [qa,auto] monologue_misquote:7
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=26
+
+---
+
+## [qa,auto] monologue_misquote:12
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=28
+
+---
+
+## [qa,auto] monologue_misquote:2
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=29
+
+---
+
+## [qa,auto] stiff_prose:dung_vay_overuse:8
+Added: 2026-07-16 | Source: regressor_auto_verify | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (regressor_auto_verify).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=31
+
+---
+
+## [crawl,dedup,royalroad,downloaded_at] RR slug change creates duplicate stories; downloaded_at never set
+Added: 2026-07-17 | Source: manual | Hits: 0
+
+Symptom: Multiple royalroad rows share the same fiction id but different title slugs; downloaded_at stayed NULL while is_downloaded=true.
+Cause: UNIQUE(source_id, source_url) only; discovery stable_source_story_id used last path segment (slug). upsert_chapter never wrote downloaded_at.
+Fix: Extract /fiction/(d+)/ in discovery; upsert_story rematches STABLE_SOURCE_STORY_ID_CODES by source_story_id and updates URL; set downloaded_at on upsert; cleanup via deduplicate_stories.py --by-source-story-id. Do not apply source_story_id unique matching to truyenfull_today.
+
+---
+
+## [crawl,backoff,503,404] Failed crawls need exponential next_catalog_check_at
+Added: 2026-07-17 | Source: manual | Hits: 0
+
+Symptom: TF 503 / RR 404 stories were re-claimed every claim cooldown (~60m), thrashing the crawler.
+Fix: release_story_claim increments crawl_fail_streak and sets next_catalog_check_at with base*2^(streak-1) capped; permanent errors (404, TF search page) deactivate is_active. Env: CRAWLER_FAILED_BACKOFF_HOURS / MAX.
+
+---
+
+## [worker,auto] dead_job: novel pipeline: stiff_prose:duoc_thuc_hien, stiff_prose:dung_cach
+Added: 2026-07-18 | Source: pipeline_watchdog | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (pipeline_watchdog).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=1a1af87a-e85e-476f-87b7-1aeac2dadb1d ch=32
+
+---
+
+## [crawl,deploy,min_page,api-skew,vps] VPS crawler Up but no chapters: parse_catalog min_page API skew
+Added: 2026-07-28 | Source: manual | Hits: 0
+
+Symptom: story-crawler container Up for days; discovery upserts new=False; chapters_created_24h≈0; logs show TypeError: parse_catalog() unexpected keyword argument 'min_page', then SUMMARY ok=0 failed=0 after stories enter failed backoff.
+
+Cause: commit a978ec0 added min_page= to crawl_stories_from_db caller without updating crawl_truyenfull_today_chapters.parse_catalog. Scripts are bind-mounted; docker compose Up only proves process alive. Failed backoff (up to 48h) + claim cooldown (120m) hide the outage after the first wave of failures.
+
+Fix: ship caller+callee together; run test_crawl_parse_catalog_contracts.py; post-deploy check_public_crawl_health.sh. After fixing skew, clear next_catalog_check_at and last_crawl_finished_at on affected failed stories or recovery waits hours.

@@ -66,4 +66,5 @@ jobs:
           HOST="${VPS_HOST:-root@167.233.211.214}"
           ssh -o BatchMode=yes "$HOST" \
             'curl -sf http://127.0.0.1:3000/api/health | head -c 200; echo; \
-             cd /opt/linhquyen && docker compose -f docker-compose.public.yml --env-file .env.public --profile crawl ps --format "{{.Name}} {{.Status}}"'
+             cd /opt/linhquyen && docker compose -f docker-compose.public.yml --env-file .env.public --profile crawl ps --format "{{.Name}} {{.Status}}"; \
+             bash docker/scripts/check_public_crawl_health.sh'
