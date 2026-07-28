@@ -28,6 +28,7 @@ reader_push_subscriptions
 reader_email_tokens
 reader_email_preferences
 reader_email_throttle
+reader_site_announcements
 chapter_comments
 comment_reports
 story_ratings
