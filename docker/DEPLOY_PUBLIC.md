@@ -12,6 +12,19 @@ bash docker/scripts/deploy_public_stack.sh
 # Skip crawl:  WITH_CRAWL=0 bash docker/scripts/deploy_public_stack.sh
 ```
 
+### DB migrations (required with schema-changing features)
+
+`deploy_public_stack.sh` and `deploy_public_reader.sh` both run
+`docker/scripts/apply_public_migrations.sh` **before** recreating reader/crawler
+consumers. Pending files under `story_db/migrations/*.sql` are applied via
+Postgres and recorded in `schema_migrations`.
+
+| Rule | Why |
+|---|---|
+| Ship SQL in **root** `story_db/migrations/` and deploy stack (or ensure files are on VPS) **before**/with reader features that need them | Reader CI only applies SQL already on the VPS |
+| Do not rely on `apply_migrations.py` re-running the full history on prod | Some older SQL is not idempotent |
+| Fresh empty DB only: `BOOTSTRAP_EXISTING=0 bash docker/scripts/apply_public_migrations.sh` | Default bootstrap assumes an already-migrated public DB |
+
 On VPS, crawl + discovery share Compose profile `crawl`:
 
 ```bash
@@ -73,7 +86,6 @@ chmod 600 /root/.ssh/authorized_keys
 |---|---|---|
 | Branch protection on `main` (PR required) | Avoid broken direct pushes | Nice |
 | Slack/Discord notify on Action failure | Catch silent deploy fails | Nice |
-| `apply_migrations.py` step in root deploy | Schema drift if new migrations ship | Medium when adding migrations |
 | VPS `flock` around compose up | Extra race safety if two deploys overlap | Low (already split reader/stack) |
 | Zero-downtime / dual reader | Needs more RAM than CPX22 | Skip |
 | Auto `push-content` from GitHub | Heavy DB; keep local cron | Skip |

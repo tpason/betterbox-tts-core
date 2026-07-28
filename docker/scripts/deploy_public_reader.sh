@@ -55,10 +55,13 @@ fi
 rsync -az --delete "${RSYNC_EXCLUDES[@]}" \
   "$READER_SRC/" "$SYNC_VPS_HOST:$SYNC_VPS_PATH/story_reader/"
 
-echo "[deploy-reader] build + recreate story-reader"
+echo "[deploy-reader] migrate DB (pending) + build + recreate story-reader"
 ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
   "set -euo pipefail
    cd $(printf %q "$SYNC_VPS_PATH")
+   chmod +x docker/scripts/*.sh 2>/dev/null || true
+   DEPLOY_DIR=$(printf %q "$SYNC_VPS_PATH") COMPOSE_FILE=$(printf %q "$SYNC_VPS_COMPOSE") ENV_FILE=$(printf %q "$SYNC_VPS_ENV") \
+     bash docker/scripts/apply_public_migrations.sh
    PASS=\$(grep -E '^POSTGRES_PASSWORD=' $(printf %q "$SYNC_VPS_ENV") | head -1 | cut -d= -f2-)
    SITE=\$(grep -E '^NEXT_PUBLIC_SITE_URL=' $(printf %q "$SYNC_VPS_ENV") | head -1 | cut -d= -f2-)
    WS=\$(grep -E '^NEXT_PUBLIC_READER_WS_URL=' $(printf %q "$SYNC_VPS_ENV") | head -1 | cut -d= -f2- || true)

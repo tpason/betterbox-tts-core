@@ -46,11 +46,17 @@ rsync -az --delete \
   "$REPO_ROOT/story_db/" \
   "$SYNC_VPS_HOST:$SYNC_VPS_PATH/story_db/"
 
+# rsync can drop +x when source mode is wrong; keep ops scripts executable.
+ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
+  "chmod +x $(printf %q "$SYNC_VPS_PATH")/docker/scripts/*.sh"
+
 echo "[deploy-stack] compose up (postgres/caddy/crawler; no story-reader unless WITH_READER=1)"
 # Use --no-deps so caddy refreshes do not pull story-reader (CI race).
 ssh -o BatchMode=yes "$SYNC_VPS_HOST" \
   "cd $(printf %q "$SYNC_VPS_PATH") && \
    docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") up -d postgres && \
+   DEPLOY_DIR=$(printf %q "$SYNC_VPS_PATH") COMPOSE_FILE=$(printf %q "$SYNC_VPS_COMPOSE") ENV_FILE=$(printf %q "$SYNC_VPS_ENV") \
+     bash docker/scripts/apply_public_migrations.sh && \
    docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") up -d --no-deps caddy"
 
 if [ "$WITH_CRAWL" = "1" ]; then
