@@ -107,8 +107,12 @@ vps_compose() {
 }
 
 vps_pg_exec() {
-  # Run a command inside VPS postgres container (args after --).
-  vps_ssh "cd $(printf %q "$SYNC_VPS_PATH") && docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") exec -T postgres $*"
+  # Run a command inside VPS postgres container; quote each arg for nested ssh.
+  local qargs="" a
+  for a in "$@"; do
+    qargs="$qargs $(printf %q "$a")"
+  done
+  vps_ssh "cd $(printf %q "$SYNC_VPS_PATH") && docker compose -f $(printf %q "$SYNC_VPS_COMPOSE") --env-file $(printf %q "$SYNC_VPS_ENV") exec -T postgres$qargs"
 }
 
 rsync_to_vps() {
@@ -295,26 +299,27 @@ pull_content() {
   rsync -avz --progress "$SYNC_VPS_HOST:$remote_dump" "$dump"
 
   # Staging on local Postgres 18 container (VPS dumps are PG18).
-  local stage_name="betterbox-sync-stage-$$"
-  local stage_port=54330
-  docker rm -f "$stage_name" >/dev/null 2>&1 || true
-  docker run -d --name "$stage_name" \
+  # Use globals for EXIT trap — bash unsets `local` before trap runs on failure.
+  PULL_STAGE_NAME="betterbox-sync-stage-$$"
+  PULL_STAGE_PORT=54330
+  docker rm -f "$PULL_STAGE_NAME" >/dev/null 2>&1 || true
+  docker run -d --name "$PULL_STAGE_NAME" \
     -e POSTGRES_USER=betterbox \
     -e POSTGRES_PASSWORD=betterbox \
     -e POSTGRES_DB=betterbox_push_staging \
-    -p "127.0.0.1:${stage_port}:5432" \
+    -p "127.0.0.1:${PULL_STAGE_PORT}:5432" \
     postgres:18-alpine >/dev/null
-  cleanup_stage() { docker rm -f "$stage_name" >/dev/null 2>&1 || true; }
-  trap cleanup_stage EXIT
+  cleanup_pull_stage() { docker rm -f "${PULL_STAGE_NAME:-}" >/dev/null 2>&1 || true; }
+  trap cleanup_pull_stage EXIT
   for _ in $(seq 1 40); do
-    if docker exec "$stage_name" pg_isready -U betterbox -d betterbox_push_staging >/dev/null 2>&1; then
+    if docker exec "$PULL_STAGE_NAME" pg_isready -U betterbox -d betterbox_push_staging >/dev/null 2>&1; then
       break
     fi
     sleep 1
   done
-  docker cp "$dump" "$stage_name":/tmp/content.dump
+  docker cp "$dump" "$PULL_STAGE_NAME":/tmp/content.dump
   set +e
-  docker exec "$stage_name" pg_restore -U betterbox -d betterbox_push_staging --no-owner --no-acl /tmp/content.dump
+  docker exec "$PULL_STAGE_NAME" pg_restore -U betterbox -d betterbox_push_staging --no-owner --no-acl /tmp/content.dump
   local rc=$?
   set -e
   if [ "$rc" -gt 1 ]; then
@@ -322,13 +327,13 @@ pull_content() {
     exit "$rc"
   fi
 
-  STAGE_PGHOST=127.0.0.1 STAGE_PGPORT="$stage_port" STAGE_DB=betterbox_push_staging \
+  STAGE_PGHOST=127.0.0.1 STAGE_PGPORT="$PULL_STAGE_PORT" STAGE_DB=betterbox_push_staging \
   LIVE_PGHOST="$LOCAL_PGHOST" LIVE_PGPORT="$LOCAL_PGPORT" LIVE_DB="$LOCAL_PGDATABASE" \
   MERGE_MODE=pull \
   PGPASSWORD=betterbox \
     bash "$REPO_ROOT/docker/scripts/sync_merge_content_from_staging.sh"
 
-  cleanup_stage
+  cleanup_pull_stage
   trap - EXIT
   local bytes
   bytes="$(stat -c %s "$dump")"

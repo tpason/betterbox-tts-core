@@ -68,9 +68,10 @@ story_source_rank_snapshots|id
 CHAPTER_PULL_KEEP_NULLABLE='translated_text_path polished_text_path audio_path merged_audio_path translated_text_content polished_text_content text_content_backfilled_at quality_status quality_audit_version quality_checked_at quality_issues quality_repair_attempts quality_last_action reader_formatted_text_content reader_formatted_content_version reader_formatted_source reader_formatted_source_hash reader_formatted_at polish_locked_by polish_locked_at polish_attempts polish_last_error translated_at polished_at audio_generated_at'
 CHAPTER_PULL_OR_BOOL='is_translated is_polished is_audio_generated'
 
-# Trim whitespace only — never xargs (strips SQL quotes).
+# Collapse to one line — never xargs (strips SQL quotes).
+# Replace newlines with space (not delete) so "CASE\n  WHEN" stays "CASE WHEN".
 trim_sql() {
-  sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -d '\n'
+  tr '\n' ' ' | sed -e 's/[[:space:]]\{1,\}/ /g' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
 }
 
 build_update_set() {
@@ -121,16 +122,7 @@ FROM (
       WHEN column_name = 'metadata' THEN
         'metadata = COALESCE(EXCLUDED.metadata, ''{}''::jsonb) || COALESCE(stories.metadata, ''{}''::jsonb)'
       WHEN column_name = 'cover_image_url' THEN
-        'cover_image_url = CASE
-           WHEN NULLIF(BTRIM(stories.cover_image_url), '''') LIKE ''/covers/%''
-             THEN stories.cover_image_url
-           WHEN NULLIF(BTRIM(EXCLUDED.cover_image_url), '''') LIKE ''/covers/%''
-             THEN EXCLUDED.cover_image_url
-           WHEN NULLIF(BTRIM(stories.cover_image_url), '''') IS NOT NULL
-                AND NULLIF(BTRIM(EXCLUDED.cover_image_url), '''') IS NULL
-             THEN stories.cover_image_url
-           ELSE COALESCE(NULLIF(BTRIM(EXCLUDED.cover_image_url), ''''), stories.cover_image_url)
-         END'
+        'cover_image_url = CASE WHEN NULLIF(BTRIM(stories.cover_image_url), '''') LIKE ''/covers/%'' THEN stories.cover_image_url WHEN NULLIF(BTRIM(EXCLUDED.cover_image_url), '''') LIKE ''/covers/%'' THEN EXCLUDED.cover_image_url WHEN NULLIF(BTRIM(stories.cover_image_url), '''') IS NOT NULL AND NULLIF(BTRIM(EXCLUDED.cover_image_url), '''') IS NULL THEN stories.cover_image_url ELSE COALESCE(NULLIF(BTRIM(EXCLUDED.cover_image_url), ''''), stories.cover_image_url) END'
       WHEN column_name = 'updated_at' THEN
         format('%I = GREATEST(%I.%I, EXCLUDED.%I)', column_name, '${table}', column_name, column_name)
       ELSE
