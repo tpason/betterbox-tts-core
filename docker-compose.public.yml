@@ -30,7 +30,10 @@ services:
       timeout: 5s
       retries: 20
     logging: *default-logging
-    # not published — only docker network
+    # Loopback only — for SSH tunnel from local (DocLN crawl / cover gen).
+    # Do NOT bind 0.0.0.0. After change: docker compose ... up -d postgres
+    ports:
+      - "127.0.0.1:5432:5432"
 
   story-reader:
     build:
@@ -71,6 +74,9 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@linhquyen.cc}
       PUSH_SEND_SECRET: ${PUSH_SEND_SECRET:-}
+      # Google Sign-In (optional — unset hides CTA via isGoogleAuthConfigured)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
