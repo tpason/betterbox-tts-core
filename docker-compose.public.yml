@@ -55,6 +55,9 @@ services:
       PORT: "3000"
       READER_BIND_HOST: 0.0.0.0
       NODE_ENV: production
+      # Mail/auth redirects — public origin (also baked via build-arg).
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+      NEXT_PUBLIC_READER_WS_URL: ${NEXT_PUBLIC_READER_WS_URL:-}
       READER_REALTIME_TOKEN: ${READER_REALTIME_TOKEN:-}
       # Default open signup; set READER_SIGNUP_DISABLED=1 in .env.public to freeze.
       READER_SIGNUP_DISABLED: ${READER_SIGNUP_DISABLED:-0}
