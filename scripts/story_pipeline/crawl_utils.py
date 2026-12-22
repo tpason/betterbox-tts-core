@@ -32,6 +32,20 @@ DEFAULT_HEADERS: dict[str, str] = {
     "Accept-Language": "vi,en-US;q=0.9,en;q=0.8",
 }
 
+# Honestly-identified User-Agent for READ-ONLY catalog inspection. It declares the
+# client as a bot (the "compatible; <name>" convention) and does NOT impersonate a
+# real browser. Production crawl still uses DEFAULT_HEADERS; this is opt-in only and
+# never a fallback used to evade a bot restriction.
+INSPECTION_USER_AGENT: str = (
+    "Mozilla/5.0 (compatible; BetterBox-TTS-catalog-inspector/1.0; "
+    "+read-only catalog inspection)"
+)
+
+INSPECTION_HEADERS: dict[str, str] = {
+    **DEFAULT_HEADERS,
+    "User-Agent": INSPECTION_USER_AGENT,
+}
+
 COMMON_LOCK_PATTERNS: tuple[str, ...] = (
     # Vietnamese
     "cần đăng nhập",
@@ -106,6 +120,17 @@ def make_session(extra_headers: dict[str, str] | None = None) -> Session:
     session.mount("https://", adapter)
     session.mount("http://", adapter)
     return session
+
+
+def make_inspection_session() -> Session:
+    """Session for read-only catalog inspection with an honestly-identified bot UA.
+
+    Reuses ``make_session`` but overrides only the User-Agent with
+    ``INSPECTION_USER_AGENT``. It never impersonates a browser and is not used as a
+    fallback to bypass a bot restriction: if a source denies this honest client,
+    the caller stops rather than retrying with a browser UA.
+    """
+    return make_session(extra_headers={"User-Agent": INSPECTION_USER_AGENT})
 
 
 # ---------------------------------------------------------------------------

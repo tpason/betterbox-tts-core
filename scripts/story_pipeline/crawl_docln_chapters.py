@@ -138,8 +138,15 @@ def story_slug(story_url: str, title: str = "") -> str:
     return safe_slug(title)
 
 
-def fetch_html(url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0) -> str:
-    return _fetch_html_base(url, timeout, retries, retry_sleep, label="docln")
+def fetch_html(
+    url: str,
+    timeout: int = 30,
+    retries: int = 3,
+    retry_sleep: float = 2.0,
+    *,
+    session: "Session | None" = None,
+) -> str:
+    return _fetch_html_base(url, timeout, retries, retry_sleep, label="docln", session=session)
 
 
 def parse_chapter_number(title: str, url: str, fallback: int) -> int:
@@ -414,8 +421,10 @@ def parse_catalog(
     timeout: int = 30,
     retries: int = 3,
     retry_sleep: float = 2.0,
+    *,
+    session: "Session | None" = None,
 ) -> dict:
-    html = fetch_html(story_url, timeout, retries, retry_sleep)
+    html = fetch_html(story_url, timeout, retries, retry_sleep, session=session)
     soup = BeautifulSoup(html, "html.parser")
     title_node = soup.select_one("span.series-name, h1.series-name, h1, .series-title")
     title = compact_text(title_node.get_text(" ", strip=True)) if title_node else story_slug(story_url)

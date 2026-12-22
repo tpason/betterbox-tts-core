@@ -172,9 +172,11 @@ def parse_catalog(
     retry_sleep: float = 2.0,
     max_pages: int = 0,
     min_page: int = 1,
+    *,
+    session: Session | None = None,
 ) -> dict:
     story_url = normalize_truyenfull_url(story_url)
-    session = _make_session()
+    session = session if session is not None else _make_session()
     try:
         first_html = fetch_html(story_url, timeout, retries, retry_sleep, session=session)
         first_soup = BeautifulSoup(first_html, "html.parser")
