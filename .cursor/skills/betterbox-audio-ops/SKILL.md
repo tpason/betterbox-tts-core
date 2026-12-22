@@ -21,9 +21,10 @@ Context: `.agent/PROJECT_CONTEXT.md`. Voice catalog: `vieneu_voice_profiles.py`.
 | Setting | Value |
 |---|---|
 | Engine | VieNeu-TTS v3 |
-| Default voice | `preset_binh_an` → `Bình An` |
+| Default voice | `preset_ngoc_huyen` → `Ngọc Huyền` |
 | Job types | `audio_chapter`, `audio_chapter_segments` |
-| Segment max chars | ~300 (via `viterbox_audiobook_stitch`) |
+| Long-form path | Native SDK `infer()` (VieNeu chunks/joins); `--legacy-unit-stitch` for A/B |
+| Segment max chars | SDK `max_chars` default 384 |
 | torchcodec pin | `0.10.0` for `torch==2.10.0+cu128` |
 
 ## Critical rules
@@ -66,14 +67,14 @@ viterbox/venv/bin/python scripts/story_pipeline/enqueue_audio_jobs_from_db.py \
 ```bash
 viterbox/venv/bin/python scripts/story_pipeline/audio_segment_worker_vieneu.py \
   --device cuda --output-root story_audio_segments \
-  --voice-profile preset_binh_an --once
+  --voice-profile preset_thien_tam_duc --once
 ```
 
 ### Whole-chapter worker
 
 ```bash
 viterbox/venv/bin/python scripts/story_pipeline/audio_worker_vieneu.py \
-  --device cuda --voice-profile preset_binh_an --once
+  --device cuda --voice-profile preset_thien_tam_duc --once
 ```
 
 ### Smoke test (no DB)
@@ -82,7 +83,7 @@ viterbox/venv/bin/python scripts/story_pipeline/audio_worker_vieneu.py \
 viterbox/venv/bin/python scripts/story_pipeline/generate_chapter_audio_vieneu.py \
   --input-dir /tmp/betterbox-vieneu-smoke-input \
   --output-root /tmp/betterbox-vieneu-smoke-output \
-  --chapter 1 --overwrite --voice-profile preset_binh_an
+  --chapter 1 --overwrite --voice-profile preset_thien_tam_duc
 ```
 
 ### Voice survey / A-B
@@ -109,7 +110,11 @@ docker compose --profile audio up -d   # audio-enqueuer scheduler
 
 | Profile | Voice | Notes |
 |---|---|---|
-| `preset_binh_an` | Bình An | Default — calm male, built-in preset |
+| `preset_ngoc_huyen` | Ngọc Huyền | Default — nữ Bắc, êm nghe dài |
+| `phoaudiobook_lu_thu` | Lữ Thứ | HF SachNoi-style clone (A/B) |
+| `preset_thanh_binh` | Thanh Bình | Calm storytelling (legacy `preset_binh_an` remaps here) |
+| `preset_anh_khoi` | Anh Khôi | Storytelling A/B |
+| `preset_minh_quan_pro` | Minh Quân Pro | SDK default; legacy `preset_gia_bao` remaps here |
 | `xianxia_story_male` | WAV clone | A/B vs preset |
 | `xianxia_spirit_male` | WAV clone | Alternate tone |
 
@@ -118,8 +123,8 @@ docker compose --profile audio up -d   # audio-enqueuer scheduler
 ```markdown
 ## Audio Ops — <story> ch<from>-<to>
 
-**Voice:** preset_binh_an
-**Mode:** segment | whole-chapter
+**Voice:** preset_thien_tam_duc
+**Mode:** segment | whole-chapter (native long-form)
 **Jobs enqueued:** N (dry-run: N would enqueue)
 **Worker:** local cuda | docker gpu
 

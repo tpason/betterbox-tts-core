@@ -39,11 +39,18 @@ Nhiệm vụ DUY NHẤT: sửa tên nhân vật, thuật ngữ glossary, và đ�
 Quy tắc:
 - Chỉ thay từ sai → đúng theo glossary/char map
 - Nhân vật trẻ / văn phòng: KHÔNG dùng Ông/Bà + tên (Ông Kim, Bà Kim, Ông Seo…) — đổi sang chức danh hoặc tên/anh/chị theo glossary
+- korean_cultivation — xưng hô (ƯU TIÊN CAO):
+  * Bạn / Hyung-nim / mentor–học trò / giảng bài / ra lệnh đồng đội / xin lỗi:
+    gọi → cậu / anh / em / các cậu / mọi người ; tự xưng → tôi hoặc ta
+    ĐỔI mày→cậu (hoặc anh/em nếu rõ tuổi), bọn mày→các cậu/mọi người, tao→tôi (xin lỗi/nói bình thường) hoặc ta (võ giả kiêu ngạo)
+  * CHỈ GIỮ mày/tao khi lời thoại rõ ràng sỉ vả tục tĩu / côn đồ / kẻ địch thô lỗ đang chửi (vd: "Mày đồ khốn!")
+  * Giữ nguyên "nhíu mày/cau mày" (lông mày). Sửa artifact "Mày mày"/"Tao tao"
 - Giữ nguyên cấu trúc câu, dấu câu, đoạn văn
 - Chỉ trả về văn bản đã sửa, không ghi chú, không markdown
 """
 
 TERM_FIX_USER = """Sửa CHỈ thuật ngữ và xưng hô theo quy tắc trên. Giữ nguyên mọi câu khác.
+Ưu tiên giảm mày/tao sai register (bạn/hyung/mentor/xin lỗi) — đừng bỏ sót.
 
 {text}
 """
@@ -194,6 +201,8 @@ def build_term_fix_messages(
     genre: str,
     char_map: str,
     story_memory_context: str,
+    story_id: str = "",
+    memory_dir: str = "",
 ) -> list[dict[str, str]]:
     addendum = get_polish_genre_addendum(genre)
     system = inject_genre_into_system(TERM_FIX_SYSTEM, addendum)
@@ -204,6 +213,19 @@ def build_term_fix_messages(
             "\n\n══════ GLOSSARY / THUẬT NGỮ (ƯU TIÊN CAO) ══════\n"
             f"{story_memory_context}"
         )
+    try:
+        from relation_pronoun_matrix import build_relation_prompt_block
+
+        rel_block = build_relation_prompt_block(
+            text=text,
+            genre=genre,
+            story_id=story_id,
+            memory_dir=memory_dir or None,
+        )
+        if rel_block:
+            system += f"\n\n{rel_block}"
+    except ImportError:
+        pass
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": TERM_FIX_USER.format(text=text)},
@@ -310,7 +332,9 @@ def run_term_fix_pass(
     try:
         from soft_voice import apply_post_polish_deterministic_fixes
 
-        text, title_corr = apply_post_polish_deterministic_fixes(text, genre=quality_genre or genre)
+        text, title_corr = apply_post_polish_deterministic_fixes(
+            text, genre=quality_genre or genre, story_id=story_id
+        )
         if title_corr:
             log(f"[TERM_FIX] soft/en_title: {title_corr}")
             corrections.update(title_corr)
@@ -365,7 +389,14 @@ def run_term_fix_pass(
                 current_chapter=current_chapter,
                 max_chars=sm_max,
             )
-            messages = build_term_fix_messages(chunk, genre=genre, char_map=char_map, story_memory_context=smc)
+            messages = build_term_fix_messages(
+                chunk,
+                genre=genre,
+                char_map=char_map,
+                story_memory_context=smc,
+                story_id=story_id,
+                memory_dir=str(getattr(story_memory, "directory", "") or story_memory_dir or ""),
+            )
             label = f"term_fix {idx}/{len(chunks)}"
             try:
                 out = call_term_fix_ollama(
@@ -399,7 +430,9 @@ def run_term_fix_pass(
     try:
         from soft_voice import apply_post_polish_deterministic_fixes
 
-        result, title_corr = apply_post_polish_deterministic_fixes(result, genre=quality_genre or genre)
+        result, title_corr = apply_post_polish_deterministic_fixes(
+            result, genre=quality_genre or genre, story_id=story_id
+        )
         if title_corr:
             log(f"[TERM_FIX] post-LLM soft/en_title: {title_corr}")
     except Exception:  # noqa: BLE001

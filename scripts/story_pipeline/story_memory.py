@@ -19,8 +19,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MEMORY_ROOT = ROOT / "story_data" / "story_memory"
 SEED_GLOSSARIES_ROOT = ROOT / "story_data" / "seed_glossaries"
+STORY_BOUND_GLOSSARIES_ROOT = SEED_GLOSSARIES_ROOT / "story_bound"
 
 _seed_glossary_cache: dict[str, list[dict[str, Any]]] = {}
+_story_bound_glossary_cache: dict[str, list[dict[str, Any]]] = {}
 
 # ponytail: common VI phrases that must not be glossary forbidden surfaces (false term drift)
 _OVERBROAD_GLOSSARY_SURFACES = frozenset({
@@ -488,6 +490,9 @@ def load_story_memory(
         slug=slug,
     )
     if not resolved_dir:
+        # Still apply tracked story-bound glossary (Codex: not gitignore-only)
+        if story_id:
+            memory, _ = merge_story_bound_glossary(memory, story_id)
         return memory
 
     base = Path(resolved_dir)
@@ -534,6 +539,9 @@ def load_story_memory(
     memory.replacements.update(memory.aliases)
     memory.replacements.update(_collect_character_replacements(memory.characters))
     memory.replacements.update(_collect_glossary_replacements(memory.glossary))
+    # Tracked story-bound pack (Codex): survives clean checkout without runtime memory dir
+    if memory.story_id:
+        memory, _added = merge_story_bound_glossary(memory, memory.story_id)
     try:
         from quality_catchup import apply_catchup_to_memory
 
@@ -959,6 +967,63 @@ def load_seed_glossary(genre: str) -> list[dict[str, Any]]:
     return items
 
 
+def load_story_bound_glossary(story_id: str) -> list[dict[str, Any]]:
+    """Load tracked story-bound glossary (not gitignored runtime memory).
+
+    Path: story_data/seed_glossaries/story_bound/{story_id}.json
+    """
+    sid = (story_id or "").strip()
+    if not sid:
+        return []
+    if sid in _story_bound_glossary_cache:
+        return _story_bound_glossary_cache[sid]
+    path = STORY_BOUND_GLOSSARIES_ROOT / f"{sid}.json"
+    data = _load_json(path)
+    items = [item for item in _as_list(data) if isinstance(item, dict)]
+    _story_bound_glossary_cache[sid] = items
+    return items
+
+
+def merge_story_bound_glossary(memory: StoryMemory, story_id: str = "") -> tuple[StoryMemory, int]:
+    """Upsert tracked story-bound glossary into memory (priority terms win gaps)."""
+    sid = (story_id or memory.story_id or "").strip()
+    seed_items = load_story_bound_glossary(sid)
+    if not seed_items:
+        return memory, 0
+    by_key: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for item in memory.glossary:
+        key = _glossary_key(item)
+        if key not in by_key:
+            order.append(key)
+        by_key[key] = item
+    added = 0
+    for seed in seed_items:
+        key = _glossary_key(seed)
+        if key in by_key:
+            # Fill missing wrong_translations / policy from seed
+            existing = by_key[key]
+            for field_name in (
+                "wrong_translations",
+                "forbidden",
+                "forbidden_literal",
+                "policy",
+                "variants",
+                "meaning",
+            ):
+                if not existing.get(field_name) and seed.get(field_name):
+                    existing[field_name] = seed[field_name]
+            if seed.get("priority") and not existing.get("priority"):
+                existing["priority"] = True
+        else:
+            by_key[key] = dict(seed)
+            order.append(key)
+            added += 1
+    memory.glossary = [by_key[k] for k in order]
+    memory.replacements.update(_collect_glossary_replacements(memory.glossary))
+    return memory, added
+
+
 def _format_seed_item(item: dict[str, Any]) -> str:
     """Compact seed item rendering — strips source_terms (filter-only), keeps instructional fields."""
     canonical = item.get("canonical_vi") or item.get("vi") or item.get("canonical") or item.get("id") or ""
@@ -1131,6 +1196,21 @@ def build_story_memory_prompt(
         )
         sections.append("ROLE BIBLE RIÊNG CỦA TRUYỆN:\n" + role_text)
 
+    # --- Block 4b: GalTransl-style relation matrix + GPT dict (presence-filtered) ---
+    try:
+        from relation_pronoun_matrix import build_relation_prompt_block
+
+        rel_block = build_relation_prompt_block(
+            text=text,
+            genre=genre,
+            story_id=memory.story_id or "",
+            memory_dir=memory.directory,
+        )
+        if rel_block:
+            sections.append(rel_block)
+    except ImportError:
+        pass
+
     # --- Block 5: Continuity (ít critical hơn, cắt trước nếu cần) ---
     recap_block = build_recap_context(memory, current_chapter)
     if recap_block:
@@ -1182,6 +1262,22 @@ def _forbidden_surfaces(memory: StoryMemory) -> list[tuple[str, str]]:
     return [(s, r) for s, r in surfaces if s]
 
 
+# "bạn" as friend (bạn bè, người bạn, ít bạn) is not the pronoun "you".
+_FRIEND_BAN_RE = re.compile(
+    r"\b(?:người|một|những|các|ít|nhiều|mấy|đứa|cô|anh|chị)\s+[Bb]ạn\b"
+    r"|\b[Bb]ạn\s+(?:bè|thân|tốt|quý|đời|học|cũ|mới)\b"
+    r"|\b(?:ít|nhiều|có|mấy)\s+[Bb]ạn\b",
+)
+
+
+def _quote_has_pronoun_ban(text: str) -> bool:
+    for inner in re.findall(r'"([^"\n]{0,240})"', text or ""):
+        cleaned = _FRIEND_BAN_RE.sub(" ", inner)
+        if re.search(r"\b[Bb]ạn\b", cleaned):
+            return True
+    return False
+
+
 def find_story_memory_quality_issues(text: str, memory: StoryMemory, *, genre: str = "") -> list[str]:
     """Return deterministic warnings for name/term drift and broad register issues."""
     issues: list[str] = []
@@ -1200,7 +1296,7 @@ def find_story_memory_quality_issues(text: str, memory: StoryMemory, *, genre: s
             r"tàu|thuyền|boong|bến cảng|hải quân|hải tặc", text, flags=re.IGNORECASE
         ):
             issues.append("term drift: `thuyền trưởng` trong non-naval context; captain quân sự cần dịch theo chức vụ")
-        if re.search(r'"[^"\n]{0,120}\b[Bb]ạn\b[^"\n]{0,120}"', text):
+        if _quote_has_pronoun_ban(text):
             issues.append("dialogue register: lời thoại có `bạn`, dễ là dấu máy dịch trong western fantasy")
 
     if genre == "korean_cultivation":

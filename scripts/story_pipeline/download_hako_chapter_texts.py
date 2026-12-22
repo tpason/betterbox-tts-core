@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
-import html
-import json
 import re
 import sys
 import time
@@ -15,12 +12,13 @@ from typing import Any
 import requests
 from bs4 import BeautifulSoup
 
-from genre_prompts import find_char_map_file, resolve_genre_from_context
-from polish_chapter_texts_ollama import polish_file
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from genre_prompts import find_char_map_file, resolve_genre_from_context  # noqa: E402
+from polish_chapter_texts_ollama import polish_file  # noqa: E402
+from scripts.story_pipeline.crawl_utils import decode_hako_protected_content  # noqa: E402
 
 
 CONTENT_SELECTORS = [
@@ -57,32 +55,6 @@ def clean_text(value: str) -> str:
 def looks_locked(text: str) -> bool:
     lowered = text.lower()
     return any(pattern in lowered for pattern in LOCK_PATTERNS)
-
-
-def decode_hako_protected_content(node: Any) -> str:
-    scheme = node.get("data-s") or "none"
-    key = node.get("data-k") or ""
-    try:
-        chunks = json.loads(html.unescape(node.get("data-c") or "[]"))
-    except json.JSONDecodeError:
-        return ""
-    if not isinstance(chunks, list):
-        return ""
-
-    decoded_chunks: list[str] = []
-    for chunk in sorted(chunks, key=lambda item: int(str(item)[:4] or 0)):
-        chunk = str(chunk)
-        payload = chunk[4:]
-        if scheme == "base64_reverse":
-            payload = payload[::-1]
-        raw = base64.b64decode(payload)
-        if scheme == "xor_shuffle" and key:
-            key_bytes = key.encode("utf-8")
-            raw = bytes(value ^ key_bytes[index % len(key_bytes)] for index, value in enumerate(raw))
-        decoded_chunks.append(raw.decode("utf-8", errors="replace"))
-
-    fragment = BeautifulSoup("".join(decoded_chunks), "html.parser")
-    return clean_text(fragment.get_text("\n", strip=True))
 
 
 def pick_content(soup: BeautifulSoup) -> str:

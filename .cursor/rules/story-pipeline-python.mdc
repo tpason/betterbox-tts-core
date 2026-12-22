@@ -23,7 +23,7 @@ Workers: `polish_worker.py`, `audio_worker_vieneu.py`, `audio_segment_worker_vie
 
 Key files: `vieneu_voice_profiles.py`, `vieneu_audiobook_stitch.py`, `audio_segment_worker_vieneu.py`.
 
-- Profiles: `preset_binh_an` (default), xianxia WAV clones for A/B
+- Profiles: `preset_thien_tam_duc` (default; legacy keys remap), xianxia WAV clones for A/B
 - `torchcodec==0.10.0` pinned for `torch==2.10.0+cu128`
 - Polish/translate + audio often run on **local terminal with GPU**, not Docker
 

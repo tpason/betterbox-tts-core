@@ -24,7 +24,10 @@ from vieneu import Vieneu  # noqa: E402
 
 from scripts.story_pipeline.story_text_markup import prepare_text_for_tts  # noqa: E402
 from scripts.story_pipeline.vieneu_audiobook_stitch import (  # noqa: E402
+    DEFAULT_CROSSFADE_P,
+    DEFAULT_MAX_CHARS,
     DEFAULT_MAX_NEW_FRAMES,
+    DEFAULT_SILENCE_P,
     DEFAULT_VIENEU_VOICE,
     get_vieneu_sample_rate,
     synthesize_vieneu_audiobook,
@@ -103,7 +106,7 @@ def synthesize_chapter(tts, chapter_path: Path, output_path: Path, args: argpars
         max_new_frames=args.max_new_frames,
         repetition_penalty=args.repetition_penalty,
         max_chars=args.max_chars,
-        apply_watermark=not args.no_watermark,
+        apply_watermark=bool(getattr(args, "watermark", False)),
         max_chars_per_unit=args.max_chars_per_unit,
         min_chars_per_unit=args.min_chars_per_unit,
         sentence_pause_ms=args.sentence_pause_ms,
@@ -112,6 +115,9 @@ def synthesize_chapter(tts, chapter_path: Path, output_path: Path, args: argpars
         trim_margin_ms=args.trim_margin_ms,
         edge_fade_in_ms=args.edge_fade_in_ms,
         edge_fade_out_ms=args.edge_fade_out_ms,
+        legacy_unit_stitch=bool(getattr(args, "legacy_unit_stitch", False)),
+        silence_p=float(getattr(args, "silence_p", DEFAULT_SILENCE_P)),
+        crossfade_p=float(getattr(args, "crossfade_p", DEFAULT_CROSSFADE_P)),
     )
 
     sr = get_vieneu_sample_rate(tts)
@@ -160,16 +166,38 @@ def main() -> None:
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--max-new-frames", type=int, default=DEFAULT_MAX_NEW_FRAMES)
     parser.add_argument("--repetition-penalty", type=float, default=1.2)
-    parser.add_argument("--max-chars", type=int, default=256, help="VieNeu internal chunk max chars.")
-    parser.add_argument("--no-watermark", action="store_true")
-    parser.add_argument("--max-chars-per-unit", type=int, default=None, help="Advanced/debug override. Omit to use auto audiobook split.")
-    parser.add_argument("--min-chars-per-unit", type=int, default=None, help="Advanced/debug override. Omit to use auto audiobook split.")
-    parser.add_argument("--sentence-pause-ms", type=int, default=500)
-    parser.add_argument("--crossfade-ms", type=int, default=50)
-    parser.add_argument("--trim-threshold", type=float, default=0.006)
-    parser.add_argument("--trim-margin-ms", type=int, default=80)
+    parser.add_argument(
+        "--max-chars",
+        type=int,
+        default=DEFAULT_MAX_CHARS,
+        help="VieNeu internal chunk max chars (native path).",
+    )
+    parser.add_argument(
+        "--watermark",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Apply audio watermark (default off for smoother audiobook).",
+    )
+    parser.add_argument(
+        "--legacy-unit-stitch",
+        action="store_true",
+        help="Use pre-3.8 BetterBox unit split + aggressive trim (A/B only).",
+    )
+    parser.add_argument(
+        "--silence-p",
+        type=float,
+        default=DEFAULT_SILENCE_P,
+        help="Deprecated no-op on VieNeu 3.8.1 (chunk pauses come from text gaps).",
+    )
+    parser.add_argument("--crossfade-p", type=float, default=DEFAULT_CROSSFADE_P, help="SDK join crossfade (native).")
+    parser.add_argument("--max-chars-per-unit", type=int, default=None, help="Legacy path only.")
+    parser.add_argument("--min-chars-per-unit", type=int, default=None, help="Legacy path only.")
+    parser.add_argument("--sentence-pause-ms", type=int, default=500, help="Legacy path only.")
+    parser.add_argument("--crossfade-ms", type=int, default=50, help="Legacy path only.")
+    parser.add_argument("--trim-threshold", type=float, default=0.006, help="Legacy path only.")
+    parser.add_argument("--trim-margin-ms", type=int, default=80, help="Legacy path only.")
     parser.add_argument("--edge-fade-in-ms", type=int, default=5)
-    parser.add_argument("--edge-fade-out-ms", type=int, default=22)
+    parser.add_argument("--edge-fade-out-ms", type=int, default=8)
     args = parser.parse_args()
     args.voice_profile = args.voice_profile or None
 

@@ -129,15 +129,32 @@ vps_rm_remote_dumps() {
   done
 }
 
+# Keep newest N local dumps matching glob (relative to SYNC_DIR). Avoid disk fill on retries.
+prune_local_dumps() {
+  local pattern="$1"
+  local keep="${2:-2}"
+  local f
+  local n=0
+  # Newest first
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    n=$((n + 1))
+    if [ "$n" -gt "$keep" ]; then
+      rm -f -- "$f" || true
+    fi
+  done < <(ls -t "$SYNC_DIR"/$pattern 2>/dev/null || true)
+}
+
 push_media() {
-  log "push-media → $SYNC_VPS_HOST:$SYNC_VPS_PATH"
+  log "push-media → R2 covers + VPS assets"
   if [ "$DRY_RUN" -eq 1 ]; then
-    log "dry-run: would rsync story_data/covers and story_reader/public/{assets,background-audio}"
+    log "dry-run: would upload story_data/covers to R2 and rsync story_reader/public/{assets,background-audio}"
     return 0
   fi
-  vps_ssh "mkdir -p $(printf %q "$SYNC_VPS_PATH/story_data/covers") $(printf %q "$SYNC_VPS_PATH/story_reader/public")"
+  vps_ssh "mkdir -p $(printf %q "$SYNC_VPS_PATH/story_reader/public")"
   if [ -d "$REPO_ROOT/story_data/covers" ]; then
-    rsync_to_vps "$REPO_ROOT/story_data/covers/" "$SYNC_VPS_HOST:$SYNC_VPS_PATH/story_data/covers/"
+    "$REPO_ROOT/viterbox/venv/bin/python" "$REPO_ROOT/scripts/story_pipeline/cover_r2.py" \
+      --upload-dir "$REPO_ROOT/story_data/covers"
   fi
   if [ -d "$REPO_ROOT/story_reader/public/assets" ]; then
     rsync_to_vps "$REPO_ROOT/story_reader/public/assets/" "$SYNC_VPS_HOST:$SYNC_VPS_PATH/story_reader/public/assets/"
@@ -190,6 +207,8 @@ push_content() {
     if [ \"\$rc\" -eq 1 ]; then echo \"[sync] pg_restore staging returned warnings (1); preflight will validate tables\" >&2; fi
     \$COMPOSE exec -T postgres sh /tmp/sync_merge_content_from_staging.sh
     \$COMPOSE exec -T postgres psql -U betterbox -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS betterbox_push_staging;'
+    # Avoid filling the 75G VPS root: dumps inside the postgres container survive host /tmp rm.
+    \$COMPOSE exec -T postgres sh -c 'rm -f /tmp/content.dump /tmp/content_pull.dump /tmp/reader.dump /tmp/full.dump /tmp/sync_merge_content_from_staging.sh' || true
   "
   push_media
   local sc cc ru
@@ -198,6 +217,8 @@ push_content() {
   ru="$(vps_pg_exec psql -U betterbox -d betterbox_story -tAc 'SELECT count(*) FROM reader_users;' | tr -d '[:space:]')"
   log "VPS counts stories=$sc chapters=$cc reader_users=$ru"
   vps_rm_remote_dumps "$remote_dump" /tmp/sync_merge_content_from_staging.sh
+  # content_YYYYMMDD dumps only — do not match content_from_vps_*.dump
+  prune_local_dumps 'content_[0-9]*.dump' 2
   write_last_sync "push-content" true "bytes=$bytes stories=$sc chapters=$cc reader_users=$ru"
   log "push-content done"
 }
@@ -317,21 +338,35 @@ pull_content() {
   # Use globals for EXIT trap — bash unsets `local` before trap runs on failure.
   PULL_STAGE_NAME="betterbox-sync-stage-$$"
   PULL_STAGE_PORT=54330
-  docker rm -f "$PULL_STAGE_NAME" >/dev/null 2>&1 || true
+  # -v: postgres image declares VOLUME /var/lib/postgresql/data. Without -v,
+  # docker rm leaves a ~1–2GB anonymous volume after every pull-content.
+  # -v: postgres image declares VOLUME /var/lib/postgresql/data. Without -v,
+  # docker rm leaves a ~1–2GB anonymous volume after every pull-content.
+  docker rm -fv "$PULL_STAGE_NAME" >/dev/null 2>&1 || true
+  docker ps -aq --filter name='betterbox-sync-stage-' | while read -r old; do
+    [ -n "$old" ] && docker rm -fv "$old" >/dev/null 2>&1 || true
+  done
   docker run -d --name "$PULL_STAGE_NAME" \
     -e POSTGRES_USER=betterbox \
     -e POSTGRES_PASSWORD=betterbox \
     -e POSTGRES_DB=betterbox_push_staging \
     -p "127.0.0.1:${PULL_STAGE_PORT}:5432" \
     postgres:18-alpine >/dev/null
-  cleanup_pull_stage() { docker rm -f "${PULL_STAGE_NAME:-}" >/dev/null 2>&1 || true; }
+  cleanup_pull_stage() { docker rm -fv "${PULL_STAGE_NAME:-}" >/dev/null 2>&1 || true; }
   trap cleanup_pull_stage EXIT
-  for _ in $(seq 1 40); do
+  stage_ready=0
+  for _ in $(seq 1 60); do
     if docker exec "$PULL_STAGE_NAME" pg_isready -U betterbox -d betterbox_push_staging >/dev/null 2>&1; then
+      stage_ready=1
       break
     fi
     sleep 1
   done
+  if [ "$stage_ready" -ne 1 ]; then
+    write_last_sync "pull-content" false "staging_not_ready"
+    log "ERROR: staging postgres on :${PULL_STAGE_PORT} not ready"
+    exit 2
+  fi
   docker cp "$dump" "$PULL_STAGE_NAME":/tmp/content.dump
   set +e
   docker exec "$PULL_STAGE_NAME" pg_restore -U betterbox -d betterbox_push_staging --no-owner --no-acl /tmp/content.dump
@@ -339,19 +374,29 @@ pull_content() {
   set -e
   if [ "$rc" -gt 1 ]; then
     write_last_sync "pull-content" false "pg_restore_staging=$rc"
+    prune_local_dumps 'content_from_vps_*.dump' 2
     exit "$rc"
   fi
 
+  set +e
   STAGE_PGHOST=127.0.0.1 STAGE_PGPORT="$PULL_STAGE_PORT" STAGE_DB=betterbox_push_staging \
   LIVE_PGHOST="$LOCAL_PGHOST" LIVE_PGPORT="$LOCAL_PGPORT" LIVE_DB="$LOCAL_PGDATABASE" \
   MERGE_MODE=pull \
   PGPASSWORD=betterbox \
     bash "$REPO_ROOT/docker/scripts/sync_merge_content_from_staging.sh"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    write_last_sync "pull-content" false "merge_rc=$rc"
+    prune_local_dumps 'content_from_vps_*.dump' 2
+    exit "$rc"
+  fi
 
   cleanup_pull_stage
   trap - EXIT
   local bytes
   bytes="$(stat -c %s "$dump")"
+  prune_local_dumps 'content_from_vps_*.dump' 2
   write_last_sync "pull-content" true "bytes=$bytes"
   log "pull-content done"
 }

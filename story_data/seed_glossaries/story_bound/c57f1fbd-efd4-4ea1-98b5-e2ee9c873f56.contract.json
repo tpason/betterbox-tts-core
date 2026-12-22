@@ -1,0 +1,11 @@
+{
+  "story_id": "c57f1fbd-efd4-4ea1-98b5-e2ee9c873f56",
+  "pairs": [],
+  "glossary_notes": [
+    "Sky Pride — progression/wuxia-adjacent EN; ưu tiên western_fantasy pronouns",
+    "Realm/sect: cân nhắc Hán Việt chỉ khi nguồn rõ cultivation Trung; mặc định giữ Latin",
+    "Không hắn/nàng/lão/ngươi trừ dialogue cổ phong có chủ đích"
+  ],
+  "forbidden_narrator": ["hắn", "nàng", "lão", "ngươi"],
+  "genre_hint": "western_fantasy"
+}

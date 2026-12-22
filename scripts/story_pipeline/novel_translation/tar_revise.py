@@ -23,6 +23,10 @@ log = logging.getLogger(__name__)
 
 _CJK_RE = re.compile(r"[一-鿿぀-ヿ가-힯]")
 
+_CJK_PAREN_RE = re.compile(
+    r"\s*[\(（][^\n()（）]{0,80}[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af][^\n()（）]{0,80}[\)）]"
+)
+
 
 @dataclass
 class TarReviseResult:
@@ -52,12 +56,20 @@ def _case_aware_replace(text: str, wrong: str, right: str) -> tuple[str, bool]:
 
 
 def _strip_cjk_in_line(text: str) -> tuple[str, int]:
+    """Remove all CJK/Hangul from one line (TAR targeted fix only — not chapter pre-gate)."""
     if not text:
         return text, 0
     n = len(_CJK_RE.findall(text))
     if not n:
         return text, 0
     return _CJK_RE.sub(" ", text).replace("  ", " ").strip(), n
+
+
+def strip_cjk_parentheticals(text: str) -> tuple[str, int]:
+    """Remove source-script parentheticals like `Đoạn Sơn Kiếm Pháp (斷岳劍法)`."""
+    if not text:
+        return text, 0
+    return _CJK_PAREN_RE.subn("", text)
 
 
 def apply_deterministic_fixes(

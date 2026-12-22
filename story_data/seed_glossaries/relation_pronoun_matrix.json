@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "source": "GalTransl GPT-dict pattern: Src + Dst + Note (gender/role/relation) → presence-filtered inject",
+  "entries": [
+    {
+      "speaker": "Kim Young-hoon",
+      "addressee": "Seo Eun-hyun",
+      "self": "ta|tôi",
+      "you": "cậu",
+      "forbidden_you": ["mày", "tao"],
+      "third_reference": "anh ta",
+      "tone": "hyung/mentor",
+      "note": "Hyung-nim / mentor sau xuyên; xưng cậu/anh/em/tôi/ta — KHÔNG mặc định mày/tao",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "name_surfaces": [
+        "Kim Young-hoon",
+        "Young-hoon",
+        "Younghoon",
+        "Kim Younghoon",
+        "Seo Eun-hyun",
+        "Eun-hyun",
+        "Eunhyun",
+        "Seo Eunhyun"
+      ]
+    },
+    {
+      "speaker": "Seo Eun-hyun",
+      "addressee": "Kim Young-hoon",
+      "self": "em|tôi|ta",
+      "you": "anh|huynh",
+      "forbidden_you": ["mày", "tao"],
+      "third_reference": "anh ta",
+      "tone": "hyung/mentor",
+      "note": "Seo gọi Young-hoon như hyung; giữ anh/huynh — không chuyển street register",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "name_surfaces": [
+        "Kim Young-hoon",
+        "Young-hoon",
+        "Seo Eun-hyun",
+        "Eun-hyun"
+      ]
+    },
+    {
+      "speaker": "Jeon Myeong-hoon",
+      "addressee": "Seo Eun-hyun",
+      "self": "tôi",
+      "you": "anh",
+      "forbidden_you": ["mày", "tao", "bạn", "Tiểu thư", "cô"],
+      "third_reference": "anh ấy",
+      "tone": "office/senior",
+      "note": "Trưởng phòng → Phó giám đốc Seo: tôi/anh hoặc anh ấy (ngôi 3); không bạn; không Tiểu thư/cô cho nam",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "name_surfaces": [
+        "Jeon Myeong-hoon",
+        "Myeong-hoon",
+        "Myeonghoon",
+        "Seo Eun-hyun",
+        "Eun-hyun"
+      ]
+    },
+    {
+      "speaker": "Oh Hyun-seok",
+      "addressee": "Jeon Myeong-hoon",
+      "self": "tôi",
+      "you": "anh|ngài",
+      "forbidden_you": ["mày", "tao"],
+      "third_reference": "anh ấy",
+      "tone": "office/boss",
+      "note": "Chủ tịch Oh → Jeon: tôi/anh hoặc ngài/anh",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "name_surfaces": [
+        "Oh Hyun-seok",
+        "Oh Huyền Sắc",
+        "Hyun-seok",
+        "Jeon Myeong-hoon",
+        "Myeong-hoon"
+      ]
+    },
+    {
+      "speaker": "Seo Eun-hyun",
+      "addressee": "office_seniors",
+      "self": "tôi",
+      "you": "anh|các anh",
+      "forbidden_you": ["mày", "tao"],
+      "third_reference": "",
+      "tone": "office/subordinate",
+      "note": "Seo nói với sếp nam ở công sở: tôi/các anh; xin lỗi bình thường dùng tôi — không tao",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "name_surfaces": ["Seo Eun-hyun", "Eun-hyun", "Giám đốc", "Trưởng phòng"]
+    }
+  ],
+  "gpt_dict": [
+    {
+      "src": "Seo Eun-hyun",
+      "dst": "Seo Eun-hyun",
+      "note": "nam; MC; ngôi 1 tôi/ta; ngôi 3 anh ta — KHÔNG cô/nàng/bạn mặc định",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "aliases": ["Eun-hyun", "Eunhyun", "Seo Eunhyun"]
+    },
+    {
+      "src": "Kim Young-hoon",
+      "dst": "Kim Young-hoon",
+      "note": "nam; hyung/mentor của Seo sau xuyên; gọi Seo bằng cậu — không mày",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "aliases": ["Young-hoon", "Younghoon", "Kim Younghoon"]
+    },
+    {
+      "src": "Jeon Myeong-hoon",
+      "dst": "Jeon Myeong-hoon",
+      "note": "nam; Trưởng phòng; gọi Seo bằng anh — không Tiểu thư/cô",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "aliases": ["Myeong-hoon", "Myeonghoon"]
+    },
+    {
+      "src": "Oh Hyun-seok",
+      "dst": "Oh Hyun-seok / Giám đốc Oh / Chủ tịch Oh Huyền Sắc",
+      "note": "nam; boss văn phòng; không Manager Oh",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "aliases": ["Oh Huyền Sắc", "Hyun-seok", "Manager Oh"]
+    },
+    {
+      "src": "Kim Yeon",
+      "dst": "Kim Yeon / Quản lý Kim Yeon",
+      "note": "nữ quản lý văn phòng; giữ Quản lý Kim Yeon — không Manager Kim đảo thứ tự EN",
+      "genres": ["korean_cultivation"],
+      "story_ids": ["1a1af87a-e85e-476f-87b7-1aeac2dadb1d"],
+      "aliases": ["Manager Kim Yeon", "Kim Yeon Manager"]
+    }
+  ]
+}

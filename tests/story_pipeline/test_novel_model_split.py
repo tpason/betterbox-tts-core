@@ -19,6 +19,13 @@ def test_pipeline_config_split_models() -> None:
     assert _model_for_polish(cfg) == "qwen3.5:9b"
 
 
+def test_model_wants_think_false() -> None:
+    from ollama_context import model_wants_think_false
+
+    assert model_wants_think_false("qwen3.5:9b")
+    assert not model_wants_think_false("qwen3:14b")
+
+
 def test_pipeline_config_defaults_polish_from_model() -> None:
     cfg = PipelineConfig(model="qwen3:14b")
     assert not cfg.uses_split_models

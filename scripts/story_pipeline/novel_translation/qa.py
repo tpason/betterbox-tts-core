@@ -264,6 +264,68 @@ def drop_violations_fixed_in_lines(report: QAReport, lines: list[dict]) -> None:
     report.needs_human_review = any(v.patch_risk == "high" for v in report.violations)
 
 
+def refresh_length_ratio(report: QAReport, chunk: Chunk, lines: list[dict]) -> None:
+    """Recompute length_ratio after polish/TAR (draft may have grown)."""
+    report.violations = [v for v in report.violations if v.type != "length_ratio"]
+    translated_text = " ".join(item.get("text_vi") or "" for item in lines)
+    _check_length_ratio(chunk.source_text, translated_text, report)
+    report.needs_human_review = any(v.patch_risk == "high" for v in report.violations)
+
+
+def refresh_chunk_length_ratios(
+    chunks: list[Chunk],
+    chunk_results: list[Any],
+) -> None:
+    """Recompute per-chunk length_ratio after voice rewrite / chapter-level growth."""
+    for chunk, cr in zip(chunks, chunk_results):
+        lines = getattr(cr, "polished_lines", None) or []
+        if lines:
+            refresh_length_ratio(cr.qa_report, chunk, lines)
+
+
+def length_ratio_too_short(report: QAReport) -> bool:
+    for v in report.violations:
+        if v.type == "length_ratio" and "too short" in (v.reason or "").lower():
+            return True
+        if v.type == "length_ratio" and "completely empty" in (v.reason or "").lower():
+            return True
+    return False
+
+
+def drop_stale_cjk_leakage(report: QAReport, lines: list[dict]) -> int:
+    """Drop cjk_leakage after TAR/polish when the polished line no longer has CJK.
+
+    Step-4 QA runs before TAR; without this, stripped Hanja still blocks success.
+    """
+    by_id = {
+        item.get("line_id"): (item.get("text_vi") or item.get("text") or "")
+        for item in lines
+        if item.get("line_id")
+    }
+    kept: list[Violation] = []
+    dropped = 0
+    for v in report.violations:
+        if v.type != "cjk_leakage":
+            kept.append(v)
+            continue
+        text = by_id.get(v.line_id)
+        if text is None:
+            # Chapter-wide / unknown line — drop only if whole chunk is clean
+            joined = "\n".join(by_id.values())
+            if not _CJK_RE.search(joined):
+                dropped += 1
+                continue
+            kept.append(v)
+            continue
+        if _CJK_RE.search(text):
+            kept.append(v)
+        else:
+            dropped += 1
+    report.violations = kept
+    report.needs_human_review = any(v.patch_risk == "high" for v in report.violations)
+    return dropped
+
+
 # ---------------------------------------------------------------------------
 # Phase B: LLM semantic QA
 # ---------------------------------------------------------------------------

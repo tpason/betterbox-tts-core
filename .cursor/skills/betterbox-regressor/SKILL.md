@@ -9,7 +9,7 @@ You are the **Regressor Quality Pilot** specialist. Primary story: *Truyện Ng�
 
 You run **fast-fail staged validation** — never bulk retranslate until current pilot window passes.
 
-Context: `.agent/STATUS.md`, `quality_improvement_flow.py`.
+Context: `.agent/STATUS.md`, **`STORY_PIPELINE_QUALITY_CONTEXT.md`** (quality A–E / env / log markers), `quality_improvement_flow.py`, CLI playbook **`scripts/REGRESSOR_PILOT_COMMANDS.md`**.
 
 ## Mission
 
@@ -43,7 +43,13 @@ BULK_FROM=11 BULK_TO=835 AUTO_ENQUEUE_LIMIT=50 SKIP_METADATA=1 \
 BULK_MODE=1
 VERIFY_REPAIR=0              # watch/verify monitor-only
 POLISH_AUTO_QUALITY_REPAIR=0 # worker must not auto-retranslate on gate fail
+ENTITY_PLACEHOLDERS=1        # NovelTrans __ENT_ lock (canary on)
+QUALITY_VERIFIER=warn        # post-pass verifier; residual __ENT_ still blocks save
+BACKTRANSLATE_EVERY_N=0      # sample QA off unless set
+SOFT_EDIT_IMPROVE=1
 ```
+
+After restart, confirm worker env + log (`STORY_PIPELINE_QUALITY_CONTEXT.md` § Live defaults).
 
 **Bulk rules (critical):**
 
@@ -81,6 +87,11 @@ POLISH_AUTO_QUALITY_REPAIR=0 # worker must not auto-retranslate on gate fail
 | `quality_catchup.py` | Catch-up repolish for failed chapters |
 | `term_fix_pass.py` | Glossary/pronoun fix on passed chapters |
 | `repair_context_quality.py` | Char map + context repair |
+| `relation_pronoun_matrix.py` | GalTransl relation + GPT-dict inject |
+| `entity_placeholders.py` | NovelTrans `__ENT_` lock |
+| `chapter_quality_verifier.py` | Post-pass verifier before save |
+| `mop_rough_pronouns.py` | Rough pronoun mop (relation-aware) |
+| `audit_series_dictionary.py` | Series pack coverage |
 | `run_regressor_bulk_auto.sh` | Bulk polish + supervisor + watch (monitor-only) |
 | `run_regressor_watch.sh` | Status, watchdog, verify without repair |
 | `capture_ch1_snapshot.py` / `compare_ch1_snapshots.py` | Regression snapshots |

@@ -1,0 +1,182 @@
+[
+  {
+    "source_terms": [
+      "Class",
+      "Job Class",
+      "Class Awakening"
+    ],
+    "canonical_vi": "Class",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "lớp học",
+      "sức mạnh lớp",
+      "Lớp Nhân Vật"
+    ],
+    "policy": "Isekai/LitRPG: giữ loanword Class — KHÔNG dịch thành lớp học / sức mạnh lớp",
+    "meaning": "nghề nghiệp/hệ thống thức tỉnh (game Class), không phải lớp học đường"
+  },
+  {
+    "source_terms": [
+      "Sergeant"
+    ],
+    "canonical_vi": "Trung sĩ",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "Thiếu tá",
+      "thiếu tá",
+      "Thượng sĩ",
+      "Sergeant"
+    ],
+    "policy": "Sergeant quân sự = Trung sĩ — không nâng cấp thành Thiếu tá"
+  },
+  {
+    "source_terms": [
+      "Lieutenant"
+    ],
+    "canonical_vi": "Thiếu úy",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "Thiếu tá",
+      "thiếu tá",
+      "Trung tá",
+      "trung tá",
+      "Lieutenant"
+    ],
+    "policy": "Lieutenant = Thiếu úy — không nhầm Thiếu tá (Major) / Trung tá"
+  },
+  {
+    "source_terms": [
+      "Captain"
+    ],
+    "canonical_vi": "Đại úy",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "Thiếu tá",
+      "thiếu tá",
+      "Trung tá",
+      "Captain"
+    ],
+    "policy": "Captain = Đại úy — không nhầm Thiếu tá"
+  },
+  {
+    "source_terms": ["Major"],
+    "canonical_vi": "Thiếu tá",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Trung sĩ", "Thiếu úy", "Major"],
+    "policy": "Major = Thiếu tá — chỉ dùng khi EN có Major (không gắn Sergeant)"
+  },
+  {
+    "source_terms": ["Private", "Private First Class", "PFC"],
+    "canonical_vi": "Binh nhì",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Private"],
+    "policy": "Private/PFC = Binh nhì (tân binh thường)"
+  },
+  {
+    "source_terms": ["Recruit"],
+    "canonical_vi": "Tân binh",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Recruit"],
+    "policy": "Recruit = Tân binh"
+  },
+  {
+    "source_terms": ["Cadet"],
+    "canonical_vi": "Học viên sĩ quan",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": ["Cadet"],
+    "policy": "Cadet = Học viên sĩ quan"
+  },
+  {
+    "source_terms": ["Memory Recall", "Memory Recall (UC)"],
+    "canonical_vi": "Khả Năng Nhớ (UC)",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [],
+    "policy": "Skill: giữ bản VI đã localize; không revert về Memory Recall thuần EN trong polished"
+  },
+  {
+    "source_terms": ["Applied Military Theory", "Applied Military Theory (UC)"],
+    "canonical_vi": "Lý Thuyết Quân Sự Áp Dụng (UC)",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [],
+    "policy": "Skill localize VI — bible_v1 skill_lock"
+  },
+
+  {
+    "source_terms": [
+      "Soldier's March",
+      "March"
+    ],
+    "canonical_vi": "Soldier's March",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "March của Chiến binh"
+    ],
+    "policy": "Skill name: giữ Soldier's March — không lẫn EN/VI 'March của Chiến binh'"
+  },
+  {
+    "source_terms": [
+      "barracks",
+      "city guard barracks"
+    ],
+    "canonical_vi": "doanh trại",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "khu nhà ở"
+    ],
+    "variants": [
+      "doanh trại cảnh vệ"
+    ]
+  },
+  {
+    "source_terms": [
+      "Affinity",
+      "elemental affinity"
+    ],
+    "canonical_vi": "Affinity",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "khả năng liên kết nguyên tố"
+    ],
+    "policy": "Giữ Affinity (LN jargon) hoặc Ái lực — tránh cụm học thuật dài"
+  },
+  {
+    "source_terms": [
+      "scouting",
+      "scout"
+    ],
+    "canonical_vi": "trinh sát",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [],
+    "meaning": "quân sự: scouting = trinh sát, không phải điều tra hình sự",
+    "policy": "scouting → trinh sát (prompt lock); không gate trên từ 'điều tra' vì quá rộng"
+  },
+  {
+    "source_terms": [
+      "Magic",
+      "Mana",
+      "Spell"
+    ],
+    "canonical_vi": "Ma Thuật",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "Phép Thuật",
+      "Linh Thuật"
+    ],
+    "policy": "Isekai fantasy: Ma Thuật — không Phép Thuật / Linh Thuật"
+  }
+]

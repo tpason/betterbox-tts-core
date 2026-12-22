@@ -39,7 +39,10 @@ Pipeline audiobook bán tự động: **crawl truyện → translate (zh/en/ko�
 | File | Nội dung |
 |---|---|
 | `STORY_PIPELINE_RUNBOOK.md` | Lệnh đầy đủ cho từng bước pipeline |
+| `STORY_PIPELINE_QUALITY_CONTEXT.md` | **Quality A–E** (GalTransl/NovelTrans): env, placeholders, verifier, log markers, Regressor restart |
+| `scripts/story_pipeline/COVER_COMFY.md` | **Ảnh bìa ComfyUI** (API CLI): files, workflow, serve path, GPU/VRAM — đọc trước khi sửa cover gen |
 | `STORY_PIPELINE_TRANSLATE_POLISH_CONTEXT.md` | Context chất lượng translate/polish, quyết định thiết kế |
+| `scripts/REGRESSOR_PILOT_COMMANDS.md` | CLI playbook Regressor bulk/mop |
 | `story_reader/CLAUDE.md` | Story reader Next.js — bắt buộc đọc khi làm UI |
 | `story_db/README.md` | Schema DB, import commands |
 | `docker/env.example` | Tất cả env vars cho Docker |
@@ -123,9 +126,9 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 NEXT_PUBLIC_STORY_READER_URL=http://localhost:3000
 STORY_ADMIN_PORT=3001
 CRAWLER_ONLY_INCOMPLETE=1  # chỉ crawl story chưa complete
-AUDIO_VIENEU_VOICE_PROFILE=preset_binh_an
-AUDIO_SEGMENT_VIENEU_VOICE_KEY=preset_binh_an
-AUDIO_SEGMENT_VIENEU_VOICE_PROFILE=preset_binh_an
+AUDIO_VIENEU_VOICE_PROFILE=preset_ngoc_huyen
+AUDIO_SEGMENT_VIENEU_VOICE_KEY=preset_ngoc_huyen
+AUDIO_SEGMENT_VIENEU_VOICE_PROFILE=preset_ngoc_huyen
 # Realtime reader notifications (generate: bash docker/scripts/generate-reader-realtime-token.sh)
 READER_REALTIME_TOKEN=
 READER_REALTIME_URL=http://story-reader:3000
@@ -202,16 +205,27 @@ NEXT_PUBLIC_READER_WS_URL=
 | `merge_chapter_audio.py` | Merge nhiều chapter WAV thành 1 file |
 | `enqueue_audio_jobs_from_db.py` | Enqueue audio jobs thủ công theo story/chapter range |
 
-**Default voice:** `preset_binh_an` -> `Bình An` (VieNeu v3 built-in preset).
+**Default voice:** `preset_ngoc_huyen` -> `Ngọc Huyền` (VieNeu ≥3.8 storytelling preset).
 `torchcodec==0.10.0` is pinned for current `torch==2.10.0+cu128` compatibility.
 
 **Lưu ý:** Audio KHÔNG tự enqueue sau polish để tránh đầy disk. Enqueue thủ công khi cần.
+
+### Covers (ComfyUI API — optional, manual)
+| Script | Mô tả |
+|---|---|
+| `generate_story_cover_comfy.py` | Gen ảnh bìa SDXL qua ComfyUI HTTP API (không UI) |
+| `cover_prompt.py` | Ollama prompt + genre style / ink LoRA rule |
+| `comfyui_client.py` | Client ComfyUI (`/prompt`, `/history`, `/free`) |
+| `workflows/cover_sdxl_api.json` | Workflow SDXL base 832×1216 |
+| `workflows/cover_sdxl_ink_api.json` | + LoRA Chinese ink (tiên hiệp / huyền huyễn / kiếm hiệp) |
+
+**Doc bắt buộc:** `scripts/story_pipeline/COVER_COMFY.md`. ComfyUI cài sibling: `/home/yuki/Desktop/python/ComfyUI`. Không auto-enqueue; không tranh GPU với TTS.
 
 ### Backfill / Utility
 | Script | Mô tả |
 |---|---|
 | `backfill_chapter_text_content.py` | Backfill `*_text_content` DB columns từ file paths |
-| `backfill_story_covers.py` | Backfill cover images |
+| `backfill_story_covers.py` | Backfill cover **URL** từ nguồn crawl (không gen ảnh) |
 | `backfill_story_descriptions_ollama.py` | Generate description bằng LLM |
 | `update_story_authors.py` | Cập nhật author còn thiếu |
 | `update_chapter_outputs_from_files.py` | Sync file disk → DB columns |
@@ -225,6 +239,7 @@ NEXT_PUBLIC_READER_WS_URL=
 
 ```
 story_data/
+  covers/{story_id}-{slug}.png         # ComfyUI-generated covers (canonical; gitignored)
   text/<slug>/chapter0001.txt          # raw Vietnamese (LEGACY — không ghi mới, cần sudo rm nếu còn)
   raw_zh/<slug>/chapter1.txt           # raw Chinese — LEGACY
   raw_en/<slug>/chapter1.txt           # raw English — LEGACY

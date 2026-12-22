@@ -408,7 +408,9 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
                 if genre == "korean_cultivation":
                     mem = apply_seed_glossary_replacements(mem, "western_fantasy")
                 polished_content = apply_story_memory_replacements(polished_content, mem)
-                polished_content, soft_corr = apply_post_polish_deterministic_fixes(polished_content, genre=genre)
+                polished_content, soft_corr = apply_post_polish_deterministic_fixes(
+                    polished_content, genre=genre, story_id=str(story.get("id") or "")
+                )
                 if soft_corr:
                     log(f"[SOFT_FIX] {soft_corr}")
             except Exception as exc:  # noqa: BLE001
@@ -425,6 +427,7 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
                     polished_content, vr_warn = rewrite_chapter_text(
                         polished_content,
                         genre=genre or "",
+                        story_id=str(story.get("id") or story_id or ""),
                         entities=entities or None,
                         ollama_url=str(args.ollama_url),
                         model=str(args.vi_model),

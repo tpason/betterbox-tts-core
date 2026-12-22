@@ -51,13 +51,13 @@ XIANXIA_SAMPLE = (
 )
 
 DEFAULT_COMPARE = (
-    "phoaudiobook_lat_radio",
-    "phoaudiobook_tran_van",
-    "phoaudiobook_hoang_vinh",
+    "preset_thien_tam_duc",
+    "preset_thanh_binh",
+    "preset_anh_khoi",
+    "preset_duc_tri",
     "phoaudiobook_lu_thu",
-    "preset_trong_huu",
-    "preset_binh_an",
-    "phoaudiobook_bach_diep",
+    "phoaudiobook_tran_van",
+    "dolly_steady_man",
     "xianxia_spirit_male",
 )
 

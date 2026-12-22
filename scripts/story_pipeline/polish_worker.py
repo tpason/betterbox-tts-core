@@ -988,6 +988,7 @@ def _apply_post_polish_deterministic_fixes(
     output_path: Path | None = None,
     *,
     genre: str = "",
+    story_id: str = "",
 ) -> str:
     """EN titles + known soft calques after LLM — always, no GPU."""
     if not (text or "").strip():
@@ -995,7 +996,9 @@ def _apply_post_polish_deterministic_fixes(
     try:
         from soft_voice import apply_post_polish_deterministic_fixes
 
-        fixed, corrections = apply_post_polish_deterministic_fixes(text, genre=genre)
+        fixed, corrections = apply_post_polish_deterministic_fixes(
+            text, genre=genre, story_id=story_id
+        )
     except Exception as exc:  # noqa: BLE001
         log(f"[SOFT_FIX WARN] {exc}")
         return text
@@ -1205,7 +1208,9 @@ def _polish_output_with_postfix(
         output_path=output_path,
         chapter_number=current_chapter,
     )
-    text = _apply_post_polish_deterministic_fixes(text, output_path, genre=genre)
+    text = _apply_post_polish_deterministic_fixes(
+        text, output_path, genre=genre, story_id=story_id
+    )
     text = _fix_register_for_genre(text, genre, output_path)
     text = _maybe_term_fix_pass(
         text,

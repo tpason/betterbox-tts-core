@@ -327,6 +327,51 @@ def apply_placeholders_to_vi_lines(
     return merged
 
 
+def _count_canonical_hits(text: str, target: str) -> int:
+    """Substring hits for canonical VI surface (e.g. Luyện Khí inside Luyện Khí Nhất Tinh)."""
+    if not (text and target):
+        return 0
+    return text.count(target)
+
+
+def apply_wrong_translation_fixes(
+    text: str,
+    entities: list[EntityRecord] | None,
+) -> tuple[str, int]:
+    """Deterministic wrong→canonical fixes from entity glossary (0 LLM)."""
+    if not text or not entities:
+        return text, 0
+    out = text
+    fixes = 0
+    # Longest wrong surface first to avoid partial clobber.
+    pairs: list[tuple[str, str]] = []
+    for ent in entities:
+        for wrong in ent.wrong_translations:
+            w = (wrong or "").strip()
+            if w and w != ent.target_surface:
+                pairs.append((w, ent.target_surface))
+    pairs.sort(key=lambda x: len(x[0]), reverse=True)
+    for wrong, target in pairs:
+        if wrong in out:
+            out = out.replace(wrong, target)
+            fixes += 1
+    return out, fixes
+
+
+def apply_wrong_translation_fixes_to_vi_lines(
+    lines: list[dict[str, Any]],
+    entities: list[EntityRecord] | None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Apply glossary wrong→canonical fixes on VI lines before placeholder restore."""
+    total = 0
+    for line in lines:
+        key = "text_vi" if "text_vi" in line else "text"
+        fixed, n = apply_wrong_translation_fixes(str(line.get(key) or ""), entities)
+        line[key] = fixed
+        total += n
+    return lines, total
+
+
 def count_placeholders(text: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     for m in _PLACEHOLDER_RE.finditer(text or ""):
@@ -361,7 +406,7 @@ def restore_placeholders(text: str, session: PlaceholderSession) -> RestoreRepor
         if n_tok:
             out = out.replace(token, target)
         expected = session.counts_in.get(eid, 0)
-        n_target = out.count(target) if target else 0
+        n_target = _count_canonical_hits(out, target) if target else 0
         # After replace, n_target includes restored tokens.
         if n_tok == expected:
             pass  # exact token round-trip
@@ -375,7 +420,13 @@ def restore_placeholders(text: str, session: PlaceholderSession) -> RestoreRepor
             report.issues.append(
                 f"entity_placeholder_count:{eid}:in={expected}:out={n_tok}:target={n_target}"
             )
-        if eid in session.priority_ids and expected > 0 and target and target not in out:
+        if (
+            eid in session.priority_ids
+            and expected > 0
+            and target
+            and n_target < 1
+            and target not in out
+        ):
             report.issues.append(f"entity_placeholder_missing_target:{eid}:{target}")
 
     leftovers = residual_placeholders(out)
@@ -408,7 +459,7 @@ def restore_vi_lines(
     for eid, expected in session.counts_in.items():
         target = session.id_to_target.get(eid, "")
         n_tok = counts_out.get(eid, 0)
-        n_target = aggregate_text.count(target) if target else 0
+        n_target = _count_canonical_hits(aggregate_text, target) if target else 0
         if n_tok == expected:
             continue
         if n_target >= expected or (n_target >= 1 and eid in session.priority_ids):
@@ -435,7 +486,8 @@ def merge_sessions(*sessions: PlaceholderSession | None) -> PlaceholderSession:
         if sess is None or not sess.active:
             continue
         for eid, n in sess.counts_in.items():
-            merged.counts_in[eid] = merged.counts_in.get(eid, 0) + n
+            # Translate then polish may re-mask same entity — use max, not sum.
+            merged.counts_in[eid] = max(merged.counts_in.get(eid, 0), n)
             if eid in sess.id_to_target:
                 merged.id_to_target[eid] = sess.id_to_target[eid]
         merged.priority_ids |= sess.priority_ids

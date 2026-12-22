@@ -47,7 +47,7 @@ CRAWLER_REPLICAS=3 docker compose up -d
 |---|---|
 | `STORY_DATABASE_URL` | All pipeline services |
 | `NEXT_PUBLIC_SITE_URL` | Reader build arg / OG |
-| `AUDIO_VIENEU_VOICE_PROFILE` | Default `preset_binh_an` |
+| `AUDIO_VIENEU_VOICE_PROFILE` | Default `preset_thien_tam_duc` |
 | `CRAWLER_ONLY_INCOMPLETE` | `1` = skip complete stories |
 | `READER_REALTIME_TOKEN` | WebSocket notifications |
 | `OLLAMA_*` | Model parallel, context length |

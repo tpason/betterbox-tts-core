@@ -109,14 +109,48 @@ Useful flags: `--size 896x1152`, `--seed`, `--steps`, `--cfg`, `--ollama-timeout
 # Replace remote CDN covers with local ComfyUI /covers/… (~381 with chapters)
 viterbox/venv/bin/python scripts/story_pipeline/generate_story_cover_comfy.py \
   --missing-local --min-chapters 1 --limit 400 --write --keep-comfy-loaded
+
+# Against shared VPS DB (SSH tunnel + push PNGs). See docker/SYNC_PUBLIC.md § Hybrid crawl.
+# cp .env.vps-remote.example .env.vps-remote  # fill password
+bash docker/scripts/run_local_cover_gen.sh --missing-local --min-chapters 1 --limit 20 --write
 ```
 
 Title font: **Playfair Display** (Latin) / **Noto Serif Display** (Vietnamese). Title + watermark applied **after** ComfyUI render (Pillow). Title uses `display_title` / `title`.
+
+## Cover variants (thumb / card) — perf
+
+After each full cover save, Pillow also writes progressive JPEGs beside the canonical file:
+
+| File | Width | Use |
+|------|-------|-----|
+| `{stem}.png` (canonical) | full SDXL | DB `cover_image_url`, OG, detail |
+| `{stem}.card.jpg` | ~320px | library / rails / cards |
+| `{stem}.thumb.jpg` | ~48px | LQ first paint → fade to card |
+
+Reader derives URLs in `story_reader/lib/cover-url.ts` — **DB URL stays the full file**.
+
+Backfill existing covers:
+
+```bash
+# Dry-run
+viterbox/venv/bin/python scripts/story_pipeline/optimize_story_covers.py --limit 5
+
+# Write into story_data/covers (+ optional local public copy)
+viterbox/venv/bin/python scripts/story_pipeline/optimize_story_covers.py --write --skip-existing
+viterbox/venv/bin/python scripts/story_pipeline/optimize_story_covers.py --write --publish --skip-existing
+
+# If local Next serves story_reader/public/covers (not Docker bind):
+viterbox/venv/bin/python scripts/story_pipeline/optimize_story_covers.py \
+  --dir story_reader/public/covers --write --skip-existing
+```
+
+Docker prod mounts `story_data/covers` → `/app/public/covers` — optimizing canonical is enough for containers.
 
 ## DB / serving
 
 - **Canonical file:** `story_data/covers/{story_id}-{slug}.png` (under gitignored `story_data/`)
 - **`cover_image_url`:** site-relative `/covers/{story_id}-{slug}.png`
+- **R2:** `generate_story_cover_comfy.py` and `mirror_story_covers.py` upload a 320px JPEG to bucket `linhquyen-covers` under that same filename. `push-media` uploads `story_data/covers/` the same way and does not rsync the PNGs to the VPS. Public Caddy serves `/covers/` from R2 and falls back to the VPS file only on 404.
 - **Metadata (merged):** `cover_source=comfyui`, `cover_generated_at`, `cover_model`, `cover_workflow`, `cover_lora`, `cover_genre`, `cover_seed`, `cover_size`, `cover_prompt`, `cover_negative_prompt`, `cover_prev_url`, `cover_canonical_path`
 - **Atomic update:** URL + metadata in one SQL `UPDATE`
 - **Docker:** `docker-compose.yml` mounts `./story_data/covers:/app/public/covers:ro` on `story-reader` and `story-reader-dev`

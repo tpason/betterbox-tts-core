@@ -1,0 +1,17 @@
+{
+  "story_id": "be8ac5f8-302f-4400-8bbb-24bbc2b63600",
+  "rules": [
+    {
+      "when": "dest",
+      "signal": "Phép Thuật",
+      "find": "Phép Thuật",
+      "replace": "Ma Thuật"
+    },
+    {
+      "when": "dest",
+      "signal": "phép thuật",
+      "find": "phép thuật",
+      "replace": "ma thuật"
+    }
+  ]
+}

@@ -97,10 +97,12 @@ SOFT_EDIT_USER_PROSE = """Giọng văn truyện (bám tone raw của CHÍNH truy
 
 {soft_rules}
 
-PROSE_SOFTEN (giọng văn khi đọc): QA bắt văn cứng/nhịp khô.
-- Làm mềm câu EN-dày; tách câu dài; thêm ngắt tự nhiên trong đoạn nếu cần.
-- Đổi khoảng 12–20% bề mặt cho hết khô — vẫn giữ nghĩa/sự kiện/thuật ngữ.
-- Nội tâm ‘…’; thoại \"…\"; tượng thanh ngắn OK.
+PROSE_SOFTEN (giọng văn khi đọc — tiểu thuyết quân sự/isekai Việt, không bản dịch máy):
+- Đọc lên phải như người kể chuyện, không như bản dịch EN→VI từng câu.
+- Phá calque kiểu: \"X có thể là Y tốt hơn…\", \"Điều này có nghĩa là…\", \"ánh mắt mang theo…\", \"một cách + adj\".
+- Ưu tiên thành ngữ/ngữ điệu đời: giật mình, chẳng ổn, ra nông nỗi, đành vậy, hết cách…
+- Tách câu dài EN; xen câu ngắn–dài; thoại sống, nội tâm ‘…’.
+- Đổi khoảng 12–22% bề mặt cho hết khô — giữ 100% sự kiện/tên/cấp bậc/thuật ngữ.
 - KHÔNG giả giọng web khác; KHÔNG tóm tắt; KHÔNG xóa đoạn.
 
 ---
@@ -299,7 +301,12 @@ def call_soft_edit_gemini_free(
     key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
     if not key:
         raise RuntimeError("GEMINI_API_KEY missing (free AI Studio key required)")
-    model = (model or os.environ.get("SOFT_EDIT_GEMINI_MODEL") or "gemini-2.0-flash").strip()
+    # 2026 VI book-MT benchmarks favor Gemini Flash family for fluency/style.
+    model = (
+        model
+        or os.environ.get("SOFT_EDIT_GEMINI_MODEL")
+        or "gemini-3.1-flash-lite"
+    ).strip()
     prompt = SOFT_EDIT_SYSTEM + "\n\n" + _soft_edit_user_prompt(
         voice_brief=voice_brief, genre=genre, text=text
     )
@@ -307,20 +314,72 @@ def call_soft_edit_gemini_free(
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={key}"
     )
+    # Chapter rewrite needs large output; thinking models can burn budget on thoughts.
+    max_out = int(os.environ.get("SOFT_EDIT_GEMINI_MAX_OUT", "16384") or 16384)
+    gen_cfg: dict[str, Any] = {
+        "temperature": float(temperature),
+        "maxOutputTokens": max(2048, max_out),
+    }
+    # Prefer no/minimal thinking for style rewrite (speed + free-tier quota).
+    think_budget = os.environ.get("SOFT_EDIT_GEMINI_THINKING_BUDGET", "0").strip()
+    if think_budget != "":
+        try:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": int(think_budget)}
+        except ValueError:
+            pass
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": float(temperature)},
+        "generationConfig": gen_cfg,
     }
-    resp = requests.post(url, json=body, timeout=timeout)
-    resp.raise_for_status()
-    data = resp.json()
+    retries = max(1, int(os.environ.get("SOFT_EDIT_GEMINI_RETRIES", "4") or 4))
+    data: dict[str, Any] = {}
+    last_err: Exception | None = None
+    for attempt in range(retries):
+        try:
+            resp = requests.post(url, json=body, timeout=timeout)
+            if resp.status_code in (429, 503):
+                wait = min(90, 8 * (2**attempt))
+                print(
+                    f"[GEMINI] http={resp.status_code} model={model} "
+                    f"retry={attempt + 1}/{retries} sleep={wait}s",
+                    flush=True,
+                )
+                time.sleep(wait)
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            last_err = None
+            break
+        except requests.HTTPError as exc:
+            # Never leak API key embedded in request URL.
+            last_err = RuntimeError(
+                f"Gemini soft-edit HTTP {exc.response.status_code if exc.response is not None else '?'} "
+                f"model={model}"
+            )
+            break
+        except requests.RequestException as exc:
+            last_err = RuntimeError(f"Gemini soft-edit network error: {type(exc).__name__}")
+            wait = min(90, 8 * (2**attempt))
+            print(f"[GEMINI] network retry={attempt + 1}/{retries} sleep={wait}s", flush=True)
+            time.sleep(wait)
+    if last_err is not None and not data:
+        raise last_err
+    if not data:
+        raise RuntimeError(f"Gemini soft-edit unavailable after {retries} tries model={model}")
     try:
-        content = data["candidates"][0]["content"]["parts"][0]["text"]
+        parts = data["candidates"][0]["content"].get("parts") or []
+        content = ""
+        for part in parts:
+            if isinstance(part, dict) and part.get("text"):
+                content += str(part["text"])
     except (KeyError, IndexError, TypeError) as exc:
-        raise RuntimeError(f"Gemini soft-edit empty/malformed: {data!r}"[:240]) from exc
+        raise RuntimeError(f"Gemini soft-edit empty/malformed: {str(data)[:240]}") from exc
     content = re.sub(r"<think>.*?</think>\s*", "", (content or "").strip(), flags=re.DOTALL | re.IGNORECASE)
     if not content:
-        raise RuntimeError("Gemini soft-edit returned empty content")
+        raise RuntimeError(
+            "Gemini soft-edit returned empty content "
+            f"(finish={(data.get('candidates') or [{}])[0].get('finishReason')})"
+        )
     return content.strip()
 
 
@@ -532,6 +591,7 @@ def soft_edit_chapter_text(
     author_voice_pack: dict[str, Any] | None = None,
     voice_match_mode: str = "warn",
     backend: str = "ollama",
+    story_id: str = "",
 ) -> dict[str, Any]:
     """Run one soft-edit. Returns result dict; status ok|reject|skip."""
     if not (polished or "").strip():
@@ -572,7 +632,9 @@ def soft_edit_chapter_text(
             )
         )
     edited = "\n\n".join(edited_parts).strip()
-    edited, soft_corr = apply_post_polish_deterministic_fixes(edited, genre=genre)
+    edited, soft_corr = apply_post_polish_deterministic_fixes(
+        edited, genre=genre, story_id=story_id
+    )
     edited, n_protect = restore_protected_surfaces(polished, edited)
     if n_protect:
         soft_corr = dict(soft_corr or {})
@@ -758,9 +820,15 @@ def soft_edit_quality_regressions(before: str, after: str, *, genre: str = "") -
     if _dup_count(after) > _dup_count(before) + 1:
         reasons.append("dup_paras_increased")
 
+    # Raw line_count drops on paragraph merge (common Gemini soft-edit) even when
+    # body is kept. Only flag when whitespace-stripped length also shrinks hard.
     before_lines = len(before.splitlines())
     after_lines = len(after.splitlines())
-    if before_lines >= 20 and after_lines < before_lines * 0.90:
+    if (
+        before_lines >= 20
+        and after_lines < before_lines * 0.90
+        and length_ratio(before, after) < 0.90
+    ):
         reasons.append(f"line_drop:{before_lines}->{after_lines}")
 
     return reasons
@@ -782,6 +850,7 @@ def soft_edit_stiff_paragraphs_only(
     author_voice_pack: dict[str, Any] | None = None,
     voice_match_mode: str = "warn",
     backend: str = "ollama",
+    story_id: str = "",
 ) -> dict[str, Any]:
     """Edit only paragraphs that look stiff — safer for taste without full rewrite."""
     if not (polished or "").strip():
@@ -825,7 +894,9 @@ def soft_edit_stiff_paragraphs_only(
         if i < len(seps):
             rebuilt.append(seps[i])
     edited = "".join(rebuilt)
-    edited, soft_corr = apply_post_polish_deterministic_fixes(edited, genre=genre)
+    edited, soft_corr = apply_post_polish_deterministic_fixes(
+        edited, genre=genre, story_id=story_id
+    )
     edited, n_protect = restore_protected_surfaces(polished, edited)
     if n_protect:
         soft_corr = dict(soft_corr or {})
@@ -913,6 +984,7 @@ def escalate_soft_edit_text(
     voice_match_mode: str = "warn",
     allow_gemini: bool | None = None,
     force_chapter: bool | None = None,
+    story_id: str = "",
 ) -> dict[str, Any]:
     """Local-first escalate: mop → stiff_paragraphs → chapter → optional Gemini free.
 
@@ -926,7 +998,9 @@ def escalate_soft_edit_text(
         if force_chapter is not None
         else _env_truthy("SOFT_EDIT_FORCE_CHAPTER")
     )
-    current, mop_corr = apply_post_polish_deterministic_fixes(polished or "", genre=genre)
+    current, mop_corr = apply_post_polish_deterministic_fixes(
+        polished or "", genre=genre, story_id=story_id
+    )
     if mop_corr:
         steps.append("mop:" + ",".join(mop_corr.keys()))
     if force:
@@ -945,6 +1019,7 @@ def escalate_soft_edit_text(
         author_voice_pack=author_voice_pack,
         voice_match_mode=voice_match_mode,
         backend="ollama",
+        story_id=story_id,
     )
 
     result = soft_edit_stiff_paragraphs_only(current, **base_kwargs)
@@ -1036,6 +1111,20 @@ def escalate_soft_edit_text(
                             "length_ratio": round(length_ratio(polished, alt), 3),
                             "reason": "force_accept_soft_regression",
                         }
+                    elif _env_truthy("SOFT_EDIT_PROSE_SOFTEN"):
+                        # Chapter soft-edit often line_drops; keep baseline for VR fallback.
+                        steps.append(
+                            "chapter_reject_continue_vr:"
+                            + ",".join((regress_a or ["no_regress"])[:3])
+                        )
+                        current = polished
+                        result = {
+                            "status": "ok",
+                            "text": polished,
+                            "edit_ratio": 0.0,
+                            "length_ratio": 1.0,
+                            "reason": "chapter_failed_try_vr",
+                        }
                     else:
                         result = {
                             **chapter_res,
@@ -1045,6 +1134,105 @@ def escalate_soft_edit_text(
                         }
                         return result
         debt = style_debt_issues(current, genre=genre)
+
+    # Prose soften: model often returns near-no-op (~1% edit). Hot-retry once.
+    min_edit = 0.0
+    env_min = (os.environ.get("SOFT_EDIT_MIN_EDIT_RATIO") or "").strip()
+    if env_min:
+        try:
+            min_edit = float(env_min)
+        except ValueError:
+            min_edit = 0.0
+    elif _env_truthy("SOFT_EDIT_PROSE_SOFTEN"):
+        min_edit = 0.08
+    if force and min_edit > 0:
+        er_now = float(result.get("edit_ratio") or token_edit_ratio(polished, current))
+        if er_now < min_edit:
+            hot = soft_edit_chapter_text(
+                current,
+                **{
+                    **base_kwargs,
+                    "temperature": min(0.55, max(temperature, 0.2) + 0.28),
+                },
+            )
+            steps.append(f"chapter_min_edit_hot:{hot.get('status')}")
+            accepted = False
+            if hot.get("status") == "ok" and hot.get("text"):
+                cand = str(hot["text"])
+                er_hot = token_edit_ratio(polished, cand)
+                regress_h = soft_edit_quality_regressions(polished, cand, genre=genre)
+                if (
+                    er_hot >= min_edit
+                    and er_hot <= max_edit_ratio
+                    and not regress_h
+                ):
+                    current = cand
+                    result = {
+                        **hot,
+                        "status": "ok",
+                        "text": cand,
+                        "edit_ratio": round(er_hot, 4),
+                        "reason": "min_edit_hot_retry",
+                    }
+                    steps.append(f"min_edit_ok:{er_hot:.3f}")
+                    accepted = True
+                else:
+                    steps.append(
+                        f"min_edit_keep:{er_now:.3f}->hot={er_hot:.3f}"
+                        + (f":regress={regress_h[:2]}" if regress_h else "")
+                    )
+            # Echo / no-op: fall back to segment voice rewriter (stronger rewrite).
+            if not accepted and _env_truthy("SOFT_EDIT_PROSE_SOFTEN"):
+                try:
+                    from novel_translation.voice_rewriter import rewrite_chapter_text
+
+                    vr_cap = min(0.65, max(max_edit_ratio, 0.45))
+                    rewritten, vr_warn = rewrite_chapter_text(
+                        current,
+                        genre=genre,
+                        story_id=story_id,
+                        ollama_url=str(base_kwargs.get("ollama_url") or ""),
+                        model=str(base_kwargs.get("model") or "qwen3:14b"),
+                        timeout=max(int(base_kwargs.get("timeout") or 300), 600),
+                        num_ctx=int(base_kwargs.get("num_ctx") or 8192),
+                        temperature=max(0.28, float(base_kwargs.get("temperature") or 0.2)),
+                        keep_alive=str(base_kwargs.get("keep_alive") or "10m"),
+                        max_edit_ratio=vr_cap,
+                        author_voice_block=voice_brief,
+                    )
+                    er_vr = token_edit_ratio(polished, rewritten or "")
+                    regress_vr = soft_edit_quality_regressions(
+                        polished, rewritten or "", genre=genre
+                    )
+                    steps.append(
+                        f"voice_rewrite_fallback:er={er_vr:.3f}"
+                        + (f":warn={vr_warn[:2]}" if vr_warn else "")
+                    )
+                    vr_floor = min(min_edit, 0.03)
+                    if (
+                        rewritten
+                        and er_vr >= vr_floor
+                        and er_vr <= max(max_edit_ratio, vr_cap)
+                        and not regress_vr
+                    ):
+                        current = rewritten
+                        result = {
+                            "status": "ok",
+                            "text": rewritten,
+                            "edit_ratio": round(er_vr, 4),
+                            "length_ratio": round(length_ratio(polished, rewritten), 3),
+                            "reason": "voice_rewrite_fallback",
+                        }
+                        steps.append(f"min_edit_vr_ok:{er_vr:.3f}")
+                    elif rewritten:
+                        steps.append(
+                            f"min_edit_vr_reject:er={er_vr:.3f}"
+                            f" floor={vr_floor:.3f}"
+                            + (f":regress={regress_vr[:2]}" if regress_vr else "")
+                        )
+                except Exception as exc:  # noqa: BLE001
+                    steps.append(f"voice_rewrite_fallback:err:{type(exc).__name__}")
+            debt = style_debt_issues(current, genre=genre)
 
     use_gemini = has_gemini_free() if allow_gemini is None else bool(allow_gemini and has_gemini_free())
     if use_gemini and (debt or force):
@@ -1077,11 +1265,29 @@ def escalate_soft_edit_text(
             debt = style_debt_issues(current, genre=genre)
 
     # Final mop + assemble
-    current, corr2 = apply_post_polish_deterministic_fixes(current, genre=genre)
+    current, corr2 = apply_post_polish_deterministic_fixes(
+        current, genre=genre, story_id=story_id
+    )
     if corr2:
         steps.append("mop_final:" + ",".join(corr2.keys()))
     ratio = token_edit_ratio(polished, current)
     lr = length_ratio(polished, current)
+    if (
+        force
+        and _env_truthy("SOFT_EDIT_PROSE_SOFTEN")
+        and ratio < 0.02
+        and not (corr2 or mop_corr)
+    ):
+        return {
+            "status": "reject",
+            "reason": "noop_echo",
+            "edit_ratio": round(ratio, 4),
+            "length_ratio": round(lr, 3),
+            "text": current,
+            "escalate_steps": steps,
+            "style_debt": debt,
+            "soft_corr": {**(mop_corr or {}), **(corr2 or {})},
+        }
     if ratio > max_edit_ratio:
         return {
             "status": "reject",
@@ -1293,6 +1499,7 @@ def process_soft_edit_for_chapter(
         keep_alive=keep_alive,
         author_voice_pack=av_pack,
         voice_match_mode=vm_mode,
+        story_id=story_id,
     )
     if mode == "escalate":
         fc = (
@@ -1318,6 +1525,7 @@ def process_soft_edit_for_chapter(
         rewritten, vr_warn = rewrite_chapter_text(
             polished,
             genre=genre,
+            story_id=story_id,
             entities=entities or None,
             ollama_url=ollama_url,
             model=model,
@@ -1686,6 +1894,7 @@ def main(argv: list[str] | None = None) -> int:
                 keep_alive=args.keep_alive,
                 author_voice_pack=av_pack,
                 voice_match_mode=args.voice_match_mode,
+                story_id=args.story_id,
             )
             if args.edit_mode == "escalate":
                 return escalate_soft_edit_text(

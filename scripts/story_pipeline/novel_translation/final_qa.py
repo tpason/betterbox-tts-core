@@ -92,6 +92,9 @@ Focus ONLY on cross-chunk issues that cannot be caught per-chunk:
 5. CROSS-SCENE CONTINUITY — do events/references across chunk boundaries make sense?
 6. GROSS ERRORS — anything clearly wrong that slipped through per-chunk checks?
 
+GLOSSARY format is SOURCE → CANONICAL_VI. Flag only wrong/avoid forms.
+NEVER flag the CANONICAL_VI form itself as a glossary violation when it appears correctly.
+
 Do NOT re-flag issues that are inherently local (single-line typos, punctuation).
 Only flag CHAPTER-LEVEL patterns.
 
@@ -184,7 +187,21 @@ def run_final_qa(
     This runs AFTER polisher and uses the complete polished text,
     not chunk-by-chunk output.
     """
+    import logging
     import requests
+
+    log = logging.getLogger(__name__)
+    try:
+        from scripts.story_pipeline.platform_notice_strip import strip_platform_notices
+
+        chapter_text, n_strip = strip_platform_notices(chapter_text)
+        if n_strip:
+            log.info(
+                "[FINAL_QA] stripped %d platform notice line(s) before review",
+                n_strip,
+            )
+    except Exception:  # noqa: BLE001
+        pass
 
     report = FinalQAReport(
         story_id=ctx.story_id,
@@ -211,12 +228,22 @@ def run_final_qa(
         pass
 
     try:
-        resp = requests.post(
-            f"{ollama_url.rstrip('/')}/api/chat",
-            json=payload,
-            timeout=timeout,
-        )
-        resp.raise_for_status()
+        try:
+            from ollama_context import ollama_chat_with_retry
+
+            resp = ollama_chat_with_retry(
+                f"{ollama_url.rstrip('/')}/api/chat",
+                payload,
+                timeout=timeout,
+                label=f"novel-final-qa ch{chapter_number}",
+            )
+        except ImportError:
+            resp = requests.post(
+                f"{ollama_url.rstrip('/')}/api/chat",
+                json=payload,
+                timeout=timeout,
+            )
+            resp.raise_for_status()
         data = resp.json()
         try:
             from ollama_context import record_chat_response
@@ -246,6 +273,57 @@ def run_final_qa(
                 severity=v.get("severity") or "minor",
                 suggestion=v.get("suggestion") or "",
             ))
+
+        # Bulk-safe: platform watermark complaints are not story errors.
+        # Also drop inverted glossary_drift that flags CANONICAL_VI as "forbidden".
+        try:
+            from scripts.story_pipeline.platform_notice_strip import is_platform_notice_issue
+
+            canonical = {
+                (getattr(e, "target_vi", None) or "").strip().lower()
+                for e in (getattr(ctx, "glossary", None) or [])
+                if (getattr(e, "target_vi", None) or "").strip()
+            }
+
+            kept: list[FinalViolation] = []
+            demoted = 0
+            demoted_gloss = 0
+            for v in report.violations:
+                blob = f"{v.type} {v.description} {v.suggestion}"
+                if is_platform_notice_issue(blob):
+                    demoted += 1
+                    continue
+                if (v.type or "") == "glossary_drift" and canonical:
+                    quoted = re.findall(r"['\"]([^'\"]+)['\"]", blob)
+                    # LLM often says: Term 'Ma Thuật' ... forbidden/violat…
+                    if quoted and re.search(r"(?i)forbidden|violat|should not|must not", blob):
+                        if any(q.strip().lower() in canonical for q in quoted):
+                            demoted_gloss += 1
+                            continue
+                kept.append(v)
+            if demoted or demoted_gloss:
+                report.violations = kept
+                if demoted:
+                    log.info("[FINAL_QA] demoted %d platform-notice violation(s)", demoted)
+                if demoted_gloss:
+                    log.info(
+                        "[FINAL_QA] demoted %d inverted glossary_drift (canonical_vi)",
+                        demoted_gloss,
+                    )
+                if not any(v.severity in {"critical", "major"} for v in kept):
+                    if report.verdict == "fail":
+                        report.verdict = "pass" if not kept else "warn"
+                        note = []
+                        if demoted:
+                            note.append("platform-notice")
+                        if demoted_gloss:
+                            note.append("inverted-glossary")
+                        report.overall_notes = (
+                            (report.overall_notes or "")
+                            + f" [demoted {'+'.join(note)}]"
+                        ).strip()
+        except Exception:
+            pass
 
     except Exception as exc:
         report.error = str(exc)

@@ -1,0 +1,65 @@
+{
+  "rules": [
+    {
+      "when": "dest",
+      "signal": "!mày",
+      "find": "ngươi",
+      "replace": "cậu"
+    },
+    {
+      "when": "dest",
+      "signal": "System",
+      "find": "Hệ thống thông báo",
+      "replace": "System"
+    },
+    {
+      "when": "source",
+      "signal": "Voidwalker",
+      "find": "Người Đi Trong Hư Không",
+      "replace": "Voidwalker"
+    },
+    {
+      "when": "source",
+      "signal": "class",
+      "find": "lớp học",
+      "replace": "Class"
+    },
+    {
+      "when": "dest",
+      "signal": "Phép Thuật",
+      "find": "Phép Thuật",
+      "replace": "Ma Thuật"
+    },
+    {
+      "when": "dest",
+      "signal": "phép thuật",
+      "find": "phép thuật",
+      "replace": "ma thuật"
+    },
+    {
+      "when": "dest",
+      "signal": "hắn",
+      "find": "hắn",
+      "replace": "anh ta"
+    },
+    {
+      "when": "dest",
+      "signal": "Hắn",
+      "find": "Hắn",
+      "replace": "Anh ta"
+    },
+    {
+      "when": "dest",
+      "signal": "nàng",
+      "find": "nàng",
+      "replace": "cô ta"
+    },
+    {
+      "when": "dest",
+      "signal": "Nàng",
+      "find": "Nàng",
+      "replace": "Cô ta"
+    }
+  ],
+  "story_id": "a83931af-5b51-42bb-a2d0-08d64898898c"
+}

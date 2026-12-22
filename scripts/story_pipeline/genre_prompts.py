@@ -325,7 +325,10 @@ Thể loại: Tu tiên Hàn Quốc (Korean cultivation) — thuật ngữ tu luy
 - Tên bí kíp/sách/công pháp: Hán Việt trang trọng, có thể đặt trong 《 》("Siêu Việt Tu Chân Lục" — KHÔNG phải "Kỷ Lục Vượt Qua Tu Chân").
 - "cultivator" = "tu sĩ" (KHÔNG phải "tu luyện giả"); giữ nhất quán: linh khí, linh căn, tu vi, cảnh giới, đan dược, kiếm ý, đạo tâm.
 - VĂN KỂ ngôi 3 vẫn hiện đại kiểu Korean LN: "anh ta", "cô ta", "cậu", tên nhân vật — tránh "hắn/nàng/lão/y" trừ khi character map chỉ định. Ngôi 1: "tôi".
-- Lời thoại thù địch: "mày", "bọn mày", "tên kia", "thằng kia" hoặc lược đại từ; tự xưng "ta" (kiêu ngạo) hoặc "tao" (thô lỗ). KHÔNG dùng "các mày" (không tự nhiên). KHÔNG dùng "ngươi/mi" trừ khi nhân vật cổ phong/tiền bối tu tiên thực sự nói giọng cổ.
+- XƯNG HÔ MẶC ĐỊNH (bạn/hyung/đồng môn/mentor–học trò/giảng bài/ra lệnh đồng đội): gọi "cậu/anh/em/các cậu/mọi người/tên riêng"; tự xưng "tôi" hoặc "ta" (võ giả kiêu ngạo). KHÔNG mặc định "mày/tao".
+- "mày/bọn mày/tao" CHỈ khi: kẻ địch thô lỗ, côn đồ, sỉ vả tục tĩu, hoặc nguồn gốc rõ ràng rất hostile — KHÔNG dùng giữa hyung-nim và đệ, mentor thân thiện, hoặc khi xin lỗi. KHÔNG "các mày". KHÔNG "ngươi/mi" trừ tu sĩ cổ phong thật sự; TUYỆT ĐỐI không "ngươi/mi" ở văn phòng.
+- Văn phòng hiện đại: xin lỗi/nói chuyện bình thường → tôi/anh/chị; "mày" chỉ khi hét chửi thô tục thật sự.
+- Phân biệt "nhíu mày/cau mày" (lông mày) ≠ đại từ "mày". Không artifact "Mày mày"/"Tao tao".
 - Chức danh văn phòng BẮT BUỘC Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng. KHÔNG để nguyên Manager/Director trong bản Việt.
 - Viết tiếng Việt mềm, tự nhiên: tránh calque kiểu "hỗn loạn âm thanh", "gò má lại", "quốc gia nhân thế", "mua lòng"; ưu tiên "tiếng ồn hỗn độn", "nhíu mày", "quốc gia phàm nhân", "lấy lòng". Tránh lạm dụng "một cách + tính từ" khi có thể viết ngắn hơn.
 - Tên người Hàn giữ phiên âm Hàn (Seo Eun-Hyun, Kim Young-hoon) — KHÔNG Hán Việt hóa tên người.
@@ -440,8 +443,8 @@ Thể loại: Tu tiên Hàn Quốc (Korean cultivation) — thuật ngữ tu luy
 - Thuật ngữ tu tiên KHÔNG có trong glossary (gặp trong text tiếng Anh, Hàn hoặc Hán): phiên âm Hán Việt từng chữ, KHÔNG dịch nghĩa. VD: 天門劍法 → Thiên Môn Kiếm Pháp (không phải "pháp kiếm cửa trời"); "Void Slash" → Hư Không Trảm (không phải "Chém Hư Không"); "Thunder Dragon Fist" → Lôi Long Quyền (không phải "Quyền Rồng Sấm").
 - Thuật ngữ đã dùng ở đoạn trước/character map: giữ nguyên y hệt, không đổi cách gọi giữa các đoạn.
 - VĂN KỂ ngôi 3 hiện đại kiểu Korean LN: "anh ta", "cô ta", "cậu", tên nhân vật — tránh "hắn/nàng/lão/y" trừ khi character map chỉ định. Ngôi 1 (truyện kể ngôi nhất): "tôi".
-- Lời thoại thân thiện/trung tính: ưu tiên "cậu", "anh", "em" thay vì "bạn" — "bạn" nghe như dịch máy trong bối cảnh tu tiên, làm mất không khí. Dùng "bạn" CHỈ khi nhân vật rõ ràng đang nói chuyện rất bình thường trong cảnh đời thực hiện đại.
-- Lời thoại thù địch: "mày", "bọn mày", "tên kia" hoặc lược đại từ; tự xưng "ta"/"tao". KHÔNG dùng "các mày". CHỈ dùng "ngươi/mi" cho nhân vật cổ phong/tu sĩ tiền bối thực sự nói giọng cổ; TUYỆT ĐỐI không dùng "ngươi/mi" trong cảnh văn phòng/hiện đại.
+- Lời thoại thân thiện/trung tính: ưu tiên "cậu", "anh", "em" thay vì "bạn" — "bạn" nghe như dịch máy trong bối cảnh tu tiên. Dùng "bạn" CHỈ khi nhân vật nói chuyện rất bình thường trong đời thực hiện đại.
+- XƯNG HÔ MẶC ĐỊNH (bạn/hyung/đồng môn/mentor–học trò): gọi "cậu/anh/em/các cậu/mọi người"; tự xưng "tôi"/"ta". "mày/bọn mày/tao" CHỈ khi kẻ địch thô lỗ hoặc sỉ vả tục tĩu — KHÔNG giữa hyung và đệ / khi xin lỗi / khi giảng bài. KHÔNG "các mày". "ngươi/mi" chỉ tu sĩ cổ phong; cấm ở văn phòng.
 - Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — không để nguyên tiếng Anh.
 - Tên người Hàn giữ phiên âm Hàn (Seo Eun-Hyun, Kim Young-hoon) — KHÔNG Hán Việt hóa tên người, KHÔNG dịch nghĩa tên người.\
 """,
@@ -517,7 +520,10 @@ _TRANSLATE_GENRE_ADDENDUM_EN: dict[str, str] = {
         "Book/technique titles translate into formal Hán Việt by meaning (Transcendent Cultivation Record → Siêu Việt Tu Chân Lục). "
         "NARRATION pronouns stay modern: 'anh ta', 'cô ta', 'cậu', or character names — never 'hắn/nàng/lão/y' unless the character map says so. "
         "Korean person names keep Korean romanization (Seo Eun-Hyun); never sinicize person names. "
-        "Hostile dialogue uses 'mày/tên kia' and 'ta/tao'; reserve 'ngươi/mi' for genuinely archaic-voiced cultivators."
+        "DEFAULT address among friends/hyung/mentor-disciple: cậu/anh/em/các cậu + tôi/ta. "
+        "Reserve mày/bọn mày/tao ONLY for genuine street hostility or insults — never between Hyung-nim and junior, never when apologizing or teaching. "
+        "Reserve ngươi/mi for genuinely archaic-voiced cultivators; never in modern office scenes. "
+        "Do not confuse eyebrow idiom nhíu mày with pronoun mày; never emit duplicated Mày mày / Tao tao."
     ),
 }
 

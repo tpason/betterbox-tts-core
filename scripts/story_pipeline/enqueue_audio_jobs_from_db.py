@@ -61,10 +61,18 @@ def main() -> None:
     )
     parser.add_argument(
         "--voice-key",
-        default="preset_binh_an",
-        help="Voice key cho segment worker (default: preset_binh_an).",
+        default=None,
+        help="Voice key cho segment worker (default: preset_thien_tam_duc).",
     )
     args = parser.parse_args()
+    if args.segment:
+        from scripts.story_pipeline.vieneu_voice_profiles import (
+            DEFAULT_VIENEU_VOICE_PROFILE,
+            canonicalize_voice_key,
+        )
+
+        raw = args.voice_key or DEFAULT_VIENEU_VOICE_PROFILE
+        args.voice_key = canonicalize_voice_key(raw) or raw
 
     rows = repo.list_polished_chapters_for_audio(
         story_id=args.story_id or None,

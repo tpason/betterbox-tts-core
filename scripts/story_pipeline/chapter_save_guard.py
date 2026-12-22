@@ -183,6 +183,13 @@ def verify_chapter_save_allowed(
         blocking.extend(warnings)
         warnings = []
 
+    try:
+        from quality_gate_policy import partition_issues_for_gate_mode
+
+        blocking, warnings = partition_issues_for_gate_mode(blocking, warnings)
+    except ImportError:
+        pass
+
     if blocking:
         raise SaveGateError(blocking)
     return blocking, warnings
@@ -197,6 +204,8 @@ def commit_guarded_chapter_outputs(
     translated_text_path: str | None = None,
     clear_audio: bool = False,
     verify_kwargs: dict[str, Any],
+    require_polish_locked_by: str | None = None,
+    require_polish_locked_at: str | None = None,
 ) -> None:
     """Verify quality then persist chapter text columns + pending_audit status."""
     from golden_term_checklist import apply_golden_auto_fixes
@@ -227,4 +236,6 @@ def commit_guarded_chapter_outputs(
         translated_text_content=translated_text,
         clear_audio=clear_audio,
         quality_status="pending_audit",
+        require_polish_locked_by=require_polish_locked_by,
+        require_polish_locked_at=require_polish_locked_at,
     )

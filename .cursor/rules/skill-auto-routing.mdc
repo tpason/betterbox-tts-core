@@ -22,6 +22,7 @@ Cherry-picked from [agency-agents](https://github.com/msitarzewski/agency-agents
 | Task signal | Skill |
 |---|---|
 | crawl, polish worker, repolish, translate queue, char map build, Docker base | `betterbox-pipeline-ops` |
+| story cover, ComfyUI cover, generate_story_cover, ảnh bìa | `betterbox-pipeline-ops` + read **`scripts/story_pipeline/COVER_COMFY.md`** first |
 | translation QA, quality audit, golden terms, wrong pronoun, char map alignment, verify before TTS | `betterbox-translate-qa` |
 | VieNeu TTS, audio enqueue, voice profile, segment worker, stitch, audio quality | `betterbox-audio-ops` |
 | regressor pilot, next-stage, quality loop, regressor_auto, A Regressor's Tale | `betterbox-regressor` |

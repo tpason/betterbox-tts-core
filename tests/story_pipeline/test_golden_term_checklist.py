@@ -74,6 +74,29 @@ class GoldenTermChecklistTest(unittest.TestCase):
         findings = run_golden_checklist(chapters, profile="western_fantasy", check_encouraged=False)
         self.assertFalse(gate_passed(findings))
 
+    def test_western_fantasy_pronoun_mop_clears_gate(self) -> None:
+        from golden_term_checklist import apply_golden_auto_fixes
+
+        raw = (
+            "Đó là một nàng công chúa đích thực. "
+            "Nếu hắn còn ở trong thị trấn thì cũng chỉ là may rủi. "
+            "Ngươi đứng lại."
+        )
+        fixed, n = apply_golden_auto_fixes(raw, profile="western_fantasy")
+        self.assertGreaterEqual(n, 3)
+        self.assertIn("một cô công chúa", fixed)
+        self.assertIn("anh ta còn", fixed)
+        self.assertNotIn("hắn", fixed.lower())
+        self.assertNotIn("nàng", fixed.lower())
+        self.assertNotIn("ngươi", fixed.lower())
+        findings = run_golden_checklist(
+            {"chapter0001": fixed}, profile="western_fantasy", check_encouraged=False
+        )
+        self.assertTrue(gate_passed(findings))
+        kept, n_kept = apply_golden_auto_fixes(raw, profile="korean_cultivation")
+        self.assertEqual(n_kept, 0)
+        self.assertIn("hắn", kept)
+
     def test_western_fantasy_ok_enkrid(self) -> None:
         chapters = {"chapter0001": "Enkrid rút kiếm ra. Anh ta nhìn Shinar — cô ta gật đầu."}
         findings = run_golden_checklist(chapters, profile="western_fantasy", check_encouraged=False)

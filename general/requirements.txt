@@ -23,7 +23,7 @@ conformer==0.3.2
 s3tokenizer
 diffusers>=0.37.0
 resemble-perth==1.0.1
-vieneu==3.0.5
+vieneu==3.8.3
 omegaconf==2.3.0
 pedalboard
 pydub

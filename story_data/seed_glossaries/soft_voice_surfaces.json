@@ -1,10 +1,12 @@
 {
-  "version": 44,
-  "description": "Code-owned soft-voice surfaces. v44: reading-voice calque mop (workshop, vừa mới đang bare, lái xe đúng cách).",
+  "version": 49,
+  "description": "Code-owned soft-voice surfaces. v47: Soldier-specific mop scoped via story_ids (Codex major — no genre-wide Class/lim dim/Cole).",
   "genres": [
     "korean_cultivation",
     "korean_cultivation_regressor",
     "western_fantasy",
+    "xuyen_khong",
+    "he_thong",
     "tien_hiep",
     "huyen_huyen",
     "do_thi"
@@ -44,6 +46,83 @@
     }
   ],
   "surface_fixes": [
+    {
+      "from": "thức tỉnh class",
+      "to": "thức tỉnh Class",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "lim dim đi",
+      "to": "khập khiễng đi",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "sức mạnh lớp",
+      "to": "Class",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "Không có lớp học",
+      "to": "Không có Class",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "Thiếu tá Cole",
+      "to": "Trung sĩ Cole",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "thưa thiếu tá",
+      "to": "thưa trung sĩ",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "vào trong khu nhà ở",
+      "to": "vào trong doanh trại",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "Túi áo của anh được cởi ra",
+      "to": "Ống tay áo xắn cao",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "Túi áo của anh ấy được tay lên",
+      "to": "Ống tay áo xắn cao",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "doanh trại cảnh sát",
+      "to": "doanh trại cảnh vệ",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
+    {
+      "from": "Phép Thuật",
+      "to": "Ma Thuật",
+      "story_ids": [
+        "0f3e3695-cb82-4e51-bc60-9d766c206f4e"
+      ]
+    },
     {
       "from": "mày mày",
       "to": "mày"
@@ -4023,6 +4102,38 @@
         "korean_cultivation",
         "korean_cultivation_regressor"
       ]
+    },
+    {
+      "from": "một cách mù quáng",
+      "to": "mù quáng"
+    },
+    {
+      "from": "một cách tự nhiên",
+      "to": "tự nhiên"
+    },
+    {
+      "from": "một cách kiểm soát",
+      "to": "kiểm soát"
+    },
+    {
+      "from": "một cách vô tư",
+      "to": "vô tư"
+    },
+    {
+      "from": "một cách sáng tạo",
+      "to": "sáng tạo"
+    },
+    {
+      "from": "một cách vô cảm",
+      "to": "vô cảm"
+    },
+    {
+      "from": "tôi nghĩ rằng",
+      "to": "tôi nghĩ"
+    },
+    {
+      "from": "điều này có nghĩa là",
+      "to": "nghĩa là"
     }
   ],
   "blocking_patterns": [
@@ -4439,5 +4550,5 @@
       ]
     }
   ],
-  "updated_at": "2026-07-16T07:02:24.382290+00:00"
+  "updated_at": "2026-10-30T04:54:34.664167+00:00"
 }

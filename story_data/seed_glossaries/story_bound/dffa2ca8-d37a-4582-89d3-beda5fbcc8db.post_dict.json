@@ -1,0 +1,41 @@
+{
+  "story_id": "dffa2ca8-d37a-4582-89d3-beda5fbcc8db",
+  "rules": [
+    {
+      "when": "dest",
+      "signal": "hắn",
+      "find": "hắn",
+      "replace": "anh ta"
+    },
+    {
+      "when": "dest",
+      "signal": "Hắn",
+      "find": "Hắn",
+      "replace": "Anh ta"
+    },
+    {
+      "when": "dest",
+      "signal": "nàng",
+      "find": "nàng",
+      "replace": "cô ta"
+    },
+    {
+      "when": "dest",
+      "signal": "Nàng",
+      "find": "Nàng",
+      "replace": "Cô ta"
+    },
+    {
+      "when": "dest",
+      "signal": "Phép Thuật",
+      "find": "Phép Thuật",
+      "replace": "Ma Thuật"
+    },
+    {
+      "when": "dest",
+      "signal": "phép thuật",
+      "find": "phép thuật",
+      "replace": "ma thuật"
+    }
+  ]
+}

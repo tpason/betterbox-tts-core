@@ -21,6 +21,7 @@ from story_db.story_pipeline_db import repository as repo
 from vieneu import Vieneu
 from scripts.story_pipeline.story_text_markup import prepare_text_for_tts
 from scripts.story_pipeline.vieneu_audiobook_stitch import (
+    DEFAULT_MAX_CHARS,
     DEFAULT_MAX_NEW_FRAMES,
     DEFAULT_VIENEU_VOICE,
     count_words,
@@ -32,7 +33,14 @@ from scripts.story_pipeline.vieneu_audiobook_stitch import (
     trim_excess_duration_for_unit,
     trim_trailing_artifact_for_unit,
 )
-from scripts.story_pipeline.vieneu_voice_profiles import DEFAULT_VIENEU_VOICE_PROFILE, resolve_vieneu_voice_profile
+from scripts.story_pipeline.vieneu_voice_profiles import (
+    DEFAULT_VIENEU_VOICE_PROFILE,
+    canonicalize_voice_key,
+    is_catalog_voice_key,
+    is_legacy_voice_key,
+    reference_audio_voice_key,
+    resolve_vieneu_voice_profile,
+)
 from story_db.story_pipeline_db.db import connect as _db_connect
 
 
@@ -125,8 +133,17 @@ def wait_for_system_capacity(args: argparse.Namespace) -> None:
         time.sleep(args.resource_wait_seconds)
 
 
-def synthesize_segment(tts, text: str, args: argparse.Namespace) -> tuple[object, float, int, int]:
-    """Returns (audio_np, duration_seconds, attempts, word_count)."""
+def synthesize_segment(
+    tts,
+    text: str,
+    args: argparse.Namespace,
+    *,
+    voice_key: str,
+) -> tuple[object, float, int, int]:
+    """Returns (audio_np, duration_seconds, attempts, word_count).
+
+    voice_key is both segment-cache identity and synthesis selector.
+    """
     import re as _re
     import numpy as _np
     text = prepare_text_for_tts(text)
@@ -138,15 +155,16 @@ def synthesize_segment(tts, text: str, args: argparse.Namespace) -> tuple[object
         sr = get_vieneu_sample_rate(tts)
         silence = _np.zeros(int(sr * 0.1), dtype=_np.float32)
         return silence, 0.0, 1, 0
+    use_ref = bool(args.reference_audio)
     audio_np, _frames, attempts = generate_unit_audio_with_retry(
         tts,
         spoken=spoken,
         unit=text,
         word_count=word_count,
-        voice=args.voice,
-        reference_audio=args.reference_audio,
-        reference_text=args.reference_text,
-        voice_profile=args.voice_profile,
+        voice=None if (use_ref or is_catalog_voice_key(voice_key)) else args.voice,
+        reference_audio=args.reference_audio if use_ref else None,
+        reference_text=args.reference_text if use_ref else None,
+        voice_profile=None if use_ref else voice_key,
         emotion=args.emotion,
         temperature=args.temperature,
         top_k=args.top_k,
@@ -154,15 +172,38 @@ def synthesize_segment(tts, text: str, args: argparse.Namespace) -> tuple[object
         max_new_frames=args.max_new_frames,
         repetition_penalty=args.repetition_penalty,
         max_chars=args.max_chars,
-        apply_watermark=not args.no_watermark,
+        apply_watermark=bool(getattr(args, "watermark", False)),
     )
     sr = get_vieneu_sample_rate(tts)
-    audio_np = trim_edges(audio_np, threshold=args.trim_threshold, margin_ms=args.trim_margin_ms, sr=sr)
-    audio_np, _tail_trim_ms = trim_trailing_artifact_for_unit(audio_np, sr=sr, word_count=word_count)
-    audio_np, _duration_trim_ms = trim_excess_duration_for_unit(audio_np, sr=sr, word_count=word_count)
+    # Soft post only — skip Viterbox buzz/duration trims that cause stutter on VieNeu 3.8.
+    if getattr(args, "legacy_hard_trim", False):
+        audio_np = trim_edges(audio_np, threshold=args.trim_threshold, margin_ms=args.trim_margin_ms, sr=sr)
+        audio_np, _tail_trim_ms = trim_trailing_artifact_for_unit(audio_np, sr=sr, word_count=word_count)
+        audio_np, _duration_trim_ms = trim_excess_duration_for_unit(audio_np, sr=sr, word_count=word_count)
     audio_np = edge_fade(audio_np, sr, fade_in_ms=args.edge_fade_in_ms, fade_out_ms=args.edge_fade_out_ms)
     duration_seconds = len(audio_np) / sr if len(audio_np) else 0.0
     return audio_np, duration_seconds, attempts, word_count
+
+
+def resolve_job_voice_key(job: dict, args: argparse.Namespace) -> tuple[str, str]:
+    """Return (raw_key, canonical_or_ref_key) for cache + synthesis.
+
+    Raises RuntimeError when reference-audio identity does not match the job key.
+    """
+    payload = job.get("payload") or {}
+    raw_key = str(payload.get("voice_key") or args.voice_key)
+    if args.reference_audio:
+        expected = reference_audio_voice_key(args.reference_audio, args.reference_text)
+        canonical = canonicalize_voice_key(raw_key) or raw_key
+        if canonical != expected:
+            raise RuntimeError(
+                f"reference-audio identity mismatch: job voice_key={raw_key!r} "
+                f"(canonical={canonical!r}) but --reference-audio requires {expected!r}. "
+                f"Re-enqueue segments with --voice-key {expected}"
+            )
+        return raw_key, expected
+    voice_key = canonicalize_voice_key(raw_key) or raw_key
+    return raw_key, voice_key
 
 
 def stitch_chapter_audio(
@@ -208,7 +249,6 @@ def stitch_chapter_audio(
         repo.update_chapter_audio_output(str(chapter_id), audio_path=stitch_path.as_posix())
         print(f"[STITCH] chapter={chapter_id} -> {stitch_path} ({len(ready_segs)} segments)")
 
-        # Cleanup: xóa segment files sau khi stitch thành công
         deleted = 0
         for seg in ready_segs:
             seg_path = Path(seg["audio_path"])
@@ -217,7 +257,6 @@ def stitch_chapter_audio(
                 deleted += 1
         if deleted:
             print(f"[STITCH] cleaned up {deleted} segment file(s)")
-        # Xóa thư mục nếu rỗng
         try:
             output_dir.rmdir()
         except OSError:
@@ -242,11 +281,41 @@ def _build_final_output_path(chapter_id: str, audio_dir: str) -> Path | None:
 
 def process_job(job: dict, tts, args: argparse.Namespace) -> None:
     payload = job.get("payload") or {}
-    voice_key = payload.get("voice_key") or args.voice_key
+    raw_key, voice_key = resolve_job_voice_key(job, args)
+    if voice_key != raw_key:
+        print(f"[voice] job voice_key remapped {raw_key!r} -> {voice_key!r}")
     # segment_count từ payload dùng để lọc stale tail segments khi stitch.
     # Xem stitch_chapter_audio() để hiểu tại sao cần giá trị này.
     expected_segment_count: int | None = payload.get("segment_count")
+
+    if is_legacy_voice_key(raw_key) and voice_key != raw_key:
+        migrated = repo.migrate_pending_audio_segments_voice_key(
+            job["chapter_id"],
+            from_voice_key=raw_key,
+            to_voice_key=voice_key,
+        )
+        if migrated["moved"]:
+            print(
+                f"[voice] migrated {migrated['moved']} pending/failed segment(s) "
+                f"{raw_key!r} -> {voice_key!r}"
+            )
+            repo.merge_story_job_payload(job["id"], {"voice_key": voice_key})
+        if migrated["skipped_ready"]:
+            print(
+                f"[voice] left {migrated['skipped_ready']} ready segment(s) under legacy "
+                f"{raw_key!r} (not mixed into {voice_key!r})"
+            )
+
     segments = repo.list_pending_chapter_audio_segments(job["chapter_id"], voice_key=voice_key)
+
+    # Guard: legacy pending still present and nothing under canonical → never mark done.
+    if not segments and voice_key != raw_key:
+        legacy = repo.list_pending_chapter_audio_segments(job["chapter_id"], voice_key=raw_key)
+        if legacy:
+            raise RuntimeError(
+                f"chapter={job['chapter_id']}: {len(legacy)} pending segment(s) still under "
+                f"legacy voice_key={raw_key!r}; migrate/re-enqueue under {voice_key!r} before completing"
+            )
 
     output_dir = Path(args.output_root) / str(job["chapter_id"]) / voice_key
     final_output_path = _build_final_output_path(job["chapter_id"], args.audio_dir)
@@ -260,7 +329,10 @@ def process_job(job: dict, tts, args: argparse.Namespace) -> None:
             expected_segment_count=expected_segment_count,
             final_output_path=final_output_path,
         )
-        repo.complete_story_job(job["id"], result_payload={"segments": "already_ready", "tts_backend": "vieneu"})
+        repo.complete_story_job(
+            job["id"],
+            result_payload={"segments": "already_ready", "voice_key": voice_key, "tts_backend": "vieneu"},
+        )
         return
     output_dir.mkdir(parents=True, exist_ok=True)
     sr = get_vieneu_sample_rate(tts)
@@ -276,7 +348,9 @@ def process_job(job: dict, tts, args: argparse.Namespace) -> None:
         mp3_path = wav_path.with_suffix(".mp3")
         try:
             wait_for_system_capacity(args)
-            audio_np, duration_seconds, attempts, word_count = synthesize_segment(tts, segment["text_content"], args)
+            audio_np, duration_seconds, attempts, word_count = synthesize_segment(
+                tts, segment["text_content"], args, voice_key=voice_key
+            )
             sf.write(wav_path, audio_np, sr)
             subprocess.run(
                 [
@@ -385,14 +459,20 @@ def main() -> None:
     parser.add_argument("--resource-wait-seconds", type=float, default=10.0)
     parser.add_argument("--output-root", default="story_audio_segments", help="Thư mục chứa segment files tạm thời.")
     parser.add_argument("--audio-dir", default="story_audio", help="Thư mục output MP3 cuối: {audio-dir}/{story_slug}/chapterNNNN.mp3")
-    parser.add_argument("--voice-key", default=DEFAULT_VIENEU_VOICE_PROFILE)
-    parser.add_argument("--voice", default=DEFAULT_VIENEU_VOICE)
+    parser.add_argument("--voice-key", default=DEFAULT_VIENEU_VOICE_PROFILE,
+                        help="Segment cache + synthesis identity (sole preset selector).")
+    parser.add_argument("--voice", default=DEFAULT_VIENEU_VOICE,
+                        help="Built-in VieNeu speaker name when not using a catalog voice_key.")
     parser.add_argument(
         "--voice-profile",
-        default=DEFAULT_VIENEU_VOICE_PROFILE,
-        help="BetterBox VieNeu voice-clone profile key. Empty string disables profiles and uses --voice.",
+        default=None,
+        help="Deprecated alias for --voice-key. If set, must equal --voice-key after canonicalize.",
     )
-    parser.add_argument("--reference-audio", default=None, help="Optional voice-clone reference WAV. Overrides --voice.")
+    parser.add_argument(
+        "--reference-audio",
+        default=None,
+        help="Voice-clone WAV. Requires --voice-key=ref_<hash> from reference_audio_voice_key().",
+    )
     parser.add_argument("--reference-text", default=None, help="Optional transcript for --reference-audio.")
     parser.add_argument("--emotion", default="natural")
     parser.add_argument("--temperature", type=float, default=0.8)
@@ -400,27 +480,62 @@ def main() -> None:
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--max-new-frames", type=int, default=DEFAULT_MAX_NEW_FRAMES)
     parser.add_argument("--repetition-penalty", type=float, default=1.2)
-    parser.add_argument("--max-chars", type=int, default=256)
-    parser.add_argument("--no-watermark", action="store_true")
+    parser.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
+    parser.add_argument(
+        "--watermark",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Apply audio watermark (default off).",
+    )
+    parser.add_argument(
+        "--legacy-hard-trim",
+        action="store_true",
+        help="Enable Viterbox-era trailing/duration trims (off by default).",
+    )
     parser.add_argument("--trim-threshold", type=float, default=0.006)
     parser.add_argument("--trim-margin-ms", type=int, default=100)
     parser.add_argument("--edge-fade-in-ms", type=int, default=5)
-    parser.add_argument("--edge-fade-out-ms", type=int, default=22)
+    parser.add_argument("--edge-fade-out-ms", type=int, default=8)
     args = parser.parse_args()
-    args.voice_profile = args.voice_profile or None
+    args.voice_key = canonicalize_voice_key(args.voice_key) or args.voice_key
+
+    if args.voice_profile:
+        args.voice_profile = canonicalize_voice_key(args.voice_profile) or args.voice_profile
+        if args.voice_profile != args.voice_key:
+            raise SystemExit(
+                f"--voice-profile={args.voice_profile!r} must equal --voice-key={args.voice_key!r} "
+                "(segment worker uses voice_key as the sole cache/synthesis identity)"
+            )
+    args.voice_profile = args.voice_key
 
     if args.reference_audio:
         reference_audio = Path(args.reference_audio)
         if not reference_audio.exists():
             raise SystemExit(f"Không tìm thấy reference audio: {reference_audio}")
         args.reference_audio = str(reference_audio.resolve())
-    elif args.voice_profile:
-        resolve_vieneu_voice_profile(args.voice_profile)
+        expected = reference_audio_voice_key(args.reference_audio, args.reference_text)
+        if is_catalog_voice_key(args.voice_key) or args.voice_key != expected:
+            if is_catalog_voice_key(args.voice_key):
+                print(
+                    f"[voice] --reference-audio cannot share a catalog key; "
+                    f"remapping voice_key {args.voice_key!r} -> {expected!r}"
+                )
+                args.voice_key = expected
+                args.voice_profile = expected
+            else:
+                raise SystemExit(
+                    f"--voice-key={args.voice_key!r} does not match reference identity {expected!r}. "
+                    f"Enqueue/run with --voice-key {expected}"
+                )
+    else:
+        # Validate catalog key before claiming jobs.
+        resolve_vieneu_voice_profile(args.voice_key)
 
     wait_for_system_capacity(args)
     print(
         f"worker={args.worker_id}, device={args.device}, backend={args.backend}, "
-        f"voice_key={args.voice_key}, voice_profile={args.voice_profile or '-'}, voice={args.voice}, "
+        f"voice_key={args.voice_key}, voice={args.voice}, "
+        f"reference_audio={args.reference_audio or '-'}, "
         f"story={','.join(args.story_id) if args.story_id else 'all'}"
     )
 

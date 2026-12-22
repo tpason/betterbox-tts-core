@@ -29,3 +29,20 @@ def test_regression_detects_han_introduction() -> None:
     after = "Hắn đứng dậy."
     reasons = soft_edit_quality_regressions(before, after, genre="korean_cultivation")
     assert any("pronoun_introduced" in r for r in reasons)
+
+
+def test_line_drop_allows_paragraph_merge_when_length_kept() -> None:
+    # 25 short lines → fewer paragraphs, same words (Gemini-style merge).
+    lines = [f"Câu số {i} vẫn còn đủ chữ." for i in range(25)]
+    before = "\n\n".join(lines)
+    after = "\n".join(lines[:12] + [" ".join(lines[12:])])
+    reasons = soft_edit_quality_regressions(before, after, genre="korean_cultivation")
+    assert not any(r.startswith("line_drop:") for r in reasons)
+
+
+def test_line_drop_flags_real_omission() -> None:
+    lines = [f"Đoạn nội dung quan trọng số {i} với đủ chữ để đếm." for i in range(25)]
+    before = "\n".join(lines)
+    after = "\n".join(lines[:10])  # drop majority of body
+    reasons = soft_edit_quality_regressions(before, after, genre="korean_cultivation")
+    assert any(r.startswith("line_drop:") for r in reasons)

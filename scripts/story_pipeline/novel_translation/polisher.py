@@ -28,7 +28,9 @@ from .segmenter import Chunk
 _SYSTEM_POLISHER = """\
 /no_think
 
-You are a Vietnamese fiction editor. Lightly polish the TRANSLATION_LINES.
+You are a Vietnamese fiction editor. Polish TRANSLATION_LINES for **reading voice**
+(giọng văn khi đọc): soft, natural, not dry machine prose. This is a real prose pass —
+not a tiny typo mop — while keeping hard constraints.
 
 Hard constraints (violations will be caught by post-polish QA):
 1. Do NOT change any pronouns or address terms listed in PROTECTED_PRONOUNS.
@@ -39,14 +41,15 @@ Hard constraints (violations will be caught by post-polish QA):
 6. Preserve line_id → text_vi structure in output.
 7. Keep the genre style: {genre_note}
 
-Polish only:
-- Awkward phrasing or unnatural word order
-- Repetitive sentence structure
-- Rhythm and readability (soft, natural Vietnamese — not stiff machine translation)
-- Dialogue naturalness (while respecting address terms)
-- Hostile plural "you": prefer "bọn mày", never "các mày"
+Reading-voice polish (required):
+- Rewrite EN-shaped / stiff clauses into natural Vietnamese (short idioms, clear beats)
+- Prefer active verbs; cut long subordinate chains (who/which-style)
+- Mix short and long sentences; punchy action lines; keep emotional color
+- Dialogue must sound spoken; inner thoughts should not look like dialogue quotes
+- For korean_cultivation: default friend/hyung/mentor address cậu/anh/em — reserve mày/tao for true insults only; never Mày mày / Tao tao; hostile plural prefer "bọn mày" never "các mày"
 - Office titles must be Vietnamese: Manager→Quản lý, Director→Giám đốc, Deputy Manager→Phó quản lý, Section Chief→Trưởng phòng — never leave English titles
-- Avoid calques like "hỗn loạn âm thanh", "gò má lại", "mua lòng"
+- Avoid calques like "hỗn loạn âm thanh", "gò má lại", "mua lòng", "được thực hiện" when "đã luyện/đã làm" is natural
+- Keep cultivation terms Sino-Vietnamese; do not flatten Hán Việt realm/art names
 
 Output strict JSON:
 {{
@@ -94,8 +97,9 @@ def _genre_note(genre: str, ctx: StoryContext | None = None) -> str:
         "huyen_huyen": "Hán Việt vừa phải, không quá cổ",
         "western_fantasy": "hiện đại, không dùng hắn/nàng/lão cổ phong; soft natural VI",
         "korean_cultivation": (
-            "Hán Việt thuật ngữ tu luyện + văn kể Korean LN hiện đại, giọng mềm mượt; "
-            "Việt hóa chức danh văn phòng; bọn mày không các mày"
+            "Hán Việt thuật ngữ tu luyện + văn kể Korean LN hiện đại; "
+            "giọng văn khi đọc mềm, sống (không khô dịch máy); "
+            "xưng hô bạn/hyung: cậu/anh/em; mày/tao chỉ khi sỉ vả thật; bọn mày không các mày"
         ),
         "mat_the": "câu ngắn, căng thẳng",
         "do_thi": "đô thị, không Hán Việt cổ phong",
@@ -214,12 +218,22 @@ def run_polisher(
         pass
 
     try:
-        resp = requests.post(
-            f"{ollama_url.rstrip('/')}/api/chat",
-            json=payload,
-            timeout=timeout,
-        )
-        resp.raise_for_status()
+        try:
+            from ollama_context import ollama_chat_with_retry
+
+            resp = ollama_chat_with_retry(
+                f"{ollama_url.rstrip('/')}/api/chat",
+                payload,
+                timeout=timeout,
+                label=f"novel-polisher {chunk.chunk_id}",
+            )
+        except ImportError:
+            resp = requests.post(
+                f"{ollama_url.rstrip('/')}/api/chat",
+                json=payload,
+                timeout=timeout,
+            )
+            resp.raise_for_status()
         data = resp.json()
         try:
             from ollama_context import record_chat_response

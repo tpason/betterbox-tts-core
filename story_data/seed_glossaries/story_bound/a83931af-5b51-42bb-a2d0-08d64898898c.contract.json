@@ -1,0 +1,13 @@
+{
+  "story_id": "a83931af-5b51-42bb-a2d0-08d64898898c",
+  "pairs": [],
+  "glossary_notes": [
+    "LitRPG: giữ Class/Skill/Level/System/HP/MP khi là UI hoặc status panel",
+    "Voidwalker — western LitRPG; không hắn/nàng/lão/ngươi trong văn kể",
+    "Tên riêng / class name: giữ Latin; không Hán Việt hóa",
+    "Pronoun narration: anh ta / cô ta / họ — không hắn/nàng",
+    "post_dict: a83931af-5b51-42bb-a2d0-08d64898898c.post_dict.json"
+  ],
+  "forbidden_narrator": ["hắn", "nàng", "lão", "ngươi"],
+  "genre_hint": "western_fantasy"
+}

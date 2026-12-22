@@ -5,7 +5,8 @@ Tìm và xóa story trùng nhau trong DB.
 Tiêu chí trùng (theo thứ tự độ tin cậy):
   1. URL sau khi normalize (strip trailing slash, lowercase) giống nhau
      → cùng trang, chỉ khác format URL (ví dụ royalroad trailing slash)
-  2. Cùng source + cùng source_story_id (fiction ID)
+  2. --by-source-story-id: cùng source + cùng source_story_id bền vững
+     (Royal Road fiction id, …). Không dùng cho truyenfull_today.
 
 Mode --cross-source: tìm duplicate cross-source theo title normalized.
   - Group by: normalize_title(title) khi có >= 2 story từ source khác nhau
@@ -19,6 +20,9 @@ Tie-break: translated → downloaded → total rows → created_at cũ hơn.
 Usage:
   # Investigate only (không xóa gì)
   python scripts/story_pipeline/deduplicate_stories.py
+
+  # Royal Road slug-change duplicates
+  python scripts/story_pipeline/deduplicate_stories.py --source-code royalroad --by-source-story-id
 
   # Cross-source mode (khác source, cùng title)
   python scripts/story_pipeline/deduplicate_stories.py --cross-source
@@ -129,6 +133,47 @@ def find_duplicates(stories: list[dict]) -> list[list[dict]]:
     return [group for group in by_norm_url.values() if len(group) > 1]
 
 
+# Sources where source_story_id is a durable site id (not a mutable slug).
+# Keep in sync with story_db.story_pipeline_db.repository.STABLE_SOURCE_STORY_ID_CODES.
+STABLE_SOURCE_STORY_ID_CODES = frozenset(
+    {
+        "royalroad",
+        "scribblehub",
+        "skydemonorder",
+        "lightnovelpub",
+        "wetriedtls",
+        "fanqie",
+        "qidian",
+        "hostednovel",
+        "fenrirealm",
+        "jadescrolls",
+        "novelfire",
+        "fanmtl",
+    }
+)
+
+
+def find_source_story_id_duplicates(stories: list[dict]) -> list[list[dict]]:
+    """Same-source groups sharing a durable source_story_id (e.g. RR fiction id)."""
+    by_sid: dict[tuple, list[dict]] = defaultdict(list)
+    for s in stories:
+        code = s["source_code"]
+        if code not in STABLE_SOURCE_STORY_ID_CODES:
+            continue
+        sid = (s.get("source_story_id") or "").strip()
+        if not sid:
+            continue
+        by_sid[(code, sid)].append(s)
+    groups: list[list[dict]] = []
+    for (_code, sid), group in by_sid.items():
+        if len(group) < 2:
+            continue
+        for row in group:
+            row["_match_type"] = f"source_story_id={sid}"
+        groups.append(group)
+    return groups
+
+
 def find_cross_source_duplicates(stories: list[dict]) -> list[list[dict]]:
     """
     Tìm duplicate cross-source với 2 match levels:
@@ -207,6 +252,8 @@ def pick_winner(group: list[dict]) -> dict:
 
 
 def detect_reason(group: list[dict]) -> str:
+    if group and group[0].get("_match_type", "").startswith("source_story_id="):
+        return group[0]["_match_type"]
     return "same_url_normalized"
 
 
@@ -348,6 +395,14 @@ def main() -> None:
     parser.add_argument("--source-code", action="append", default=[])
     parser.add_argument("--cross-source", action="store_true",
                         help="Tìm duplicate cross-source theo title normalized (thay vì URL).")
+    parser.add_argument(
+        "--by-source-story-id",
+        action="store_true",
+        help=(
+            "Same-source groups by durable source_story_id "
+            f"(allowlist: {', '.join(sorted(STABLE_SOURCE_STORY_ID_CODES))})."
+        ),
+    )
     parser.add_argument("--delete", action="store_true")
     parser.add_argument("--yes", "-y", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -358,6 +413,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.cross_source and args.by_source_story_id:
+        parser.error("Use only one of --cross-source / --by-source-story-id")
+
     print("Fetching stories...")
     stories = fetch_all_stories(args.source_code)
     print(f"Total stories fetched: {len(stories)}")
@@ -365,6 +423,9 @@ def main() -> None:
     if args.cross_source:
         groups = find_cross_source_duplicates(stories)
         run_dedup(stories, groups, "cross-source title", args)
+    elif args.by_source_story_id:
+        groups = find_source_story_id_duplicates(stories)
+        run_dedup(stories, groups, "same_source_story_id", args)
     else:
         groups = find_duplicates(stories)
         run_dedup(stories, groups, "same_url_normalized", args)

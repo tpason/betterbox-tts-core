@@ -12,12 +12,18 @@
     "canonical_vi": "Luyện Khí",
     "kind": "realm",
     "priority": true,
-    "realm_level_format": "Luyện Khí Tầng 1 / Tầng 2 / Tầng 3 ... Tầng 9",
+    "realm_level_format": "Regressor ART: Luyện Khí Nhất Tinh … Thập Tứ Tinh (stars). Generic murim may still use Tầng — prefer Tinh for this series.",
     "wrong_translations": [
       "Luyện Khí Nhất Tầng",
-      "Nhất Tầng Luyện Khí"
+      "Nhất Tầng Luyện Khí",
+      "Luyện Khí Tầng 1",
+      "Luyện Khí Tầng 7",
+      "Tinh Khí",
+      "giai đoạn Tinh Khí",
+      "Giai Đoạn Tinh Khí",
+      "đạo sĩ Tinh Khí"
     ],
-    "policy": "Korean LN dùng số Ả Rập, KHÔNG dùng Hán Việt cho số tầng"
+    "policy": "ART: Luyện Khí dùng hệ Tinh (không Tầng N). Qi Refining ≠ Tinh Khí (精气)."
   },
   {
     "source_terms": [
@@ -1209,6 +1215,7 @@
     ],
     "canonical_vi": "Kim Đan",
     "kind": "realm",
+    "priority": true,
     "wrong_translations": [
       "Lõi Vàng",
       "Lõi Năng Lượng",
@@ -1216,9 +1223,20 @@
       "Golden Core",
       "Hạch Hình",
       "hình thành lõi",
-      "Kết Lõi"
+      "Kết Lõi",
+      "luyện khôi hình",
+      "khôi hình",
+      "tu sĩ luyện khôi hình",
+      "luyện hình cốt",
+      "hình cốt",
+      "hóa cốt",
+      "Cốt Hành",
+      "Cốt Khí",
+      "tu sĩ hóa cốt",
+      "đạo sĩ luyện hình cốt",
+      "tu sĩ Cốt Hành"
     ],
-    "meaning": "Core Formation / Kim Đan — không dịch nghĩa Hạch Hình / Lõi Vàng"
+    "meaning": "Core Formation / Kim Đan — không Cốt Hành/hóa cốt/hình cốt/khôi hình."
   },
   {
     "source_terms": [
@@ -1903,6 +1921,40 @@
   },
   {
     "source_terms": [
+      "spiritual quality",
+      "Spiritual Quality",
+      "灵性"
+    ],
+    "canonical_vi": "linh tính",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "chất thần",
+      "chất thần linh",
+      "thần chất",
+      "chất lượng tâm linh"
+    ],
+    "meaning": "spiritual quality (灵性) → linh tính. Không 'chất thần'. Gần Linh Căn nhưng không đồng nghĩa tuyệt đối."
+  },
+  {
+    "source_terms": [
+      "destiny set by the heavens",
+      "Heavenly Fate",
+      "heaven-ordained fate",
+      "天命"
+    ],
+    "canonical_vi": "thiên mệnh",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "mệnh số trời định",
+      "số phận trời định",
+      "định mệnh của trời"
+    ],
+    "meaning": "destiny set by the heavens / 天命 → thiên mệnh."
+  },
+  {
+    "source_terms": [
       "Inner Demon",
       "Heart Demon",
       "心魔"
@@ -2192,12 +2244,18 @@
     "wrong_translations": [
       "Cắt Mạch Kiếm Pháp",
       "Kiếm Pháp Cắt Mạch",
-      "Phương Pháp Đao Cắt Mạch"
+      "Phương Pháp Đao Cắt Mạch",
+      "Phương Pháp Dao Mạch",
+      "Công Pháp Dao Mạch",
+      "Công Pháp Dao Mạch Hủy",
+      "Phá Mạch Kiếm Pháp",
+      "Thuật Kiếm Phá Mạch",
+      "Phương Pháp Dao Mổ"
     ],
     "variants": [
       "Đoạn Mạch"
     ],
-    "meaning": "Severing Vein Saber → Đoạn Mạch Đao Pháp (Hán Việt). Không dịch nghĩa cắt mạch."
+    "meaning": "Severing Vein Saber → Đoạn Mạch Đao Pháp (Hán Việt). Không dịch nghĩa cắt mạch; không nhầm Dao/刀 với mạch."
   },
   {
     "source_terms": [
@@ -2217,9 +2275,16 @@
       "Ký ức về việc vượt qua tu luyện và kiệt sức võ công",
       "chép về việc vượt qua tu luyện và cạn kiệt võ thuật",
       "Kỷ Lục Vượt Qua Tu Đạo",
-      "Kinh thư Bước qua Tu luyện và Hết sức Võ thuật"
+      "Kinh thư Bước qua Tu luyện và Hết sức Võ thuật",
+      "Ký Ức Tu Tiên và Hết Sức Võ Công",
+      "Ký Ức Tu Tiên và Hết Sức Võ Thuật",
+      "Ký Ức Tu Tiên và Hết Hồn Võ Pháp",
+      "Ký Ức Tu Tiên và Hết Môn Võ Thuật",
+      "Ký Ức Tu Tiên",
+      "Hết Sức Võ Công",
+      "Hết Sức Võ Thuật"
     ],
-    "meaning": "越修窮武錄 → Việt Tu Cùng Võ Lục. Không dịch nghĩa từng chữ."
+    "meaning": "越修窮武錄 → Việt Tu Cùng Võ Lục. Exhausting=穷=Cùng, không 'hết sức'."
   },
   {
     "source_terms": [
@@ -2271,9 +2336,11 @@
       "Khí Xây",
       "Xây Dựng Khí",
       "Công Pháp Khí Xây",
-      "Tinh Khí khí Xây"
+      "Tinh Khí khí Xây",
+      "Khí Xưởng",
+      "tu sĩ Khí Xưởng"
     ],
-    "meaning": "Qi Building / 筑基 → Trúc Cơ. Không dịch nghĩa Xây Dựng Khí."
+    "meaning": "Qi Building / 筑基 → Trúc Cơ. Không Khí Xưởng / Xây Dựng Khí."
   },
   {
     "source_terms": [
@@ -2303,12 +2370,16 @@
       "Vượt Qua Đỉnh",
       "Bước Vượt Núi",
       "vượt qua đỉnh núi",
+      "Bước Mạo Núi",
+      "Bước Qua Đỉnh",
+      "Bước Qua Núi Thật",
+      "Bước Núi Thần",
       "Yue Yue"
     ],
     "variants": [
       "Việt Nhạc Bộ"
     ],
-    "meaning": "越岳 → Việt Nhạc (form đầu Đoạn Sơn). Không dịch nghĩa Vượt Núi."
+    "meaning": "越岳 → Việt Nhạc / Việt Nhạc Bộ. Không dịch nghĩa Vượt/Mạo Núi."
   },
   {
     "source_terms": [
@@ -2406,6 +2477,36 @@
       "Thiên Ma Cực"
     ],
     "meaning": "Extreme Heavenly Demon → Cực Thiên Ma (không đảo Thiên Ma Cực)."
+  },
+  {
+    "source_terms": [
+      "Extreme Monster"
+    ],
+    "canonical_vi": "Cực Hạn Quái",
+    "kind": "title",
+    "priority": true,
+    "wrong_translations": [
+      "quái vật cực hạn",
+      "Quái vật cực hạn"
+    ],
+    "meaning": "Extreme Monster → Cực Hạn Quái (biệt hiệu). Không đảo Quái vật cực hạn."
+  },
+  {
+    "source_terms": [
+      "celestial clan",
+      "celestial clan of cultivators"
+    ],
+    "canonical_vi": "tiên tộc",
+    "kind": "faction",
+    "priority": true,
+    "wrong_translations": [
+      "gia tộc thiên sứ",
+      "thiên sứ"
+    ],
+    "variants": [
+      "gia tộc tiên nhân"
+    ],
+    "meaning": "celestial clan → tiên tộc. thiên sứ = angel/messenger — sai."
   },
   {
     "source_terms": [
@@ -2508,9 +2609,203 @@
     "priority": true,
     "wrong_translations": [
       "Tiếng Vang Thung Lũng",
-      "Tiếng Vang Thung"
+      "Tiếng Vang Thung",
+      "Thung Lũng Vang Dội",
+      "Hưởng Cốc Vù"
     ],
     "meaning": "Echoing Valley → Hưởng Cốc (chiêu Đoạn Sơn)."
+  },
+  {
+    "source_terms": [
+      "Flowing Ridge",
+      "流陵",
+      "流陵"
+    ],
+    "canonical_vi": "Lưu Lăng",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Sườn Núi Chảy",
+      "Lưng Núi Chảy",
+      "Ridge Chảy"
+    ],
+    "meaning": "流陵 → Lưu Lăng (chiêu Đoạn Sơn)."
+  },
+  {
+    "source_terms": [
+      "Bouldered Cliff",
+      "塊巖"
+    ],
+    "canonical_vi": "Khối Nham",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Vách Đá Khối",
+      "Cliff Đá"
+    ],
+    "meaning": "塊巖 → Khối Nham (chiêu Đoạn Sơn)."
+  },
+  {
+    "source_terms": [
+      "Strange Stone",
+      "奇石"
+    ],
+    "canonical_vi": "Kỳ Thạch",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Đá Lạ",
+      "Viên Đá Kỳ"
+    ],
+    "meaning": "奇石 → Kỳ Thạch (chiêu Đoạn Sơn)."
+  },
+  {
+    "source_terms": [
+      "Landscape Painting",
+      "山水畵",
+      "山水畫"
+    ],
+    "canonical_vi": "Sơn Thủy Họa",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Biến Hóa Núi Rừng",
+      "Tranh Sơn Thủy",
+      "Vẽ Cảnh Núi"
+    ],
+    "meaning": "山水畵 → Sơn Thủy Họa (chiêu Đoạn Sơn). Không lẫn Lăng Cốc Chi Biến."
+  },
+  {
+    "source_terms": [
+      "Mountain Echoes, Valley Responds",
+      "Mountain Echoes, Valley Respond",
+      "山鳴谷應"
+    ],
+    "canonical_vi": "Sơn Minh Cốc Ứng",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Vang Sơn, Đáp Thung",
+      "Vang Sơn Đáp Thung"
+    ],
+    "meaning": "山鳴谷應 → Sơn Minh Cốc Ứng."
+  },
+  {
+    "source_terms": [
+      "Mountain Wind"
+    ],
+    "canonical_vi": "Sơn Phong",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Gió Núi"
+    ],
+    "meaning": "Mountain Wind → Sơn Phong (chiêu Đoạn Mạch Đao Pháp)."
+  },
+  {
+    "source_terms": [
+      "Mountain Scream"
+    ],
+    "canonical_vi": "Sơn Khiếu",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Tiếng Gào Thanh Sơn",
+      "Tiếng hét núi"
+    ],
+    "meaning": "Mountain Scream → Sơn Khiếu (chiêu Đoạn Mạch)."
+  },
+  {
+    "source_terms": [
+      "Dragon's Mound",
+      "Dragons Mound",
+      "Dragon Mound"
+    ],
+    "canonical_vi": "Long Khâu",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Núi Rồng",
+      "Gò Rồng",
+      "Mound Rồng"
+    ],
+    "meaning": "Dragon's Mound → Long Khâu (龍丘; gò/đồi rồng — không dịch Núi Rồng)."
+  },
+  {
+    "source_terms": [
+      "Grand White"
+    ],
+    "canonical_vi": "Thái Bạch",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Trắng Lớn",
+      "Đại Bạch"
+    ],
+    "meaning": "Grand White → Thái Bạch (chiêu Đoạn Mạch)."
+  },
+  {
+    "source_terms": [
+      "Nine Mountains, Eight Seas",
+      "Nine Mountains Eight Seas",
+      "九山八海"
+    ],
+    "canonical_vi": "Cửu Sơn Bát Hải",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Chín Núi Tám Biển",
+      "Chín Núi, Tám Biển"
+    ],
+    "meaning": "Nine Mountains, Eight Seas (九山八海) → Cửu Sơn Bát Hải (thức 20 Đoạn Sơn)."
+  },
+  {
+    "source_terms": [
+      "first-rate",
+      "First-rate",
+      "first rate",
+      "一流"
+    ],
+    "canonical_vi": "nhất lưu",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "vị trí hàng đầu"
+    ],
+    "variants": [
+      "bậc nhất lưu",
+      "võ giả nhất lưu"
+    ],
+    "meaning": "first-rate (一流) martial stage → nhất lưu. KHÔNG dịch 'vị trí hàng đầu'. Không map mọi 'hàng đầu' (bác sĩ/quan lại)."
+  },
+  {
+    "source_terms": [
+      "second-rate",
+      "Second-rate",
+      "二流"
+    ],
+    "canonical_vi": "nhị lưu",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "hạng nhì",
+      "hạng hai"
+    ],
+    "meaning": "second-rate (二流) → nhị lưu."
+  },
+  {
+    "source_terms": [
+      "third-rate",
+      "Third-rate",
+      "三流"
+    ],
+    "canonical_vi": "tam lưu",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "hạng ba"
+    ],
+    "meaning": "third-rate (三流) → tam lưu."
   },
   {
     "source_terms": [
@@ -2621,12 +2916,17 @@
       "Five Energies",
       "Năm Khí Hội Nguyên",
       "Năm Khí về Nguyên",
-      "Hội Nguyên Năm Khí"
+      "Hội Nguyên Năm Khí",
+      "Ngũ Năng",
+      "thế giới Ngũ Năng",
+      "thế giới Ngũ Khí Triều Nguyên",
+      "thế giới Ngũ Khí Hướng Nguyên"
     ],
     "variants": [
-      "Ngũ Khí"
+      "Ngũ Khí",
+      "cảnh giới Ngũ Khí Hướng Nguyên"
     ],
-    "meaning": "五气朝元 → Ngũ Khí Hướng Nguyên."
+    "meaning": "五气朝元 → Ngũ Khí Hướng Nguyên. Realm = cảnh giới, không 'thế giới'."
   },
   {
     "source_terms": [
@@ -2666,9 +2966,27 @@
     "priority": true,
     "wrong_translations": [
       "Khí Gang",
-      "Gang Qi"
+      "Gang Qi",
+      "Gang Khí",
+      "Gang linh khí",
+      "Gang Linh Khí"
     ],
-    "meaning": "罡气 → Cương Khí. Không Latin Gang."
+    "meaning": "罡气 → Cương Khí. Không Latin Gang / Gang linh khí."
+  },
+  {
+    "source_terms": [
+      "Sword Gang",
+      "剑罡"
+    ],
+    "canonical_vi": "Kiếm Cương",
+    "kind": "term",
+    "priority": true,
+    "wrong_translations": [
+      "Gang Tiếu",
+      "Kiếm Gang Tiếu",
+      "kiếm Gang Tiếu"
+    ],
+    "meaning": "Sword Gang / 剑罡 → Kiếm Cương."
   },
   {
     "source_terms": [
@@ -2940,5 +3258,287 @@
       "Chim núi"
     ],
     "meaning": "Mountain Bird move → Sơn Điểu. Không dịch nghĩa Chim Núi."
+  },
+  {
+    "source_terms": [
+      "Cliff Edge"
+    ],
+    "canonical_vi": "Nhai Phong",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Cạnh Vách",
+      "Mé Vách"
+    ],
+    "meaning": "Cliff Edge → Nhai Phong."
+  },
+  {
+    "source_terms": [
+      "Mountain Echo"
+    ],
+    "canonical_vi": "Sơn Hưởng",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Tiếng Vọng Núi"
+    ],
+    "meaning": "Mountain Echo → Sơn Hưởng."
+  },
+  {
+    "source_terms": [
+      "Mountain Opening"
+    ],
+    "canonical_vi": "Sơn Khai",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Mở Núi"
+    ],
+    "meaning": "Mountain Opening → Sơn Khai."
+  },
+  {
+    "source_terms": [
+      "Mountain Sound"
+    ],
+    "canonical_vi": "Sơn Âm",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Âm Thanh Núi"
+    ],
+    "meaning": "Mountain Sound → Sơn Âm."
+  },
+  {
+    "source_terms": [
+      "Mountain Force"
+    ],
+    "canonical_vi": "Sơn Lực",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Lực Núi"
+    ],
+    "meaning": "Mountain Force → Sơn Lực."
+  },
+  {
+    "source_terms": [
+      "Mountain Spirit"
+    ],
+    "canonical_vi": "Sơn Linh",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Linh Hồn Núi"
+    ],
+    "meaning": "Mountain Spirit → Sơn Linh."
+  },
+  {
+    "source_terms": [
+      "Mountain Unfolding"
+    ],
+    "canonical_vi": "Sơn Triển",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Mở Rộng Núi"
+    ],
+    "meaning": "Mountain Unfolding → Sơn Triển."
+  },
+  {
+    "source_terms": [
+      "Endless Mountains Beyond Mountains",
+      "山外有山"
+    ],
+    "canonical_vi": "Sơn Ngoại Hữu Sơn",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Núi Ngoài Còn Núi"
+    ],
+    "meaning": "山外有山 → Sơn Ngoại Hữu Sơn."
+  },
+  {
+    "source_terms": [
+      "Seven Lights Emerging from the Peak"
+    ],
+    "canonical_vi": "Thất Quang Xuất Phong",
+    "kind": "technique",
+    "priority": true,
+    "wrong_translations": [
+      "Bảy Ánh Sáng Xuất Hiện Từ Đỉnh",
+      "Chín Ánh Sáng Nổi Trên Núi"
+    ],
+    "meaning": "Seven Lights Emerging from the Peak → Thất Quang Xuất Phong (EN biến thể; 12 lights → Thập Nhị Quang Nhật Xuất Phong)."
+  },
+  {
+    "source_terms": [
+      "Qi Gathering",
+      "Gathering Qi",
+      "聚气",
+      "단수"
+    ],
+    "canonical_vi": "Tụ Khí",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Thu Thập Khí",
+      "Tụ tập khí",
+      "Qi Gathering"
+    ],
+    "meaning": "Pre–Luyện Khí rung — DocLN tiểu cảnh giới. Không dịch Gather Qi word-by-word."
+  },
+  {
+    "source_terms": [
+      "Heavenly Being",
+      "Heaven Person",
+      "天人",
+      "천인"
+    ],
+    "canonical_vi": "Thiên Nhân",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Người Trời",
+      "Thiên Thể",
+      "Heavenly Being"
+    ],
+    "meaning": "天人 — cảnh giới sau Nguyên Anh trong ART (DocLN ladder)."
+  },
+  {
+    "source_terms": [
+      "Manifestation",
+      "Phenomena",
+      "현화",
+      "顯化"
+    ],
+    "canonical_vi": "Hiển Hóa",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Biểu Hiện",
+      "Hiện Tượng",
+      "Manifestation"
+    ],
+    "meaning": "顯化 — võ đạo sau Đăng Phong Tạo Cực (Sơ…Thất Giai Hiển Hóa)."
+  },
+  {
+    "source_terms": [
+      "Heavenly Tribulation",
+      "Tribulation",
+      "천겁",
+      "天劫"
+    ],
+    "canonical_vi": "Thiên Kiếp",
+    "kind": "other",
+    "priority": true,
+    "wrong_translations": [
+      "Thảm họa trời",
+      "kiếp nạn trời",
+      "Heavenly Tribulation"
+    ],
+    "meaning": "天劫 → Thiên Kiếp."
+  },
+  {
+    "source_terms": [
+      "Entering Nirvana",
+      "Nirvana Entrance",
+      "入涅"
+    ],
+    "canonical_vi": "Nhập Niết",
+    "kind": "realm",
+    "wrong_translations": [
+      "Vào Niết Bàn",
+      "Entering Nirvana"
+    ],
+    "meaning": "Late immortal ladder (DocLN)."
+  },
+  {
+    "source_terms": [
+      "Star Shattering",
+      "Shattering Stars",
+      "碎星"
+    ],
+    "canonical_vi": "Toái Tinh",
+    "kind": "realm",
+    "wrong_translations": [
+      "Vỡ Sao",
+      "Star Shattering"
+    ],
+    "meaning": "碎星 → Toái Tinh."
+  },
+  {
+    "source_terms": [
+      "Peak Realm",
+      "Pinnacle",
+      "절정",
+      "絕頂"
+    ],
+    "canonical_vi": "Tuyệt Đỉnh",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Cực Đỉnh",
+      "đỉnh cao võ",
+      "Pinnacle"
+    ],
+    "meaning": "絕頂 — võ đạo trước Tam Hoa (DocLN martial ladder)."
+  },
+  {
+    "source_terms": [
+      "Climbing the Peak to the Extreme",
+      "Ascend the Peak",
+      "등봉조극",
+      "登峰造極"
+    ],
+    "canonical_vi": "Đăng Phong Tạo Cực",
+    "kind": "realm",
+    "priority": true,
+    "wrong_translations": [
+      "Đăng Phong造极",
+      "leo đỉnh tạo cực"
+    ],
+    "meaning": "登峰造極 — đỉnh võ trước Hiển Hóa (Kim Young-hoon path)."
+  },
+  {
+    "source_terms": [
+      "Integration",
+      "合体",
+      "합체"
+    ],
+    "canonical_vi": "Hợp Thể",
+    "kind": "realm",
+    "wrong_translations": [
+      "Hợp Nhất Thân",
+      "Integration"
+    ],
+    "meaning": "合体 — late immortal ladder."
+  },
+  {
+    "source_terms": [
+      "Upper Immortal",
+      "上仙"
+    ],
+    "canonical_vi": "Thượng Tiên",
+    "kind": "realm",
+    "wrong_translations": [
+      "Tiên Cấp Cao",
+      "Upper Immortal"
+    ],
+    "meaning": "上仙 — sau Thi Giải Tiên."
+  },
+  {
+    "source_terms": [
+      "Immortal Lord",
+      "仙君",
+      "天君"
+    ],
+    "canonical_vi": "Tiên Quân",
+    "kind": "realm",
+    "wrong_translations": [
+      "Chúa Tiên",
+      "Immortal Lord"
+    ],
+    "variants": ["Thiên Quân"],
+    "meaning": "仙君/天君."
   }
 ]

@@ -1,0 +1,11 @@
+{
+  "story_id": "be8ac5f8-302f-4400-8bbb-24bbc2b63600",
+  "pairs": [],
+  "glossary_notes": [
+    "LitRPG / archmage second life — western fantasy register",
+    "Giữ Class/Skill/Level/System/HP/MP khi là UI",
+    "Tên riêng Latin; không Hán Việt hóa; không hắn/nàng/lão/ngươi trong văn kể"
+  ],
+  "forbidden_narrator": ["hắn", "nàng", "lão", "ngươi"],
+  "genre_hint": "western_fantasy"
+}

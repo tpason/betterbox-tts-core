@@ -1,0 +1,10 @@
+{
+  "story_id": "f4b929ce-67cc-42c2-b9bf-dfeaf43a46a5",
+  "pairs": [],
+  "glossary_notes": [
+    "The Omnimancer — LitRPG western; giữ Class/Skill/System UI loanwords",
+    "Không hắn/nàng/lão/ngươi trong văn kể"
+  ],
+  "forbidden_narrator": ["hắn", "nàng", "lão", "ngươi"],
+  "genre_hint": "western_fantasy"
+}

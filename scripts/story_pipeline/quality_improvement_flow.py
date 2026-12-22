@@ -88,6 +88,7 @@ def _korean_office_register_rules(genre: str) -> list[str]:
     return [
         "Cảnh văn phòng/công ty hiện đại: không dùng ngươi/mi; thoại dùng tôi/cậu/anh theo quan hệ.",
         "Không dùng 'bạn' trong lời thoại trừ khi quan hệ thân thiết rõ ràng.",
+        "mày/tao chỉ giữ khi sỉ vả/côn đồ thật; hyung/mentor–học trò dùng cậu/anh/em/tôi/ta; xin lỗi → tôi.",
     ]
 
 

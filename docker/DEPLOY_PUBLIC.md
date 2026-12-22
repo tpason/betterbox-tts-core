@@ -34,13 +34,16 @@ docker compose -f docker-compose.public.yml --env-file .env.public logs -f story
 docker compose -f docker-compose.public.yml --env-file .env.public logs -f story-discovery
 ```
 
-- Crawl: raw chapters only (`CRAWLER_NO_ENQUEUE_POLISH=1`), **HTTP Vietnamese** (`CRAWLER_SOURCES=truyenfull_today,truyenyy,sttruyen,truyenhoangdung,truyenup`, `CRAWLER_PREFER_VI=1`, `CRAWLER_WORKERS=2`)
-- **Blocked on VPS datacenter IP:** DocLN / Wattpad VN / Hako / TruyenChuHay — crawl those on local then `sync_public_reconcile`
-- Discovery: catalog upsert once/day (`DISCOVERY_INTERVAL_SECONDS=86400`), source `truyenfull_today` (discoverable + reachable; no Playwright)
+- Crawl: raw chapters only (`CRAWLER_NO_ENQUEUE_POLISH=1`). Allowlist reachable HTTP sources (see `.env.public.example`): truyenfull + royalroad + fanmtl/freewebnovel/lightnovelpub/jadescrolls/sttruyen. `CRAWLER_WORKERS=4`, interval ~180s, `CRAWLER_ONLY_INCOMPLETE=0` to recheck completed for new chapters.
+- Scale crawlers (solo / low reader load):  
+  `docker compose -f docker-compose.public.yml --env-file .env.public --profile crawl up -d --scale story-crawler=2`
+- **Blocked on VPS datacenter IP:** DocLN / Wattpad VN / Hako / TruyenChuHay — crawl on local against the **shared VPS DB** (SSH tunnel). See [SYNC_PUBLIC.md](SYNC_PUBLIC.md) § Hybrid crawl.
+- Postgres publishes **loopback only** (`127.0.0.1:5432`) for that tunnel — never `0.0.0.0`. After compose change: `docker compose -f docker-compose.public.yml --env-file .env.public up -d postgres`
+- Discovery: every 6h (`DISCOVERY_INTERVAL_SECONDS=21600`), sources `truyenfull_today,royalroad,fanmtl` (HTTP only; no Playwright)
 - Do **not** enable Playwright sources (`skydemonorder`, `qidian`) on ~4GB VPS
 - Env lists may use commas; scheduler scripts normalize commas → spaces for argparse
 - Realtime: reader runs `start:ws`; crawler/discovery POST `READER_REALTIME_URL` + token on new chapters
-- Polish stays on local GPU/Ollama; nightly cron `pull-content` → `pull-reader` → `push-content`
+- Polish stays on local GPU/Ollama (can also use tunnel + shared DB). Dump sync remains optional for backup / dual-DB polish workflows.
 
 ```bash
 # Smoke WS + broadcast (on VPS)

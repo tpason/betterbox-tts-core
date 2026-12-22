@@ -52,6 +52,11 @@ SOURCES = {
         "base_url": "https://ln.hako.vn",
         "language": "vi",
     },
+    "docln": {
+        "name": "DocLN",
+        "base_url": "https://docln.net",
+        "language": "vi",
+    },
     "naver_series": {
         "name": "Naver Series",
         "base_url": "https://series.naver.com",
@@ -97,6 +102,23 @@ DEFAULT_HAKO_URLS = [
     # to non-browser requests in this environment. Pass --hako-urls explicitly if a working list
     # URL becomes available again.
 ]
+
+DEFAULT_DOCLN_URLS = [
+    # AI / group translations board (paginated; use --pages 0 for all pages).
+    "https://docln.net/ai-dich",
+    # Translated light-novel lists (DocLN / Cổng Light Novel).
+    "https://docln.net/danh-sach?truyendich=1&sapxep=topthang",
+    "https://docln.net/danh-sach?truyendich=1&sapxep=topxuyen",
+    "https://docln.net/danh-sach?truyendich=1&sapxep=topna",
+    "https://docln.net/danh-sach?truyendich=1",
+    "https://docln.net/",
+]
+
+# Story catalog hrefs on DocLN (chapter links contain /c\d+ and are skipped).
+_DOCLN_STORY_HREF = re.compile(
+    r"^/(?:truyen|ai-dich|sang-tac)/[^/]+/?$",
+    flags=re.IGNORECASE,
+)
 
 DEFAULT_TRUYENFULL_TODAY_URLS = [
     "https://truyenfull.live/danh-sach/truyen-hot/",
@@ -430,12 +452,27 @@ def parse_int(value: str) -> int:
 
 
 def stable_source_story_id(url: str) -> str:
+    """Stable per-source story id for upsert/dedup.
+
+    Royal Road (and similar) change the title slug when the author renames the
+    fiction; the numeric ``/fiction/<id>/`` segment is the durable identity.
+    Prefer that over the last path segment so discovery does not insert a new
+    row on every slug change.
+    """
     parsed = urlparse(url)
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))
     for key in ("bookId", "productNo", "novelId"):
         if query.get(key):
             return query[key]
     path = parsed.path.rstrip("/")
+    # /fiction/12345/slug → 12345 (royalroad, scribblehub-style)
+    fiction = re.search(r"/fiction/(\d+)", path)
+    if fiction:
+        return fiction.group(1)
+    # /series/12345/... or /novel/12345/... when first segment after keyword is numeric
+    numeric = re.search(r"/(?:series|novel|book)/(\d+)(?:/|$)", path)
+    if numeric:
+        return numeric.group(1)
     return path.rsplit("/", 1)[-1] or url
 
 
@@ -669,12 +706,34 @@ def fetch_html(url: str, timeout: int, retries: int, retry_sleep: float) -> str:
         except requests.RequestException as exc:
             last_error = exc
             if attempt < retries:
-                print(f"[WARN] discovery fetch retry {attempt}/{retries}: {url} | {exc}")
-                time.sleep(retry_sleep)
+                sleep_for = retry_sleep * attempt
+                resp = getattr(exc, "response", None)
+                if resp is not None and resp.status_code == 429:
+                    # DocLN rate-limits aggressive pagination; backoff hard.
+                    retry_after = resp.headers.get("Retry-After")
+                    try:
+                        sleep_for = max(sleep_for, float(retry_after)) if retry_after else max(sleep_for, 20.0 * attempt)
+                    except ValueError:
+                        sleep_for = max(sleep_for, 20.0 * attempt)
+                print(
+                    f"[WARN] discovery fetch retry {attempt}/{retries} "
+                    f"in {sleep_for:.1f}s: {url} | {exc}"
+                )
+                time.sleep(sleep_for)
     raise RuntimeError(f"Không fetch được discovery URL sau {retries} lần: {url} | {last_error}") from last_error
 
 
-def is_not_found_error(exc: requests.RequestException) -> bool:
+def is_rate_limit_error(exc: Exception) -> bool:
+    if isinstance(exc, RuntimeError) and exc.__cause__ is not None:
+        return is_rate_limit_error(exc.__cause__)
+    if isinstance(exc, HTTPError) and exc.response is not None:
+        return exc.response.status_code == 429
+    return "429" in str(exc)
+
+
+def is_not_found_error(exc: Exception) -> bool:
+    if isinstance(exc, RuntimeError) and exc.__cause__ is not None:
+        return is_not_found_error(exc.__cause__)
     return isinstance(exc, HTTPError) and exc.response is not None and exc.response.status_code == 404
 
 
@@ -1110,6 +1169,14 @@ def discover_truyenfull_today(
     return candidates
 
 
+def is_truyenfull_soft_search_page(title: str, story_url: str = "") -> bool:
+    """TruyenFull soft-404: missing story URL still 200s as a keyword-search page."""
+    path = urlparse(story_url).path if story_url else ""
+    if "/tim-kiem/" in path:
+        return True
+    return clean_text(title).casefold().startswith("tìm truyện với từ khoá")
+
+
 def discover_truyenfull_today_story_urls(
     story_urls: list[str],
     timeout: int,
@@ -1132,6 +1199,12 @@ def discover_truyenfull_today_story_urls(
         title_node = soup.select_one("h1, .truyen-title, .title")
         title = clean_text(title_node.get_text(" ", strip=True)) if title_node else Path(urlparse(story_url).path).name
         if not title:
+            continue
+        if is_truyenfull_soft_search_page(title, story_url):
+            print(
+                f"[SKIP] truyenfull_today soft-search page (not a story): {story_url} | title={title!r}",
+                flush=True,
+            )
             continue
 
         author = ""
@@ -1257,6 +1330,163 @@ def discover_hako(
             if page_count == 0:
                 print(f"[INFO] hako parsed 0 stories, stop list: {page_url}")
                 break
+    return candidates
+
+
+def _docln_story_path(href: str) -> str | None:
+    """Return path if href is a DocLN story catalog link (not a chapter)."""
+    path = urlparse(href).path.rstrip("/")
+    if not path:
+        return None
+    # Normalize to leading-slash form for the regex.
+    check = path if path.startswith("/") else f"/{path}"
+    if re.search(r"/c\d+", check, flags=re.IGNORECASE):
+        return None
+    if not _DOCLN_STORY_HREF.match(check):
+        return None
+    return check
+
+
+def discover_docln(
+    list_urls: list[str],
+    timeout: int,
+    pages: int,
+    retries: int,
+    retry_sleep: float,
+) -> list[StoryCandidate]:
+    """Discover DocLN series from danh-sach / ai-dich / homepage boards.
+
+    ``pages <= 0`` means paginate until a page yields zero story links.
+    Deduplicates by story URL within each list URL.
+    """
+    candidates: list[StoryCandidate] = []
+    unavailable_hosts: set[str] = set()
+    max_pages = pages if pages > 0 else 10_000
+    # DocLN 429s quickly under sub-~5s pagination; floor page delay.
+    page_delay = max(float(retry_sleep), 5.0)
+    for list_url in list_urls:
+        host = urlparse(list_url).netloc.lower()
+        if host in unavailable_hosts:
+            print(f"[SKIP] docln host unavailable in this run: {list_url}")
+            continue
+        rank_position = 0
+        seen: set[str] = set()
+        list_path = (urlparse(list_url).path or "").rstrip("/").lower()
+        is_ai_dich_list = list_path.endswith("/ai-dich") or "/ai-dich" == list_path
+        page = 1
+        rate_limit_streak = 0
+        while page <= max_pages:
+            page_url = add_query_page(list_url, page)
+            try:
+                soup = BeautifulSoup(fetch_html(page_url, timeout, retries, retry_sleep), "html.parser")
+            except Exception as exc:
+                if page > 1 and is_not_found_error(exc):
+                    print(f"[INFO] stop docln pagination at page {page}: {page_url}")
+                    break
+                if is_rate_limit_error(exc):
+                    rate_limit_streak += 1
+                    if rate_limit_streak > 8:
+                        print(
+                            f"[WARN] stop docln list after repeated 429s at page {page}: {list_url}",
+                            flush=True,
+                        )
+                        break
+                    backoff = min(180.0, 25.0 * rate_limit_streak)
+                    print(
+                        f"[WARN] docln 429 on page {page}; sleep {backoff:.0f}s then retry same page "
+                        f"(streak={rate_limit_streak})",
+                        flush=True,
+                    )
+                    time.sleep(backoff)
+                    continue
+                print(f"[WARN] skip docln {page_url}: {exc}")
+                if is_source_unavailable_error(exc):
+                    unavailable_hosts.add(host)
+                    print(f"[WARN] stop docln list because host looks unavailable: {list_url}")
+                    break
+                # Non-rate failure: advance so we don't spin forever on one bad page.
+                page += 1
+                continue
+            rate_limit_streak = 0
+            page_count = 0
+            for link in soup.select(
+                "a[href*='/truyen/'], a[href*='/ai-dich/'], a[href*='/sang-tac/']"
+            ):
+                href = link.get("href") or ""
+                story_path = _docln_story_path(href)
+                if not story_path:
+                    continue
+                story_url = urljoin(page_url, story_path).split("#", 1)[0].rstrip("/")
+                if story_url in seen:
+                    continue
+                # Cover-only anchors often have empty text — fall back to URL slug.
+                title = clean_text(link.get("title") or link.get_text(" ", strip=True))
+                if not title or len(title) < 3 or re.fullmatch(r"\d+", title):
+                    slug_tail = story_path.rsplit("/", 1)[-1]
+                    slug_tail = re.sub(r"^\d+-", "", slug_tail)
+                    title = clean_text(slug_tail.replace("-", " ")) or slug_tail
+                if not title or len(title) < 3 or re.fullmatch(r"\d+", title):
+                    continue
+                seen.add(story_url)
+                container = link.find_parent(["article", "div", "li", "section", "tr"])
+                block_text = clean_text(container.get_text(" ", strip=True)) if container else title
+                tags = [
+                    clean_text(tag.get_text(" ", strip=True))
+                    for tag in (
+                        container.select(
+                            "a[href*='/the-loai/'], .tag, .series-tag, .genre-item, .series-gernes a"
+                        )
+                        if container
+                        else []
+                    )
+                    if clean_text(tag.get_text(" ", strip=True))
+                ]
+                cover_node = container.select_one("img") if container else None
+                cover_image_url = ""
+                if cover_node:
+                    cover_image_url = (
+                        cover_node.get("data-src")
+                        or cover_node.get("data-original")
+                        or cover_node.get("src")
+                        or ""
+                    )
+                    cover_image_url = urljoin(page_url, cover_image_url) if cover_image_url else ""
+                chapter_match = re.search(
+                    r"(?:chương|chuong|chapter|chap)\s*[:：]?\s*([\d.,]+)",
+                    block_text,
+                    flags=re.IGNORECASE,
+                )
+                total_chapters = parse_int(chapter_match.group(1)) if chapter_match else 0
+                rank_position += 1
+                page_count += 1
+                board_tags = ["docln", "ai_dich" if (is_ai_dich_list or "/ai-dich/" in story_path) else "truyen_dich"]
+                candidates.append(
+                    StoryCandidate(
+                        source_code="docln",
+                        source_url=story_url,
+                        title=title,
+                        category=", ".join(dict.fromkeys(tags)),
+                        description=block_text[:500],
+                        cover_image_url=cover_image_url,
+                        rank_name=Path(urlparse(list_url).path).name or "danh-sach",
+                        rank_position=rank_position,
+                        total_chapters=total_chapters,
+                        language="vi",
+                        discovered_from=page_url,
+                        tags=list(dict.fromkeys(tags + board_tags)),
+                    )
+                )
+            print(
+                f"[INFO] docln page {page}: +{page_count} stories "
+                f"(run total={len(candidates)}) {page_url}",
+                flush=True,
+            )
+            if page_count == 0:
+                print(f"[INFO] docln parsed 0 stories, stop list: {page_url}")
+                break
+            page += 1
+            if page <= max_pages:
+                time.sleep(page_delay)
     return candidates
 
 
@@ -1412,6 +1642,10 @@ def discover_royalroad(
                     continue
                 title = clean_text(link.get_text(" ", strip=True))
                 if not title or len(title) < 3:
+                    continue
+                if title.casefold() in {"null", "undefined", "n/a"}:
+                    continue
+                if re.search(r"/fiction/\d+/null/?$", story_url, flags=re.IGNORECASE):
                     continue
                 seen.add(story_url)
 
@@ -1793,7 +2027,8 @@ def upsert_candidates(candidates: Iterable[StoryCandidate]) -> tuple[int, int]:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Discover truyện hot từ Qidian/Hako/Wattpad VN/TruyenFull Today/Naver Series/Royal Road/Sky Demon Order/FanMTL, lọc genre/content, "
+            "Discover truyện hot từ Qidian/Hako/DocLN/Wattpad VN/TruyenFull Today/"
+            "Naver Series/Royal Road/Sky Demon Order/FanMTL, lọc genre/content, "
             "rồi ghi candidate vào story_data/discovery và bảng stories."
         )
     )
@@ -1862,6 +2097,7 @@ def main() -> None:
         default=DEFAULT_TRUYENFULL_TODAY_CLASSIC_STORY_URLS,
     )
     parser.add_argument("--hako-urls", nargs="*", default=DEFAULT_HAKO_URLS)
+    parser.add_argument("--docln-urls", nargs="*", default=DEFAULT_DOCLN_URLS)
     parser.add_argument("--naver-series-urls", nargs="*", default=DEFAULT_NAVER_SERIES_URLS)
     parser.add_argument("--royalroad-urls", nargs="*", default=DEFAULT_ROYALROAD_URLS)
     parser.add_argument("--skydemonorder-urls", nargs="*", default=DEFAULT_SKYDEMONORDER_URLS)
@@ -1874,7 +2110,10 @@ def main() -> None:
         "--pages",
         type=int,
         default=1,
-        help="Số page lấy cho mỗi list/rank URL. Tăng lên 3-10 để mở rộng candidate pool.",
+        help=(
+            "Số page lấy cho mỗi list/rank URL. "
+            "0 = crawl đến khi page trống (DocLN ai-dich / danh-sach)."
+        ),
     )
     parser.add_argument(
         "--limit-per-page",
@@ -1975,6 +2214,7 @@ def main() -> None:
                 *args.truyenfull_today_classic_story_urls,
             ] if "truyenfull_today" in args.sources else [],
             "hako": args.hako_urls if "hako" in args.sources else [],
+            "docln": args.docln_urls if "docln" in args.sources else [],
             "naver_series": args.naver_series_urls if "naver_series" in args.sources else [],
             "royalroad": args.royalroad_urls if "royalroad" in args.sources else [],
             "skydemonorder": args.skydemonorder_urls if "skydemonorder" in args.sources else [],
@@ -2115,6 +2355,19 @@ def main() -> None:
                 args.retries,
                 args.retry_sleep,
                 known_urls=_known_urls_by_source.get("hako"),
+            )
+        )
+    if "docln" in args.sources:
+        raw_candidates.extend(
+            _discover_with_skip(
+                "docln",
+                live(args.docln_urls),
+                discover_docln,
+                args.timeout,
+                args.pages,
+                args.retries,
+                args.retry_sleep,
+                known_urls=_known_urls_by_source.get("docln"),
             )
         )
     if "naver_series" in args.sources:

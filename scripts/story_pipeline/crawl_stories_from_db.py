@@ -84,7 +84,7 @@ from scripts.story_pipeline.download_qidian_public_chapters import (
     fetch_html as fetch_qidian_html,
     safe_slug as qidian_slug,
 )
-from scripts.story_pipeline.crawl_utils import looks_blocked
+from scripts.story_pipeline.crawl_utils import looks_blocked, looks_blocked_royalroad
 from scripts.story_pipeline.crawl_fanmtl_chapters import (
     fetch_chapter_text as fetch_fanmtl_text,
     parse_catalog as crawl_fanmtl_catalog,
@@ -1075,6 +1075,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
                 source_url=chapter.get("url") or "",
                 raw_language="vi",
                 raw_path=raw_path,
+                volume=chapter.get("volume") or None,
                 is_locked=True,
                 lock_reason=chapter.get("lock_reason") or "locked_or_premium",
             )
@@ -1092,6 +1093,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
                 source_url=chapter.get("url") or "",
                 raw_language="vi",
                 raw_path=raw_path,
+                volume=chapter.get("volume") or None,
                 raw_text_content=raw_path.read_text(encoding="utf-8"),
             )
             enqueue_polish_for_args("docln", story, db_chapter, slug, raw_path, "vi", args)
@@ -1120,6 +1122,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
                 source_url=chapter_url,
                 raw_language="vi",
                 raw_path=raw_path,
+                volume=chapter.get("volume") or None,
                 raw_text_content=text,
             )
             enqueue_polish_for_args("docln", story, db_chapter, slug, raw_path, "vi", args)
@@ -1132,6 +1135,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
                 source_url=chapter.get("url") or "",
                 raw_language="vi",
                 raw_path=raw_path,
+                volume=chapter.get("volume") or None,
                 is_locked=True,
                 lock_reason=str(exc)[:200],
             )
@@ -1712,7 +1716,7 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
             if not content or len(content) < args.min_text_chars:
                 print(f"[SKIP] empty royalroad {slug}/chapter{number:04d}")
                 continue
-            if looks_blocked(content):
+            if looks_blocked_royalroad(content):
                 print(f"[SKIP] locked/paywall royalroad {slug}/chapter{number:04d}")
                 upsert_downloaded_chapter(
                     story,
@@ -2098,7 +2102,6 @@ def crawl_fanmtl_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
         max_chapters=args.max_chapters,
     )
     slug = catalog.get("slug") or fanmtl_safe_slug(catalog.get("title") or story_row["title"])
-    existing_metadata = story_row.get("metadata") or {}
     story = fanmtl_upsert_story(catalog)
     fanmtl_upsert_chapters(story, catalog)
 
@@ -2113,16 +2116,23 @@ def crawl_fanmtl_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     if not chapters:
         print("[WARN] fanmtl catalog has no chapters.")
         return
+    if args.max_chapters:
+        chapters = chapters[: args.max_chapters]
     _en_root = Path(args.raw_en_output_root)
+    states = repo.list_story_chapter_crawl_states(story["id"])
     prefetched = _prefetch_chapters(
         chapters,
         raw_path_fn=lambda n: fanmtl_chapter_path(_en_root, slug, n),
         fetch_fn=fetch_fanmtl_text,
         args=args,
+        states=states,
     )
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
         raw_path = fanmtl_chapter_path(_en_root, slug, number)
+        skip_reason = _chapter_state_skip(states, chapter, number, overwrite=args.overwrite)
+        if skip_reason == "downloaded":
+            continue
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
                 story,

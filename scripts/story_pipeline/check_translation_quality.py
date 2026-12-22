@@ -127,7 +127,18 @@ def completeness_blocking_enabled() -> bool:
 
 
 def reading_voice_blocking_enabled() -> bool:
-    """When True (default), stiff_prose (dry/hard reading voice) blocks the gate."""
+    """When True (default), stiff_prose (dry/hard reading voice) blocks the gate.
+
+    Bulk gate mode (QUALITY_GATE_MODE=bulk) always demotes reading-voice to warnings
+    regardless of this flag — see quality_gate_policy.
+    """
+    try:
+        from quality_gate_policy import is_bulk_gate
+
+        if is_bulk_gate():
+            return False
+    except ImportError:
+        pass
     raw = os.environ.get("QUALITY_BLOCK_READING_VOICE", "1").strip().lower()
     return raw not in {"0", "false", "off", "no"}
 
@@ -250,8 +261,110 @@ _COMPOUND_NOUN_RE = re.compile(
 )
 # Detect large untranslated English blocks (80+ chars for ZH/KO source, 200+ for EN source).
 # EN→VI: proper nouns and skill names legitimately remain in English, so threshold is higher.
-_EN_BLOCK_RE = re.compile(r"[A-Za-z][A-Za-z ,\.'\-]{79,}")
-_EN_BLOCK_RE_LOOSE = re.compile(r"[A-Za-z][A-Za-z ,\.'\-]{199,}")
+_EN_BLOCK_RE = re.compile(r"[A-Za-z](?:[A-Za-z ,\.'\-\?!;:\n]|\r){79,}")
+_EN_BLOCK_RE_LOOSE = re.compile(r"[A-Za-z](?:[A-Za-z ,\.'\-\?!;:\n]|\r){199,}")
+# Quoted English dialogue residue (Soldier ch2 slip: ~120 chars inside “…”).
+# Blocks save for EN→VI when a quote is mostly Latin words.
+# No 400-char ceiling (Codex): long quoted EN must still block.
+# Do not treat ASCII apostrophe as a quote delimiter (can't / You're).
+_EN_DIALOGUE_QUOTE_RE = re.compile(
+    r'["“”«»]([^"“”«»]{25,})["“”«»]'
+)
+_EN_WORD_RE = re.compile(r"[A-Za-z]+(?:['\u2019\u2018][A-Za-z]+)?")  # curly ’/‘ = EN contractions / conlang
+# Real EN dialogue has grammar/function words; name glosses do not
+# (Soldier ch44 FP: "Edward của Oxspell. Michael của Silvergrove.").
+_EN_DIALOGUE_MARKERS = frozenset({
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "i", "you", "we", "they", "he", "she", "it", "my", "your", "our", "their",
+    "this", "that", "these", "those", "and", "or", "but", "if", "when", "than",
+    "to", "of", "in", "on", "for", "with", "from", "as", "at", "by", "into",
+    "not", "no", "can", "can't", "cannot", "will", "would", "should", "could",
+    "have", "has", "had", "do", "does", "did", "don't", "doesn't", "didn't",
+    "i'm", "you're", "we're", "they're", "it's", "that's", "there's",
+    "according", "however", "what", "who", "how", "why", "where", "which",
+    "about", "right", "just", "like", "know", "think", "said", "say",
+})
+
+
+def _looks_like_name_gloss_quote(words: list[str]) -> bool:
+    """Quoted name/place list with no English grammar → not untranslated dialogue."""
+    if not words:
+        return False
+    lower = [w.lower() for w in words]
+    if any(w in _EN_DIALOGUE_MARKERS for w in lower):
+        return False
+    titled = sum(1 for w in words if w[0].isupper())
+    return titled >= max(2, int(0.7 * len(words)))
+
+
+def find_en_dialogue_residue(text: str, *, min_en_words: int = 8) -> list[str]:
+    """Return quoted spans that look like untranslated English dialogue."""
+    hits: list[str] = []
+    _VI_CHAR = re.compile(r"[àáạảãâăèéẹẻẽêìíỉĩịòóọỏõôơùúụủũưỳýỵỷỹđ]", re.I)
+    for m in _EN_DIALOGUE_QUOTE_RE.finditer(text or ""):
+        span = (m.group(1) or "").strip()
+        if not span:
+            continue
+        # len>=2: VI "của" must not become fake tokens "c","a" via diacritic split.
+        words = [w for w in _EN_WORD_RE.findall(span) if len(w) >= 2]
+        if len(words) < min_en_words:
+            continue
+        if _looks_like_name_gloss_quote(words):
+            continue
+        # Vietnamese quotes that dropped diacritics still have no English
+        # grammar (Blessed ch77: "…Levi Ironwood." / "Alan Montague").
+        # Real leftover EN dialogue always carries a function word.
+        if not any(w.lower() in _EN_DIALOGUE_MARKERS for w in words):
+            continue
+        # Mostly Latin letters (allow punctuation/spaces)
+        letters = sum(1 for ch in span if ch.isalpha())
+        latin = sum(1 for ch in span if ("A" <= ch <= "Z") or ("a" <= ch <= "z"))
+        if letters == 0:
+            continue
+        if latin / letters < 0.85:
+            continue
+        # Skip only when Vietnamese diacritics are dense (true code-switch),
+        # not a single proper name like "Đức" (Codex bypass).
+        vi_marks = len(_VI_CHAR.findall(span))
+        if vi_marks >= 3 and (vi_marks / max(letters, 1)) >= 0.08:
+            continue
+        hits.append(span[:160])
+    return hits
+
+
+def _extract_forbidden_terms(char_map_path: str) -> list[str]:
+    """Parse '!! TRÁNH:' lines in char map header for banned terms.
+
+    ``char_map_path`` may be a filesystem path **or** raw char-map content
+    (DB ``char_map_content`` is passed as the latter by novel pipeline).
+    """
+    terms: list[str] = []
+    raw = (char_map_path or "").strip()
+    if not raw:
+        return terms
+    text = ""
+    if raw.startswith("##") or "\n" in raw or "TRÁNH" in raw:
+        text = raw
+    else:
+        try:
+            text = Path(raw).read_text(encoding="utf-8")
+        except OSError:
+            # Treat as inline content if it isn't a readable path.
+            text = raw
+    for line in text.splitlines():
+        if "TRÁNH" not in line and "tranh" not in line.lower():
+            continue
+        for m in re.finditer(r'"([^"]+)"', line):
+            terms.append(m.group(1))
+        # Also accept: ## !! TRÁNH: foo, bar (unquoted, comma-separated)
+        if not re.search(r'"', line):
+            after = re.split(r"TRÁNH\s*:", line, maxsplit=1, flags=re.I)
+            if len(after) == 2:
+                for part in after[1].split(","):
+                    t = part.strip().strip("-").strip()
+                    if t and len(t) >= 2:
+                        terms.append(t)
+    return terms
 
 # Short English gaming/internet slang can slip past the large block detector.
 # These are warning-only until calibrated on real outputs.
@@ -283,9 +396,9 @@ def detect_unlocalised_slang(text: str, genre: str = "") -> list[str]:
         return []
     found: list[str] = []
     seen: set[str] = set()
-    genre_key = (genre or "").strip().lower()
     for term in sorted(_EN_SLANG_UNIVERSAL | _EN_SLANG_ALLOWED_IN_SYSTEM, key=len, reverse=True):
-        if genre_key == "he_thong" and term in _EN_SLANG_ALLOWED_IN_SYSTEM:
+        # HP/MP/Dungeon/Boss stay as written. Vietnamese glosses read worse in LitRPG.
+        if term in _EN_SLANG_ALLOWED_IN_SYSTEM or term.lower() == "loot":
             continue
         pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])", re.IGNORECASE)
         if pattern.search(text):
@@ -432,7 +545,54 @@ def _strip_len(text: str) -> int:
 
 
 _DIALOGUE_OPENERS = '"\'“‘'
-_INLINE_QUOTE_RE = re.compile(r'[""\u201c].{2,}?[""\u201d]')
+_INLINE_QUOTE_RE = re.compile(r'[""\u201c]([^""\u201d]{2,}?)[""\u201d]')
+
+
+def _inline_quote_looks_like_speech(inner: str) -> bool:
+    """True for spoken lines; False for epithets/titles (Soldier ch53 'The Bandit.')."""
+    words = [w for w in re.findall(r"\w+", inner or "", flags=re.UNICODE) if w]
+    if not words:
+        return False
+    # Short nickname / skill title inside narrative → not dialogue for structure gate.
+    if len(words) <= 4 and not re.search(r"[?!]", inner or ""):
+        return False
+    return True
+
+
+_LITRPG_UI_TAG_RE = re.compile(
+    r"^[\[【][^\[\]【】\n]{1,60}[\]】]\s*$"
+)
+
+
+def _is_litrpg_system_line(line: str) -> bool:
+    """Full-line skill/status box, including nested names.
+
+    ``[Haste]`` and ``[Proficiency gained. [Mana Sense Lv.13] …]`` are UI,
+    not speech. A bracket line with words after the box (``[Haste] he said``)
+    still counts as dialogue.
+    """
+    s = (line or "").strip()
+    if not s or s[0] not in "[【":
+        return False
+    if _LITRPG_UI_TAG_RE.match(s):
+        return True
+    if any(q in s for q in "\"“”"):
+        return False
+    opener = s[0]
+    closer = "]" if opener == "[" else "】"
+    depth = 0
+    last_close = -1
+    for i, ch in enumerate(s):
+        if ch == opener:
+            depth += 1
+        elif ch == closer:
+            depth -= 1
+            if depth == 0:
+                last_close = i
+                break
+    if last_close < 0:
+        return False
+    return s[last_close + 1 :].strip() in {"", ".", "。"}
 
 
 def _line_has_dialogue(line: str) -> bool:
@@ -440,12 +600,24 @@ def _line_has_dialogue(line: str) -> bool:
     s = line.strip()
     if not s:
         return False
-    if s[0] in _DIALOGUE_OPENERS or s[0] in "[【":
+    # Separator rules / hr lines are not dialogue (Soldier EN FP: -----…).
+    if re.fullmatch(r"[-–—_=*]{3,}", s):
+        return False
+    # LitRPG skill/system UI tags ([Haste], 【Slow】) are not spoken dialogue —
+    # counting them inflated EN denominators (Omni ch7 14/23 false FAIL).
+    if _is_litrpg_system_line(s):
+        return False
+    if s[0] in _DIALOGUE_OPENERS:
         return True
-    if re.match(r"^[-–—]\s*\S", s):
+    if s[0] in "[【":
+        # Bracketed speech only when the box is not a system log (handled above).
         return True
-    if _INLINE_QUOTE_RE.search(s):
+    # Spoken dash lines need whitespace after the dash ("— Hello" / "- Hi").
+    if re.match(r"^[-–—]\s+\S", s):
         return True
+    for m in _INLINE_QUOTE_RE.finditer(s):
+        if _inline_quote_looks_like_speech(m.group(1)):
+            return True
     return False
 
 
@@ -462,8 +634,10 @@ def _dialogue_ratio_floor(source_language: str) -> float:
             return float(env)
         except ValueError:
             pass
+    # EN: keep ≥72% dialogue lines (docstring: block when mất >28%).
+    # Prior default 0.28 was inverted and let collapsed Q&A chapters save_clean.
     if lang in {"en", "english"}:
-        return float(os.environ.get("QUALITY_DIALOGUE_FLOOR_EN", "0.28") or "0.28")
+        return 0.72
     return float(os.environ.get("QUALITY_DIALOGUE_FLOOR_DEFAULT", "0.50") or "0.50")
 
 
@@ -500,23 +674,6 @@ def check_completeness(
         issues.append(f"structure_drift:dialogue_lines:{out_dlg}/{src_dlg}")
 
     return issues
-
-
-def _extract_forbidden_terms(char_map_path: str) -> list[str]:
-    """Parse '!! TRÁNH:' lines in char map header for banned terms."""
-    terms: list[str] = []
-    try:
-        text = Path(char_map_path).read_text(encoding="utf-8")
-    except OSError:
-        return terms
-    for line in text.splitlines():
-        # Match lines like: ## !! TRÁNH: "Tinh Khí Tinh Tế" (sai), "Xây Dựng Khí" ...
-        if "TRÁNH" not in line and "tranh" not in line.lower():
-            continue
-        # Extract quoted terms
-        for m in re.finditer(r'"([^"]+)"', line):
-            terms.append(m.group(1))
-    return terms
 
 
 def _count_wrong_pronouns(text: str) -> int:
@@ -588,6 +745,11 @@ def check_polished_quality(
     en_blocks = en_block_re.findall(text)
     if en_blocks:
         issues.append(f"large_en_block:{len(en_blocks)}")
+    # EN→VI: also block English left inside dialogue quotes (often <200 chars).
+    if _src_is_en:
+        en_dlg = find_en_dialogue_residue(text)
+        if en_dlg:
+            issues.append(f"large_en_block:dialogue:{len(en_dlg)}")
 
     # Check 7: short untranslated slang/loanwords (warning-only)
     slang_found = detect_unlocalised_slang(text, genre=genre)
@@ -620,7 +782,12 @@ def split_blocking_warnings(
         warnings = [i for i in issues if i not in blocking]
 
     if not completeness_blocking_enabled():
-        return blocking, warnings
+        try:
+            from quality_gate_policy import partition_issues_for_gate_mode
+
+            return partition_issues_for_gate_mode(blocking, warnings)
+        except ImportError:
+            return blocking, warnings
 
     src_en = (source_language or "").strip().lower() in {"en", "english"}
     for issue in issues:
@@ -632,7 +799,12 @@ def split_blocking_warnings(
         if issue.startswith("structure_drift:paragraphs") and not src_en:
             blocking.append(issue)
     warnings = [i for i in issues if i not in blocking]
-    return blocking, warnings
+    try:
+        from quality_gate_policy import partition_issues_for_gate_mode
+
+        return partition_issues_for_gate_mode(blocking, warnings)
+    except ImportError:
+        return blocking, warnings
 
 
 def check_raw_story_memory_forbidden(
@@ -1161,6 +1333,8 @@ def is_strict_quality_gate(args: argparse.Namespace | None) -> bool:
 
 
 _WESTERN_REGISTER_WORD_FIXES = (
+    # Order: multi-word first so "các ngươi" does not become stiff "các mày".
+    (re.compile(r"\bcác\s+ngươi\b", re.IGNORECASE), "chúng mày"),
     (re.compile(r"\bngươi\b", re.IGNORECASE), "mày"),
     (re.compile(r"\bmi\b", re.IGNORECASE), "mày"),
     (re.compile(r"\bbổn tọa\b", re.IGNORECASE), "ta"),
@@ -1292,27 +1466,42 @@ def main() -> None:
     parser.add_argument("--judge-model", default="qwen3:14b")
     args = parser.parse_args()
 
-    # Auto-find char map if not specified
+    # Auto-find char map + genre from DB metadata (root: no western_fantasy drift)
     char_map = args.char_map
-    if not char_map:
+    genre = args.genre
+    if not char_map or not genre:
         with connect() as conn:
             rows = conn.execute(
-                "SELECT metadata->>'char_map_path' AS cmp FROM stories WHERE id = %(id)s",
+                """
+                SELECT
+                  metadata->>'char_map_content' AS cm_content,
+                  metadata->>'char_map_path' AS cmp,
+                  coalesce(
+                    nullif(metadata->>'pipeline_genre', ''),
+                    nullif(metadata->>'genre', '')
+                  ) AS meta_genre
+                FROM stories WHERE id = %(id)s
+                """,
                 {"id": args.story_id},
             ).fetchall()
-            if rows and rows[0]["cmp"]:
-                cmp = rows[0]["cmp"]
-                p = Path(cmp) if Path(cmp).is_absolute() else ROOT / cmp
-                if p.exists():
-                    char_map = str(p)
+            if rows:
+                row = rows[0]
+                if not char_map and row.get("cm_content"):
+                    char_map = str(row["cm_content"])
+                elif not char_map and row.get("cmp"):
+                    cmp = row["cmp"]
+                    p = Path(cmp) if Path(cmp).is_absolute() else ROOT / cmp
+                    if p.exists():
+                        char_map = str(p)
+                if not genre and row.get("meta_genre"):
+                    genre = str(row["meta_genre"])
 
-    # Auto-detect genre
-    genre = args.genre
-    if not genre and char_map:
+    if not genre and char_map and not str(char_map).lstrip().startswith("##"):
         from genre_prompts import infer_genre_from_char_map, load_char_map
-        # infer_genre_from_char_map expects char map TEXT, not the file path —
-        # truyền path làm genre rơi về DB fallback (sai genre cho map có header riêng).
         genre = infer_genre_from_char_map(load_char_map(char_map))
+    elif not genre and char_map and str(char_map).lstrip().startswith("##"):
+        from genre_prompts import infer_genre_from_char_map
+        genre = infer_genre_from_char_map(char_map)
     if not genre:
         with connect() as conn:
             rows = conn.execute(

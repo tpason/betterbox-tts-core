@@ -390,7 +390,7 @@ def main() -> None:
     parser.add_argument("--tts-output-dir", default="/tmp/wetriedtls_tts_verify")
     parser.add_argument("--tts-max-chars", type=int, default=1500, help="Max chars per TTS sample chapter.")
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--voice-profile", default="preset_binh_an")
+    parser.add_argument("--voice-profile", default="preset_thien_tam_duc")
     parser.add_argument(
         "--llm-judge",
         action="store_true",

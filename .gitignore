@@ -32,6 +32,9 @@ out/
 # Split repository: story_admin is pushed as its own repo.
 /story_admin/
 
+# Split repository: story_reader_mobile is pushed as its own repo (story-app).
+/story_reader_mobile/
+
 # IDE/editor settings
 .vscode/
 .DS_Store
@@ -43,6 +46,7 @@ out/
 !.env.example
 !**/.env.example
 !.env.public.example
+!.env.vps-remote.example
 .python-version
 
 # Cache and test artifacts

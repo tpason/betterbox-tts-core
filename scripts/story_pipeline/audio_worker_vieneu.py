@@ -21,7 +21,10 @@ from vieneu import Vieneu
 from scripts.story_pipeline.audio_quality import check_wav
 from scripts.story_pipeline.generate_chapter_audio_vieneu import synthesize_chapter
 from scripts.story_pipeline.vieneu_audiobook_stitch import (
+    DEFAULT_CROSSFADE_P,
+    DEFAULT_MAX_CHARS,
     DEFAULT_MAX_NEW_FRAMES,
+    DEFAULT_SILENCE_P,
     DEFAULT_VIENEU_VOICE,
 )
 from scripts.story_pipeline.vieneu_voice_profiles import DEFAULT_VIENEU_VOICE_PROFILE, resolve_vieneu_voice_profile
@@ -49,7 +52,10 @@ def build_tts_args(args: argparse.Namespace) -> Namespace:
         max_new_frames=args.max_new_frames,
         repetition_penalty=args.repetition_penalty,
         max_chars=args.max_chars,
-        no_watermark=args.no_watermark,
+        watermark=bool(getattr(args, "watermark", False)),
+        legacy_unit_stitch=bool(getattr(args, "legacy_unit_stitch", False)),
+        silence_p=float(getattr(args, "silence_p", DEFAULT_SILENCE_P)),
+        crossfade_p=float(getattr(args, "crossfade_p", DEFAULT_CROSSFADE_P)),
         max_chars_per_unit=None,
         min_chars_per_unit=None,
         sentence_pause_ms=args.sentence_pause_ms,
@@ -182,14 +188,31 @@ def main() -> None:
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--max-new-frames", type=int, default=DEFAULT_MAX_NEW_FRAMES)
     parser.add_argument("--repetition-penalty", type=float, default=1.2)
-    parser.add_argument("--max-chars", type=int, default=256)
-    parser.add_argument("--no-watermark", action="store_true")
+    parser.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
+    parser.add_argument(
+        "--watermark",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Apply audio watermark (default off).",
+    )
+    parser.add_argument(
+        "--legacy-unit-stitch",
+        action="store_true",
+        help="Pre-3.8 unit split + aggressive trim (A/B only).",
+    )
+    parser.add_argument(
+        "--silence-p",
+        type=float,
+        default=DEFAULT_SILENCE_P,
+        help="Deprecated no-op on VieNeu 3.8.1 (chunk pauses from text gaps).",
+    )
+    parser.add_argument("--crossfade-p", type=float, default=DEFAULT_CROSSFADE_P)
     parser.add_argument("--sentence-pause-ms", type=int, default=420)
     parser.add_argument("--crossfade-ms", type=int, default=0)
     parser.add_argument("--trim-threshold", type=float, default=0.006)
     parser.add_argument("--trim-margin-ms", type=int, default=100)
     parser.add_argument("--edge-fade-in-ms", type=int, default=5)
-    parser.add_argument("--edge-fade-out-ms", type=int, default=22)
+    parser.add_argument("--edge-fade-out-ms", type=int, default=8)
     args = parser.parse_args()
     args.voice_profile = args.voice_profile or None
 

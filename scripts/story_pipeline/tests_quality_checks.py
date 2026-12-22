@@ -121,6 +121,27 @@ def test_completeness() -> None:
         any(i.startswith("structure_drift:dialogue_lines") for i in issues),
     )
 
+    # LitRPG skill/UI tags must not inflate EN dialogue denominator (Omni ch7).
+    from scripts.story_pipeline.check_translation_quality import _line_has_dialogue
+
+    check("skill tag [Haste] not dialogue", not _line_has_dialogue("[Haste]"))
+    check("skill tag 【Slow】 not dialogue", not _line_has_dialogue("【Slow】"))
+    src_litrpg = "\n".join(["[Haste]", "[Slow]", "[Voidstep]"] + ['"Real talk," he said.'] * 12) + "\n" + "word " * 80
+    out_litrpg = "\n".join(['"Thật," anh ta nói.'] * 10) + "\n" + "chữ " * 80
+    issues = check_completeness(out_litrpg, src_litrpg, "en")
+    check(
+        "LitRPG tags ignored → no false dialogue_lines drift",
+        not any(i.startswith("structure_drift:dialogue_lines") for i in issues),
+    )
+    nested = "[Proficiency gained. [Mana Sense Lv.13] improved to [Mana Sense Lv.14]]"
+    learned = "[Skill [Fatigue Resistance] has been learned.]"
+    check("nested system log not dialogue", not _line_has_dialogue(nested))
+    check("learned-skill log not dialogue", not _line_has_dialogue(learned))
+    check(
+        "bracket speech with trailing words still dialogue",
+        _line_has_dialogue("[Haste] he shouted across the hall."),
+    )
+
 
 def test_blocking_split_and_hints() -> None:
     print("\n[split_blocking_warnings + repair hints]")
@@ -426,6 +447,8 @@ def test_untranslated_slang_warning() -> None:
 
     system_text = "Đây là đoạn tiếng Việt có bảng trạng thái với HP, MP và EXP hợp lệ trong truyện hệ thống. " * 2
     check("he_thong cho phép HP/MP/EXP", detect_unlocalised_slang(system_text, genre="he_thong") == [])
+    kept = "Trong dungeon cấp bạc còn 40 MP và một Boss."
+    check("western_fantasy giữ MP/Dungeon/Boss", detect_unlocalised_slang(kept, genre="western_fantasy") == [])
 
 
 def test_en_title_and_stiff_calque() -> None:
@@ -579,6 +602,23 @@ def test_docln_style_reference_merge() -> None:
         and "Chín Núi Tám Biển" in out_wf
         and not corr_wf.get("Luyện Khí Tầng 7")
         and not corr_wf.get("Núi Rồng"),
+    )
+    # Detector runs on western_fantasy; mop must too or the chapter remakes.
+    wf_hollow = "Việc sử dụng sức mạnh của Hollow không phải là điều dễ dàng."
+    out_h, corr_h = apply_post_polish_deterministic_fixes(wf_hollow, genre="western_fantasy")
+    check(
+        "western_fantasy mops không phải là điều",
+        "không phải là điều" not in out_h
+        and "không phải điều dễ dàng" in out_h
+        and "không phải là điều/việc" in corr_h,
+    )
+    wf_dung = "Ngay cả khi họ không thể tu luyện đúng cách, kinh mạch vẫn đủ."
+    out_d, corr_d = apply_post_polish_deterministic_fixes(wf_dung, genre="western_fantasy")
+    check(
+        "western_fantasy mops không thể … đúng cách",
+        "đúng cách" not in out_d
+        and "tu luyện cho đúng" in out_d
+        and "không thể … đúng cách" in corr_d,
     )
     out_kc, corr_kc = apply_post_polish_deterministic_fixes(plain, genre="korean_cultivation")
     check(
@@ -825,12 +865,85 @@ def test_reading_voice_qa() -> None:
         "được thực hiện mopped in postfix",
         "đã luyện hàng ngàn lần" in mopped and bool(mop_corr),
     )
+    from soft_voice import detect_stiff_prose
+
+    tech = "Những đòn kiếm đã được thực hiện hàng ngàn lần tuôn ra."
+    check(
+        "technique được thực hiện is flagged before mop",
+        "duoc_thuc_hien" in detect_stiff_prose(tech, genre="korean_cultivation"),
+    )
+    check(
+        "technique mop clears duoc_thuc_hien detector",
+        "duoc_thuc_hien" not in detect_stiff_prose(mopped, genre="korean_cultivation"),
+    )
+    dung = "Anh ta không thể truyền đạt đúng cách ý nghĩ của mình."
+    check(
+        "truyền đạt đúng cách flagged as dung_cach",
+        "dung_cach" in detect_stiff_prose(dung, genre="korean_cultivation"),
+    )
+    dung_fixed, _ = apply_post_polish_deterministic_fixes(dung, genre="korean_cultivation")
+    check(
+        "dung_cach mop clears detector",
+        "dung_cach" not in detect_stiff_prose(dung_fixed, genre="korean_cultivation"),
+    )
+    # Soldier STOP ch35: Đúng vậy overuse must mop for xuyen_khong (not cultivation-only).
+    dung_vay = "Đúng vậy. " * 7 + "Tôi gật đầu."
+    xv_mopped, xv_corr = apply_post_polish_deterministic_fixes(
+        dung_vay, genre="xuyen_khong"
+    )
+    check(
+        "dung_vay mopped for xuyen_khong",
+        xv_mopped.count("Đúng vậy") < 3 and "Đúng vậy overuse" in xv_corr,
+    )
+    check(
+        "dung_vay soft-clean after mop xuyen",
+        not any(
+            "dung_vay" in i
+            for i in soft_voice_quality_issues(xv_mopped, genre="xuyen_khong")
+        ),
+    )
     for safe in (
         "Cuộc kiểm tra đã được thực hiện trong im lặng.",
         "Nghi lễ đã được thực hiện trước bình minh.",
+        "Biện pháp đã được thực hiện theo quy định.",
     ):
         kept, _ = apply_post_polish_deterministic_fixes(safe, genre="korean_cultivation")
         check(f"non-technique giữ nguyên: {safe[:24]}…", "đã được thực hiện" in kept)
+        check(
+            f"non-technique not flagged: {safe[:24]}…",
+            "duoc_thuc_hien" not in detect_stiff_prose(safe, genre="korean_cultivation"),
+        )
+
+
+def test_blessed_warning_mops() -> None:
+    print("\n[blessed warning mops]")
+    from soft_voice import apply_post_polish_deterministic_fixes
+    from story_memory import StoryMemory, find_story_memory_quality_issues
+
+    mem = StoryMemory()
+    friend = '"Tôi coi bà ấy là một người bạn quý giá." "Anh ấy càng ít bạn bè hơn."'
+    check(
+        "friend-noun bạn is not pronoun warning",
+        not any("dialogue register" in i for i in find_story_memory_quality_issues(friend, mem, genre="western_fantasy")),
+    )
+    pronoun = '"Bạn nghĩ sao về chuyện này?"'
+    check(
+        "pronoun bạn still warns",
+        any("dialogue register" in i for i in find_story_memory_quality_issues(pronoun, mem, genre="western_fantasy")),
+    )
+    src = (
+        "Heimler vẫy tay một cách vô thức.\n"
+        "Yuki thở dài một cách sâu sắc.\n"
+        "bốn mươi MP trong một dungeon cấp bạc.\n"
+        "mẹ vẫn sẽ chọn làm mẹ của con mỗi lần.\n"
+        '" Giọng cô yếu dần.\n'
+    )
+    out, corr = apply_post_polish_deterministic_fixes(src, genre="western_fantasy")
+    check("một cách vô thức dropped", "một cách vô thức" not in out and "vẫy tay vô thức" in out)
+    check("một cách sâu sắc dropped", "thở dài sâu sắc" in out)
+    check("slang tokens kept", "MP" in out and "dungeon" in out)
+    check("wrapped quote joined", '" Giọng' not in out and 'mỗi lần."' in out and "Giọng cô yếu dần" in out)
+    check("mops recorded", bool(corr.get("split_quotes")) and "một cách + tính từ" in corr)
 
 
 def main() -> int:
@@ -843,6 +956,7 @@ def main() -> int:
     test_validate_char_map()
     test_seed_glossary_and_terms()
     test_untranslated_slang_warning()
+    test_blessed_warning_mops()
     test_en_title_and_stiff_calque()
     test_rough_pronoun_overuse()
     test_regressor_calque_regression()

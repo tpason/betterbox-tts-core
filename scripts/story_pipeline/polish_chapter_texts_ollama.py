@@ -80,12 +80,15 @@ Nguyên tắc bất di bất dịch:
 - Giữ đầy đủ thứ tự thông tin, lời thoại, hành động, tâm lý nhân vật và thông báo hệ thống.
 - Sau khi xử lý bảng trạng thái hoặc thông báo hệ thống, tiếp tục biên tập đầy đủ phần truyện phía sau.
 
-Văn phong — mục tiêu chính:
+Văn phong — mục tiêu chính (giọng văn khi đọc):
+- Đọc lên phải mềm, sống, không khô cứng như bản dịch máy.
 - Viết thành văn kể, văn tả tự nhiên: câu có nhịp điệu, rõ ý, dễ nghe khi TTS.
 - Giọng mềm, mượt: tránh chuỗi "một cách + tính từ" khi có thể viết ngắn hơn; tránh câu dịch máy khô cứng.
+- Tách tường thuật EN-dày thành nhịp ngắn–dài xen kẽ; ưu tiên câu chủ động, động từ cụ thể.
+- Nội tâm dùng nhịp nghĩ (có thể ‘…’); thoại nghe như người nói thật.
 - Lời thoại thù địch số nhiều: "bọn mày" (KHÔNG "các mày").
 - Chức danh văn phòng Việt hóa: Manager→Quản lý, Deputy Manager→Phó quản lý, Director→Giám đốc, Section Chief→Trưởng phòng — KHÔNG để nguyên tiếng Anh trong bản Việt.
-- Tránh calque cứng: "hỗn loạn âm thanh"→"tiếng ồn hỗn độn"; "gò má lại"→"nhíu mày"; "quốc gia nhân thế"→"quốc gia phàm nhân"; "mua lòng"→"lấy lòng".
+- Tránh calque cứng: "hỗn loạn âm thanh"→"tiếng ồn hỗn độn"; "gò má lại"→"nhíu mày"; "quốc gia nhân thế"→"quốc gia phàm nhân"; "mua lòng"→"lấy lòng"; "đã được thực hiện" (võ/chiêu)→"đã luyện/đã thi triển".
 - Câu dịch máy cứng nhắc hoặc gượng: viết lại thành câu tiếng Việt tự nhiên giữ đúng nghĩa gốc.
 - Tách câu dính liền (nhiều mệnh đề ghép lại) thành 2–3 câu ngắn dễ nghe.
 - Gom câu quá vụn thành câu mạch lạc, miễn không mất ý.
@@ -170,11 +173,11 @@ Glossary ưu tiên:
 - 商城: thương thành | 造化商城: Tạo Hóa thương thành | 唐三藏: Đường Tam Tạng | 观音: Quan Âm
 """
 
-USER_PROMPT_TEMPLATE = """Biên tập đoạn truyện sau thành văn phong truyện audio tiếng Việt tự nhiên, mượt mà — đọc như văn kể và văn tả, không còn dấu vết dịch máy.
+USER_PROMPT_TEMPLATE = """Biên tập đoạn truyện sau thành **giọng văn khi đọc** — tiếng Việt mềm, sống, không khô cứng dịch máy.
 
 Yêu cầu:
-- Sửa ngôn ngữ và văn phong cho tự nhiên; giữ nguyên toàn bộ nội dung, thứ tự thông tin.
-- Câu dịch máy cứng, gượng: viết lại thành câu tiếng Việt tự nhiên, đúng nghĩa gốc.
+- Ưu tiên cảm giác đọc: nhịp ngắn–dài, thoại/nội tâm rõ, câu chủ động; vẫn giữ nguyên toàn bộ nội dung và thứ tự.
+- Câu dịch máy cứng, gượng, EN sát từ: viết lại thành câu đời, đúng nghĩa gốc.
 - Sửa đúng đại từ nhân xưng theo giới tính nhân vật — nếu có character map phía trên, TUÂN THỦ TUYỆT ĐỐI xưng hô và giọng thoại từng nhân vật trong map.
 - Giữ nhất quán tính cách nhân vật: nhân vật lạnh lùng không đột nhiên nói dài dòng; nhân vật kiệm lời không đột nhiên giải thích nhiều.
 - Tách câu dính liền thành câu ngắn dễ nghe; gom câu vụn vặt thành câu mạch lạc.

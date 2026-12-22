@@ -24,6 +24,13 @@ if str(ROOT) not in sys.path:
 
 from story_db.story_pipeline_db.db import connect
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from cover_variants import write_cover_variants  # noqa: E402
+from cover_r2 import upload_canonical  # noqa: E402
+
 CANONICAL_DIR = ROOT / "story_data" / "covers"
 
 HEADERS = {
@@ -234,6 +241,7 @@ def process_one(
     if dest.exists() and not overwrite:
         # File present but DB may still point remote — still rewrite URL.
         cover_url = f"/covers/{base}{ext}"
+        upload_canonical(dest)
         update_db(story["id"], cover_url, source_url)
         return f"LINK existing | {name} | {cover_url}"
 
@@ -241,6 +249,16 @@ def process_one(
     tmp = dest.with_suffix(dest.suffix + ".part")
     tmp.write_bytes(body)
     tmp.replace(dest)
+    try:
+        variants = write_cover_variants(dest)
+        print(
+            f"[VARIANTS] {base} thumb={variants['thumb'].stat().st_size}B "
+            f"card={variants['card'].stat().st_size}B"
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] variants failed for {dest.name}: {exc}", file=sys.stderr)
+    upload_canonical(dest)
+    print(f"[R2] {dest.name}")
     cover_url = f"/covers/{base}{ext}"
     update_db(story["id"], cover_url, source_url)
     return f"OK {name} | {cover_url} ({len(body)} bytes)"

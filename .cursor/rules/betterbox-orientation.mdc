@@ -7,10 +7,13 @@ alwaysApply: true
 
 Pipeline: **crawl → translate/polish (DB queue) → VieNeu-TTS v3 audio → story reader**.
 
+Optional manual art: **ComfyUI cover gen** (not in queue) — see `scripts/story_pipeline/COVER_COMFY.md`.
+
 ## Repos
 
 - Root: Python pipeline, Docker, `story_db/`
 - Nested: `story_reader/` (Next.js) — separate git repo
+- Sibling (covers): `/home/yuki/Desktop/python/ComfyUI` (HTTP `:8188`, not vendored here)
 
 ## Commands & paths
 
@@ -32,12 +35,21 @@ python -m story_db.story_pipeline_db.cli <command>
 ## Audio defaults
 
 - Engine: VieNeu-TTS v3 (Viterbox = legacy)
-- Default voice: `preset_binh_an` → `Bình An`
+- Default voice: `preset_ngoc_huyen` → `Ngọc Huyền`
 - Audio is **not** auto-enqueued after polish — enqueue manually
+
+## Cover defaults (ComfyUI)
+
+- CLI: `generate_story_cover_comfy.py` (`--write` to persist)
+- Canonical: `story_data/covers/`; reader URL `/covers/...`
+- Do **not** run alongside VieNeu TTS on the same GPU
+- Full agent doc: `scripts/story_pipeline/COVER_COMFY.md`
 
 ## Deep reference
 
 - Full overview: `CLAUDE.md`
 - Codex review rules: `AGENTS.md`
 - Runbook: `STORY_PIPELINE_RUNBOOK.md`
+- **Quality stack (env, placeholders, GalTransl matrix):** `STORY_PIPELINE_QUALITY_CONTEXT.md`
+- **Cover / ComfyUI:** `scripts/story_pipeline/COVER_COMFY.md`
 - Current state: `.agent/PROJECT_CONTEXT.md`

@@ -138,7 +138,9 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
             continue
         href = anchor.get("href") or ""
         text = clean_text(anchor.get_text(" ", strip=True))
-        if not href or not text or not _CHAPTER_TITLE_RE.match(text):
+        # Accept all chapter rows with a link — many fics use "Prologue:", "19: Title",
+        # "SHI 24: ..." instead of strict "Chapter N:" (see BOC AU / fiction 76677).
+        if not href or not text:
             continue
         chapter_links.append((text, normalize_chapter_url(story_url, href)))
 
@@ -189,7 +191,14 @@ def extract_chapter_text(html: str) -> str:
 
     for removable in node.select("script, style, noscript, .hidden, .visible-print"):
         removable.decompose()
-    return node.get_text("\n", strip=True)
+    text = node.get_text("\n", strip=True)
+    try:
+        from platform_notice_strip import strip_platform_notices
+
+        text, _n = strip_platform_notices(text)
+    except Exception:
+        pass
+    return text
 
 
 def fetch_chapter_text(url: str, timeout: int = 30, retries: int = 3, retry_sleep: float = 2.0) -> str:

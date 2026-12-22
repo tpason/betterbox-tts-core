@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {"when": "dest", "signal": "lớp học", "find": "lớp học", "replace": "Class"},
+    {"when": "dest", "signal": "khu nhà ở", "find": "khu nhà ở", "replace": "doanh trại"},
+    {"when": "dest", "signal": "Phép Thuật", "find": "Phép Thuật", "replace": "Ma Thuật"},
+    {
+      "when": "dest",
+      "signal": "khả năng liên kết nguyên tố",
+      "find": "khả năng liên kết nguyên tố",
+      "replace": "Affinity"
+    },
+    {
+      "when": "dest",
+      "signal": "March của Chiến binh",
+      "find": "March của Chiến binh",
+      "replace": "Soldier's March"
+    }
+  ],
+  "_comment": "Rank (Lieutenant/Sergeant/Captain) mop is source-aware — use mop_soldier_glossary.py. Do not dest-replace all thiếu tá→Trung sĩ (clobbers Lt→Thiếu úy)."
+}

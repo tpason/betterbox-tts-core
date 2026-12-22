@@ -1,5 +1,5 @@
 -- Case-insensitive unique email for reader login-by-email.
--- Lowercases non-conflicting rows first; leftover case-variant duplicates
+-- Lowercases non-conflicting rows first. Leftover case-variant duplicates
 -- must be resolved manually before the unique index can apply.
 
 UPDATE reader_users AS u

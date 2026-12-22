@@ -36,3 +36,16 @@ def test_sanitize_fixes_trailing_comma() -> None:
     raw = '{"lines": [{"line_id": "a", "text_vi": "ok"},]}'
     data = extract_json_object(raw)
     assert data["lines"][0]["text_vi"] == "ok"
+
+
+def test_salvage_unescaped_quote_in_text_vi() -> None:
+    raw = (
+        '{"chunk_id": "c1", "lines": ['
+        '{"line_id": "p1", "text_vi": "Anh nói "xin chào" rồi đi."},'
+        '{"line_id": "p2", "text_vi": "ok"}'
+        "]}"
+    )
+    data = extract_json_object(raw)
+    assert data["lines"][0]["text_vi"] == 'Anh nói "xin chào" rồi đi.'
+    assert data["lines"][1]["text_vi"] == "ok"
+    assert any(f.get("issue") == "json_salvaged" for f in data.get("translator_flags", []))

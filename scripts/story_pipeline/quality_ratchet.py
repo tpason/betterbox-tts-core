@@ -119,7 +119,9 @@ def _mop_chapter(
     gate = argparse.Namespace(
         ollama_url=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
         llm_judge=os.environ.get("NOVEL_SAVE_LLM_JUDGE", "warn"),
-        pilot_soft_save=True,
+        # soft-save forces warn judge — disable when mop asks for off
+        pilot_soft_save=os.environ.get("NOVEL_SAVE_LLM_JUDGE", "warn").strip().lower()
+        not in {"off", "0", "false", "no"},
         story_memory_dir="",
     )
     try:

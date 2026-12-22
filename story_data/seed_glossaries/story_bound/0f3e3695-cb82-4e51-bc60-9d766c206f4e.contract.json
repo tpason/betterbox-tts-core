@@ -1,0 +1,38 @@
+{
+  "story_id": "0f3e3695-cb82-4e51-bc60-9d766c206f4e",
+  "pairs": [
+    {
+      "speaker": "Edward",
+      "addressee": "Sergeant Cole",
+      "self": "tôi",
+      "you": "trung sĩ",
+      "forbidden_you": ["mày", "ngươi", "hắn"],
+      "note": "Tân binh → Trung sĩ Cole: kính ngữ"
+    },
+    {
+      "speaker": "Sergeant Cole",
+      "addressee": "Edward",
+      "self": "tao",
+      "you": "mày",
+      "forbidden_you": ["cậu", "bạn"],
+      "note": "Sĩ quan thô với tân binh"
+    },
+    {
+      "speaker": "Ben",
+      "addressee": "Edward",
+      "self": "tôi",
+      "you": "cậu",
+      "forbidden_you": ["mày"],
+      "note": "Tuyển quân thân thiện — một register"
+    }
+  ],
+  "glossary_notes": [
+    "Class = loanword (không lớp học)",
+    "Sergeant = Trung sĩ (không Thiếu tá)",
+    "Lieutenant = Thiếu úy; Captain = Đại úy; Major = Thiếu tá",
+    "barracks = doanh trại",
+    "Skill tags: giữ VI đã localize (bible_v1 skill_lock) — không revert EN thuần"
+  ],
+  "bible_ref": "0f3e3695-cb82-4e51-bc60-9d766c206f4e.bible_v1.json",
+  "forbidden_narrator": ["hắn", "nàng", "lão"]
+}

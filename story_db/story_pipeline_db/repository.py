@@ -364,6 +364,24 @@ def update_story_metadata(story_id: str, metadata: dict[str, Any]) -> dict[str, 
         return dict(row)
 
 
+def set_story_audio_hold(story_id: str, *, hold: bool, reason: str = "gated_bulk") -> dict[str, Any]:
+    """Hold/release audio claim+enqueue for a story during gated text bulk (Codex)."""
+    if hold:
+        return update_story_metadata(
+            story_id,
+            {"audio_hold": True, "audio_hold_reason": reason},
+        )
+    return delete_story_metadata_keys(story_id, ["audio_hold", "audio_hold_reason"])
+
+
+def story_audio_hold_active(story_id: str) -> bool:
+    story = get_story_by_id(story_id)
+    meta = story.get("metadata") or {}
+    if not isinstance(meta, dict):
+        return False
+    return str(meta.get("audio_hold") or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def delete_story_metadata_keys(story_id: str, keys: list[str]) -> dict[str, Any]:
     """Remove specific keys from stories.metadata JSONB."""
     if not keys:
@@ -1376,6 +1394,15 @@ def enqueue_chapter_job(
     priority: int = 100,
     max_attempts: int = 3,
 ) -> dict[str, Any]:
+    if (
+        job_type in {"audio_chapter", "audio_chapter_segments"}
+        and story_id
+        and story_audio_hold_active(str(story_id))
+    ):
+        raise RuntimeError(
+            f"audio_hold active for story={story_id} — refuse enqueue {job_type} "
+            "(gated polish in progress; release hold before audio)"
+        )
     with connect() as conn:
         row = conn.execute(
             """
@@ -1397,13 +1424,35 @@ def enqueue_chapter_job(
                 payload = story_jobs.payload || EXCLUDED.payload,
                 priority = LEAST(story_jobs.priority, EXCLUDED.priority),
                 max_attempts = GREATEST(story_jobs.max_attempts, EXCLUDED.max_attempts),
+                -- Preserve only in-flight jobs. Re-enqueue after clear_audio must
+                -- reopen done/cancelled/failed so stale WAV is not treated as current.
                 status = CASE
-                    WHEN story_jobs.status IN ('done', 'running') THEN story_jobs.status
+                    WHEN story_jobs.status = 'running' THEN story_jobs.status
                     ELSE 'pending'
                 END,
+                attempts = CASE
+                    WHEN story_jobs.status = 'running' THEN story_jobs.attempts
+                    ELSE 0
+                END,
                 run_after = CASE
-                    WHEN story_jobs.status IN ('done', 'running') THEN story_jobs.run_after
+                    WHEN story_jobs.status = 'running' THEN story_jobs.run_after
                     ELSE now()
+                END,
+                locked_by = CASE
+                    WHEN story_jobs.status = 'running' THEN story_jobs.locked_by
+                    ELSE NULL
+                END,
+                locked_at = CASE
+                    WHEN story_jobs.status = 'running' THEN story_jobs.locked_at
+                    ELSE NULL
+                END,
+                last_error = CASE
+                    WHEN story_jobs.status = 'running' THEN story_jobs.last_error
+                    ELSE NULL
+                END,
+                finished_at = CASE
+                    WHEN story_jobs.status = 'running' THEN story_jobs.finished_at
+                    ELSE NULL
                 END,
                 updated_at = now()
             RETURNING *
@@ -1473,6 +1522,13 @@ def claim_story_jobs(
                   AND j.attempts < j.max_attempts
                   AND (%s::text[] IS NULL OR j.source_code = ANY(%s::text[]))
                   AND (%s::uuid[] IS NULL OR j.story_id = ANY(%s::uuid[]))
+                  AND (
+                    -- Gated polish hold: block audio claim while text bulk is in progress
+                    NOT (
+                      j.job_type IN ('audio_chapter', 'audio_chapter_segments')
+                      AND COALESCE(s.metadata->>'audio_hold', '') IN ('1', 'true', 'yes', 'on')
+                    )
+                  )
                 ORDER BY {order_sql}
                 LIMIT %s
                 FOR UPDATE OF j SKIP LOCKED
@@ -1964,6 +2020,24 @@ def update_chapter_text_outputs(
                     f"locked_by={require_polish_locked_by}"
                 )
             raise AssertionError(f"chapter not found: {chapter_id}")
+        if clear_audio:
+            # Invalidate audio for remade text — do NOT schedule work (Codex):
+            # pending would let workers claim stale/new text races and block gated resume.
+            conn.execute(
+                """
+                UPDATE story_jobs
+                SET status = 'cancelled',
+                    locked_by = NULL,
+                    locked_at = NULL,
+                    last_error = COALESCE(last_error, '') || ' [cleared_on_text_save]',
+                    finished_at = NULL,
+                    updated_at = now()
+                WHERE chapter_id = %(chapter_id)s::uuid
+                  AND job_type IN ('audio_chapter', 'audio_chapter_segments')
+                  AND status IN ('pending', 'done', 'failed', 'cancelled')
+                """,
+                {"chapter_id": chapter_id},
+            )
         return dict(row)
 
 
@@ -2631,6 +2705,95 @@ def list_pending_chapter_audio_segments(chapter_id: str, *, voice_key: str = "xi
             (chapter_id, voice_key),
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+def migrate_pending_audio_segments_voice_key(
+    chapter_id: str,
+    *,
+    from_voice_key: str,
+    to_voice_key: str,
+) -> dict[str, int]:
+    """Move pending/failed segment rows from legacy voice_key → canonical key.
+
+    Ready rows under from_voice_key are left untouched (different speaker audio).
+    Migrated rows are always pending with cleared audio_path so they re-synthesize
+    under the new identity. Returns {"moved": N, "skipped_ready": N}.
+    """
+    if from_voice_key == to_voice_key:
+        return {"moved": 0, "skipped_ready": 0}
+
+    with connect() as conn:
+        ready_n = conn.execute(
+            """
+            SELECT COUNT(*) AS n
+            FROM chapter_audio_segments
+            WHERE chapter_id = %s AND voice_key = %s AND status = 'ready'
+            """,
+            (chapter_id, from_voice_key),
+        ).fetchone()
+        skipped_ready = int(ready_n["n"]) if ready_n else 0
+
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM chapter_audio_segments
+            WHERE chapter_id = %s
+              AND voice_key = %s
+              AND status IN ('pending', 'failed', 'running')
+            ORDER BY segment_index ASC
+            """,
+            (chapter_id, from_voice_key),
+        ).fetchall()
+
+        moved = 0
+        for row in rows:
+            conn.execute(
+                """
+                INSERT INTO chapter_audio_segments
+                    (chapter_id, story_id, segment_index, text_hash, text_content, voice_key, status)
+                VALUES (%s, %s, %s, %s, %s, %s, 'pending')
+                ON CONFLICT (chapter_id, voice_key, segment_index) DO UPDATE SET
+                    text_hash        = EXCLUDED.text_hash,
+                    text_content     = EXCLUDED.text_content,
+                    status           = 'pending',
+                    audio_path       = NULL,
+                    duration_seconds = NULL,
+                    error            = NULL,
+                    updated_at       = now()
+                """,
+                (
+                    row["chapter_id"],
+                    row["story_id"],
+                    row["segment_index"],
+                    row["text_hash"],
+                    row["text_content"],
+                    to_voice_key,
+                ),
+            )
+            conn.execute(
+                "DELETE FROM chapter_audio_segments WHERE id = %s",
+                (row["id"],),
+            )
+            moved += 1
+
+        return {"moved": moved, "skipped_ready": skipped_ready}
+
+
+def merge_story_job_payload(job_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    """Shallow-merge JSON patch into story_jobs.payload."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            UPDATE story_jobs
+            SET payload = COALESCE(payload, '{}'::jsonb) || %s,
+                updated_at = now()
+            WHERE id = %s
+            RETURNING *
+            """,
+            (Jsonb(patch), job_id),
+        ).fetchone()
+        assert row is not None
+        return dict(row)
 
 
 def list_all_chapter_audio_segments(chapter_id: str, *, voice_key: str = "xianxia_story_male") -> list[dict[str, Any]]:

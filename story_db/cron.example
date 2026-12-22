@@ -15,16 +15,19 @@ PYTHON=/home/yuki/Desktop/python/BetterBox-TTS/viterbox/venv/bin/python
 # flock prevents overlapping crawls if the previous run is still working.
 30 */6 * * * cd $PROJECT && mkdir -p story_db/logs && flock -n /tmp/betterbox_crawl_stories.lock $PYTHON scripts/story_pipeline/crawl_stories_from_db.py --sources truyenfull_today royalroad --only-incomplete --min-catalog-check-hours 6 --workers 2 --chapter-delay 1.5 >> story_db/logs/crawl_stories.log 2>&1
 
-# DocLN on local only (VPS datacenter IPs hit Cloudflare). Discover 1x/day, crawl every 6h, then sync → VPS.
+# Local-only sources (VPS/datacenter IP blocked). Shared VPS DB via SSH tunnel.
+# Requires: .env.vps-remote + postgres loopback publish on VPS (see docker/SYNC_PUBLIC.md).
+@reboot sleep 60 && cd $PROJECT && bash docker/scripts/vps_db_tunnel.sh start >> story_db/logs/vps_db_tunnel.log 2>&1
 0 7 * * * cd $PROJECT && DOCLN_DISCOVER=1 bash docker/scripts/run_local_docln_crawl.sh >> story_db/logs/docln_local_cron.log 2>&1
 45 */6 * * * cd $PROJECT && bash docker/scripts/run_local_docln_crawl.sh >> story_db/logs/docln_local_cron.log 2>&1
+# FanMTL: novel/chapter URLs 403 from VPS; keep fanmtl out of VPS CRAWLER_SOURCES.
+30 */6 * * * cd $PROJECT && bash docker/scripts/run_local_fanmtl_crawl.sh >> story_db/logs/fanmtl_local_cron.log 2>&1
 
 # Audio is intentionally not auto-enqueued by cron to avoid filling the disk.
 # Enqueue audio manually for a selected story/chapter range, then keep audio_worker_vieneu.py running.
 
-# Public VPS sync — local is intermittent; VPS always-on.
-# On wake / while on: fingerprint local vs VPS, sync only if drifted.
+# Dual-DB dump sync: NOT on cron. Sync only after translate/polish batch finishes
+# (run_soldier_bulk_gated.sh push-content) or manual:
+#   bash docker/scripts/sync_public_stack.sh push-content
+# Reconcile --apply skips while polish/bulk is running; --force overrides.
 # Log: story_data/sync/reconcile.log
-@reboot sleep 180 && $PROJECT/docker/scripts/sync_public_reconcile.sh --apply
-15 * * * * $PROJECT/docker/scripts/sync_public_reconcile.sh --apply
-0 0 * * * $PROJECT/docker/scripts/sync_public_reconcile.sh --apply

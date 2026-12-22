@@ -201,11 +201,51 @@ _GOLDEN_AUTO_FIX_RULES: list[tuple[re.Pattern[str], str, str]] = [
 ]
 
 
+def _case_swap(match: re.Match[str], *, lower: str, title: str) -> str:
+    return title if match.group(0)[:1].isupper() else lower
+
+
+def apply_western_fantasy_pronoun_fixes(text: str) -> tuple[str, int]:
+    """Replace cổ-phong pronouns the western_fantasy golden gate blocks.
+
+    Noun frame ``một nàng công chúa`` becomes ``một cô công chúa`` so it does
+    not turn into ``một cô ta công chúa``. Bare ``hắn``/``nàng`` become
+    ``anh ta``/``cô ta``.
+    """
+    if not (text or "").strip():
+        return text or "", 0
+    out = text
+    changes = 0
+
+    def sub(pattern: str, repl) -> None:
+        nonlocal out, changes
+        out, n = re.subn(pattern, repl, out)
+        changes += n
+
+    sub(r"\b[Hh]ắn ta\b", lambda m: _case_swap(m, lower="anh ta", title="Anh ta"))
+    sub(r"\b[Nn]àng ấy\b", lambda m: _case_swap(m, lower="cô ấy", title="Cô ấy"))
+    sub(
+        r"\b(một|vị|những|các|mấy)\s+[Nn]àng\b",
+        lambda m: f"{m.group(1)} cô",
+    )
+    sub(
+        r"\b[Nn]àng(?=\s+(?:công chúa|công nương|tiên nữ|tiên|hầu|mỹ nhân|thiếu nữ)\b)",
+        lambda m: _case_swap(m, lower="cô", title="Cô"),
+    )
+    sub(r"\b[Hh]ắn\b", lambda m: _case_swap(m, lower="anh ta", title="Anh ta"))
+    sub(r"\b[Nn]àng\b", lambda m: _case_swap(m, lower="cô ta", title="Cô ta"))
+    sub(r"\b[Nn]gươi\b", lambda m: _case_swap(m, lower="cậu", title="Cậu"))
+    sub(r"(?<!\w)[Mm]i(?!\w)", lambda m: _case_swap(m, lower="cậu", title="Cậu"))
+    return out, changes
+
+
 def apply_golden_auto_fixes(text: str, *, profile: str = "") -> tuple[str, int]:
-    """Fix known golden forbidden VI surfaces (regressor/cultivation) before save gate."""
+    """Fix known golden forbidden VI surfaces before the save gate."""
     if not (text or "").strip():
         return text, 0
     prof = profile or "korean_cultivation_regressor"
+    if prof == "western_fantasy":
+        return apply_western_fantasy_pronoun_fixes(text)
     if prof not in ("korean_cultivation_regressor", "korean_cultivation"):
         return text, 0
     fixed = text

@@ -50,7 +50,7 @@ pgrep -af "polish_worker|regressor_auto_supervisor|regressor_auto_verify|run_reg
 Giữ chapter đã polish. **Không** chạy `prepare` / repair.
 
 ```bash
-SKIP_METADATA=1 BULK_FROM=11 BULK_TO=862 AUTO_ENQUEUE_LIMIT=50 \
+SKIP_METADATA=1 BULK_FROM=30 BULK_TO=862 AUTO_ENQUEUE_LIMIT=20 \
   bash scripts/run_regressor_bulk_auto.sh
 ```
 
@@ -66,7 +66,7 @@ Theo dõi:
 tail -f "$LOG_DIR/polish-worker.log" "$LOG_DIR/supervisor.log" "$LOG_DIR/watch.log"
 ```
 
-Env do bulk script tự set (đừng tắt):
+Env do bulk script tự set (đừng tắt) — **MLVP v1 generator-first**:
 
 ```text
 BULK_MODE=1
@@ -76,7 +76,19 @@ SOFT_EDIT_IMPROVE=1
 ENTITY_PLACEHOLDERS=1
 QUALITY_VERIFIER=warn
 BACKTRANSLATE_EVERY_N=0
+NOVEL_VOICE_REWRITE=1
+NOVEL_TRANSLATE_MODE=voice_draft
+QUALITY_BLOCK_READING_VOICE=1
+NOVEL_EN_BLOCK_RECOVER=1
+NOVEL_SPINE_PROFILE=1
+NOVEL_SKIP_POLISH=1
+NOVEL_SKIP_FINAL_QA=1
+NOVEL_SKIP_LLM_QA=1
+NOVEL_TAR_MAX_ITER=1
+NOVEL_RESOLVER_RISKS=high
 ```
+
+Prove voice recipe (ch1–5 CLEAN + DocLN ch1–10) trước khi mở bulk rộng.
 
 Chi tiết thuật toán + trace: **`STORY_PIPELINE_QUALITY_CONTEXT.md`**.
 

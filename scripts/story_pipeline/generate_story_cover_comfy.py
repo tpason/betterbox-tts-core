@@ -32,6 +32,8 @@ if str(SCRIPT_DIR) not in sys.path:
 import comfyui_client as comfy  # noqa: E402
 import cover_prompt as prompts  # noqa: E402
 from cover_watermark import apply_cover_title, apply_cover_watermark  # noqa: E402
+from cover_variants import publish_variants_to, write_cover_variants  # noqa: E402
+from cover_r2 import upload_canonical  # noqa: E402
 from story_db.story_pipeline_db.db import connect  # noqa: E402
 
 CANONICAL_DIR = ROOT / "story_data" / "covers"
@@ -195,10 +197,23 @@ def process_story(story: dict[str, Any], args: argparse.Namespace) -> int:
     canonical.write_bytes(png)
     print(f"[SAVE] {canonical} ({len(png)} bytes)")
 
+    variants = write_cover_variants(canonical)
+    print(
+        f"[VARIANTS] thumb={variants['thumb'].stat().st_size}B "
+        f"card={variants['card'].stat().st_size}B"
+    )
+    try:
+        upload_canonical(canonical)
+        print(f"[R2] {canonical.name}")
+    except Exception as exc:  # noqa: BLE001 — keep the local file for a retry
+        print(f"[ERROR] R2 upload failed: {exc}", file=sys.stderr)
+        return 4
+
     if not args.no_publish:
         READER_PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
         shutil.copy2(canonical, reader_copy)
-        print(f"[PUBLISH] {reader_copy}")
+        publish_variants_to(READER_PUBLIC_DIR, canonical, variants)
+        print(f"[PUBLISH] {reader_copy} (+thumb/card)")
 
     prev_url = (story.get("cover_image_url") or "").strip() or None
     meta = {

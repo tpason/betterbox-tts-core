@@ -12,11 +12,16 @@ for p in (str(SCRIPT_DIR), str(ROOT)):
 
 from entity_placeholders import (
     EntityRecord,
+    PlaceholderSession,
     apply_placeholders,
+    apply_placeholders_to_vi_lines,
+    apply_wrong_translation_fixes,
     entity_from_seed_item,
     load_entities,
+    merge_sessions,
     residual_placeholders,
     restore_placeholders,
+    restore_vi_lines,
     save_blocking_placeholder_issues,
 )
 import re
@@ -175,6 +180,50 @@ def test_force_restore_residuals():
     out, unresolved = force_restore_residuals(text, ents)
     assert out == "Gặp Giám đốc Kim ở hành lang."
     assert unresolved == []
+
+
+def test_merge_sessions_uses_max_not_sum():
+    tr = PlaceholderSession(mode="translate", counts_in={"luyen_khi": 2}, id_to_target={"luyen_khi": "Luyện Khí"})
+    pl = PlaceholderSession(mode="polish", counts_in={"luyen_khi": 1}, id_to_target={"luyen_khi": "Luyện Khí"})
+    merged = merge_sessions(tr, pl)
+    assert merged.counts_in["luyen_khi"] == 2
+
+
+def test_translate_polish_double_mask_restore_ok():
+    ents = [
+        EntityRecord(
+            id="luyen_khi",
+            target_surface="Luyện Khí",
+            source_surfaces=["Qi Refining"],
+            aliases_vi=["Luyện Khí"],
+            priority=True,
+        )
+    ]
+    _, sess_tr = apply_placeholders("Qi Refining stage.", ents, mode="translate")
+    lines = [{"line_id": "p1", "text_vi": "Cảnh giới Luyện Khí tầng một."}]
+    sess_pl = apply_placeholders_to_vi_lines(lines, ents, mode="polish")
+    merged = merge_sessions(sess_tr, sess_pl)
+    restored, rep = restore_vi_lines(lines, merged)
+    assert rep.ok, rep.issues
+    assert "Luyện Khí" in restored[0]["text_vi"]
+
+
+def test_wrong_translation_fix_before_restore():
+    ents = [
+        EntityRecord(
+            id="luyen_khi",
+            target_surface="Luyện Khí",
+            source_surfaces=["Qi Refining"],
+            wrong_translations=["Tinh Khí"],
+            priority=True,
+        )
+    ]
+    _, sess = apply_placeholders("Qi Refining.", ents, mode="translate")
+    fixed, n = apply_wrong_translation_fixes("Giai đoạn Tinh Khí đầu.", ents)
+    assert n >= 1
+    assert "Luyện Khí" in fixed
+    report = restore_placeholders(fixed, sess)
+    assert report.ok, report.issues
 
 
 def test_voice_rewrite_entity_mask(monkeypatch):

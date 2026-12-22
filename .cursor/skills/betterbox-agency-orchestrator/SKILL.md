@@ -87,7 +87,7 @@ viterbox/venv/bin/python scripts/story_pipeline/enqueue_audio_jobs_from_db.py \
 
 ```bash
 viterbox/venv/bin/python scripts/story_pipeline/audio_segment_worker_vieneu.py \
-  --device cuda --voice-profile preset_binh_an --once
+  --device cuda --voice-profile preset_thien_tam_duc --once
 ```
 
 **Gate:** `audio-pending` → 0 for range; files exist under `story_audio_segments/`.

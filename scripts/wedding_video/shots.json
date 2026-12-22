@@ -1,0 +1,174 @@
+{
+  "title": "Wedding love story — Wan TI2V 5B (couple T2V, scenic clouds I2V)",
+  "character_block_in_script": true,
+  "shots": [
+    {
+      "id": "01_meet_plaza",
+      "phase": 1,
+      "type": "couple",
+      "image": null,
+      "prompt": "Office team gathering in Saigon near An Phu Plaza Ly Chinh Thang vibe, young employees chatting, company coastal trip poster Vung Tau, bright daytime, wide slow establishing pan"
+    },
+    {
+      "id": "02_first_talk",
+      "phase": 1,
+      "type": "couple",
+      "image": null,
+      "prompt": "Awkward first talk at company lounge, man with black glasses looking down shyly avoiding eye contact, woman with short black hair serious unimpressed face, afternoon indoor seating, subtle drift"
+    },
+    {
+      "id": "03_he_walks_away",
+      "phase": 1,
+      "type": "couple",
+      "image": null,
+      "prompt": "Shy man with glasses turning away embarrassed walking to another corner, woman short black hair watching, open urban plaza seating, slow follow shot"
+    },
+    {
+      "id": "04_tell_family",
+      "phase": 1,
+      "type": "couple",
+      "image": null,
+      "prompt": "Cozy Vietnamese family living room evening, young woman short black hair talking animatedly to parents on sofa, warm lamp light, intimate domestic slow push-in"
+    },
+    {
+      "id": "05_mom_invites",
+      "phase": 1,
+      "type": "couple",
+      "image": null,
+      "prompt": "Vietnamese mother opening home door welcoming young man with glasses, polite nervous smile, modest townhouse entrance, soft evening light"
+    },
+    {
+      "id": "06_texting",
+      "phase": 2,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple holding smartphones, soft screen glow on faces, gentle smiles while texting, cozy indoor evening, romantic anticipation, shallow depth of field"
+    },
+    {
+      "id": "07_garden_date",
+      "phase": 2,
+      "type": "couple",
+      "image": null,
+      "prompt": "Romantic garden greenhouse date, man arm around woman, sunlight through leaves, gentle breeze moving plants, slow romantic push-in"
+    },
+    {
+      "id": "08_travel_fuji",
+      "phase": 2,
+      "type": "couple",
+      "image": null,
+      "prompt": "Reconciliation embrace outdoors, autumn trees distant snow mountain, golden hour wind in hair, emotional relief, slow orbit"
+    },
+    {
+      "id": "09_work_together",
+      "phase": 3,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple working side by side at home desk with laptops, focused supportive glances, late night warm lamp, teamwork saving money mood, subtle typing"
+    },
+    {
+      "id": "10_travel_dalat",
+      "phase": 3,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple walking Da Lat flower gardens and pine hills, misty cool air, colorful flowers, cozy sweaters, happy travel energy, slow walk"
+    },
+    {
+      "id": "10_cloud_fuji",
+      "phase": 3,
+      "type": "scenic",
+      "image": "wedding_refs/cloud_fuji.png",
+      "prompt": "Dreamy peaceful sky above snowy Mount Fuji, fluffy cute cloud characters gently drifting and smiling, bright blue sky, soft sunlight, calming healing montage, very subtle slow pan"
+    },
+    {
+      "id": "11_travel_nhatrang",
+      "phase": 3,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple on Nha Trang beach shoreline, turquoise water, bright tropical sun, laughing, wind in hair, gentle waves, vacation joy, wide pan"
+    },
+    {
+      "id": "12_travel_danang",
+      "phase": 3,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple at Da Nang coastal promenade golden sunset, seaside breeze, casual travel outfits, romantic walk, warm orange sky"
+    },
+    {
+      "id": "12_cloud_road",
+      "phase": 3,
+      "type": "scenic",
+      "image": "wedding_refs/cloud_road.png",
+      "prompt": "Scenic hillside highway under vast bright sky, adorable cloud animals floating peacefully, green mountains, gentle breeze, relaxing journey mood, slow cinematic drift"
+    },
+    {
+      "id": "13_travel_bana",
+      "phase": 3,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple on Ba Na Hills Golden Bridge, misty mountains, amazed expressions looking at view, subtle cloud movement, epic wide shot"
+    },
+    {
+      "id": "14_travel_hue",
+      "phase": 3,
+      "type": "couple",
+      "image": null,
+      "prompt": "Couple exploring Hue ancient citadel yellow walls, historical Vietnamese architecture, respectful cultural travel, slow walk, soft morning light"
+    },
+    {
+      "id": "15_engagement",
+      "phase": 4,
+      "type": "couple",
+      "image": null,
+      "prompt": "Joyful engagement moment, couple cheek to cheek smiling, woman showing engagement ring, cream rose bouquet, warm indoor living room, pure happiness close-up"
+    },
+    {
+      "id": "16_wedding_veil",
+      "phase": 4,
+      "type": "couple",
+      "image": null,
+      "prompt": "Sacred wedding moment, bride white lace gown pearl necklace tulip bouquet, groom lifting veil gently, soft divine window light, subtle veil movement"
+    },
+    {
+      "id": "17_wedding_car",
+      "phase": 4,
+      "type": "couple",
+      "image": null,
+      "prompt": "Bride in pink traditional dress inside car back seat, white veil, bouquet, bright joyful smile looking out window, Vietnamese street passing, gentle car motion"
+    },
+    {
+      "id": "18_mirror_selfie",
+      "phase": 4,
+      "type": "couple",
+      "image": null,
+      "prompt": "Wedding dressing room mirror moment, bride voluminous white rose dress, groom beige linen suit, both laughing, candid wedding prep happiness"
+    },
+    {
+      "id": "19_fuji_now",
+      "phase": 5,
+      "type": "couple",
+      "image": null,
+      "prompt": "Married couple traveling, Mount Fuji autumn scenery, playful comfortable happy marriage, gentle wind, looking at horizon together"
+    },
+    {
+      "id": "20_garden_now",
+      "phase": 5,
+      "type": "couple",
+      "image": null,
+      "prompt": "Return to romantic garden greenhouse years later still affectionate, white flowers, timeless love, sunlight dappled leaves, slow drift"
+    },
+    {
+      "id": "21_family",
+      "phase": 5,
+      "type": "couple",
+      "image": null,
+      "prompt": "Happy Vietnamese family moment, parents with young daughter festive outdoor pink ao dai, gentle smiles, warm celebration, minimal natural motion"
+    },
+    {
+      "id": "22_ending",
+      "phase": 5,
+      "type": "couple",
+      "image": null,
+      "prompt": "Present day couple close-up, soft genuine smiles, looking at each other then camera, warm home light, enduring love, slow ending shot"
+    }
+  ]
+}

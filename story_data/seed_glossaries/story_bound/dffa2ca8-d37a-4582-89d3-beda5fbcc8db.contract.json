@@ -1,0 +1,10 @@
+{
+  "story_id": "dffa2ca8-d37a-4582-89d3-beda5fbcc8db",
+  "pairs": [],
+  "glossary_notes": [
+    "Savant Barbarian LitRPG — western; giữ Level/Race/Class UI",
+    "Không hắn/nàng/lão/ngươi trong văn kể"
+  ],
+  "forbidden_narrator": ["hắn", "nàng", "lão", "ngươi"],
+  "genre_hint": "western_fantasy"
+}

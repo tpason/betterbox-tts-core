@@ -29,6 +29,38 @@ def with_think(payload: dict[str, Any], think: bool) -> dict[str, Any]:
     return out
 
 
+def model_wants_think_false(model: str) -> bool:
+    """Prose paths for qwen3.5 must force think:false (gotcha 2026-07-13)."""
+    name = (model or "").strip().lower()
+    return name.startswith("qwen3.5") or "qwen3.5:" in name
+
+
+def unload_ollama_model(
+    ollama_url: str,
+    model: str,
+    *,
+    timeout: int = 60,
+) -> None:
+    """Ask Ollama to drop a model from VRAM (keep_alive=0).
+
+    Codex: on 16 GB GPUs, do not coreside 14B + 9B — unload between stages.
+    """
+    import requests
+
+    name = (model or "").strip()
+    if not name:
+        return
+    base = (ollama_url or "http://127.0.0.1:11434").rstrip("/")
+    try:
+        requests.post(
+            f"{base}/api/generate",
+            json={"model": name, "keep_alive": 0, "prompt": ""},
+            timeout=timeout,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @dataclass(frozen=True)
 class OllamaContextMetrics:
     prompt_eval_count: int
@@ -225,3 +257,79 @@ class OllamaContextTracker:
             "ollama_calls": self.ollama_calls,
             "term_fix_calls": self.term_fix_calls,
         }
+
+
+def ollama_chat_with_retry(
+    url: str,
+    payload: dict[str, Any],
+    *,
+    timeout: int | float = 300,
+    retries: int | None = None,
+    backoff_s: float | None = None,
+    label: str = "ollama",
+) -> Any:
+    """POST /api/chat with retries on transient HTTP / connection errors.
+
+    Bulk translate/polish must not die on a single Ollama 500. Retries are
+    opt-in via count; default from env ``OLLAMA_HTTP_RETRIES`` (3) and
+    ``OLLAMA_HTTP_BACKOFF_S`` (2.0).
+
+    Retries: connection/timeouts and HTTP 408/429/5xx only. Other 4xx raise
+    immediately (bad request / auth — not transient).
+    """
+    import logging
+    import time
+
+    import requests
+
+    log = logging.getLogger(__name__)
+    if retries is None:
+        raw = os.environ.get("OLLAMA_HTTP_RETRIES", "3").strip()
+        retries = int(raw) if raw.isdigit() else 3
+    if backoff_s is None:
+        try:
+            backoff_s = float(os.environ.get("OLLAMA_HTTP_BACKOFF_S", "2") or "2")
+        except ValueError:
+            backoff_s = 2.0
+    retries = max(1, int(retries))
+    last_exc: Exception | None = None
+    for attempt in range(retries):
+        try:
+            resp = requests.post(url, json=payload, timeout=timeout)
+            status = int(getattr(resp, "status_code", 0) or 0)
+            if status >= 400:
+                retryable = status in {408, 429} or status >= 500
+                if retryable and attempt < retries - 1:
+                    sleep_for = float(backoff_s) * (2**attempt)
+                    log.warning(
+                        "[OLLAMA_RETRY] %s attempt=%d/%d status=%d sleep=%.1fs",
+                        label,
+                        attempt + 1,
+                        retries,
+                        status,
+                        sleep_for,
+                    )
+                    time.sleep(sleep_for)
+                    continue
+                resp.raise_for_status()
+            return resp
+        except (requests.Timeout, requests.ConnectionError, OSError) as exc:
+            last_exc = exc
+            if attempt >= retries - 1:
+                break
+            sleep_for = float(backoff_s) * (2**attempt)
+            log.warning(
+                "[OLLAMA_RETRY] %s attempt=%d/%d err=%s sleep=%.1fs",
+                label,
+                attempt + 1,
+                retries,
+                exc,
+                sleep_for,
+            )
+            time.sleep(sleep_for)
+        except requests.RequestException as exc:
+            # Non-retryable HTTP already raised via raise_for_status above.
+            last_exc = exc
+            break
+    assert last_exc is not None
+    raise last_exc

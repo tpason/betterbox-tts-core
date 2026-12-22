@@ -70,7 +70,8 @@ def test_tien_hiep_prompt_omits_regressor_hoi_quy() -> None:
     assert "hồi quy" not in block.lower()
     assert "hồi phục" not in block.lower()
     assert "trọng sinh" not in block.lower()
-    assert "Giọng mềm" in block
+    # Soft-voice contract marker (v47+ wording); not the old "Giọng mềm" short label
+    assert "mềm" in block.lower() and ("Soft-voice" in block or "Giọng" in block)
 
     # Mirror novel polisher injection path without importing package-relative module.
     note = f"cổ phong trang nghiêm. {block}"

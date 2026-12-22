@@ -21,11 +21,23 @@ def test_classify_line_dialogue():
     assert _classify_line('"Hello there"') == "dialogue"
     assert _classify_line('— Ngươi là ai?') == "dialogue"
     assert _classify_line('"Enkrid said something"') == "dialogue"
+    # EN web-novel curly openers (Soldier / RoyalRoad)
+    assert _classify_line("\u201cSir, I have finished the manuals,\u201d I said.") == "dialogue"
+    assert _classify_line("\u2018Come here,\u2019 he said.") == "dialogue"
+    assert _classify_line("'Cause we leave at dawn.'") == "dialogue"
+
+
+def test_classify_line_curly_closer_alone_not_dialogue():
+    """Closing quotes at line start must not inflate dialogue_count."""
+    assert _classify_line("\u201d") == "narration"
+    assert _classify_line("\u2019") == "narration"
 
 
 def test_classify_line_narration():
     assert _classify_line("Enkrid walked forward.") == "narration"
     assert _classify_line("The sun was rising.") == "narration"
+    # Inline curly quote mid-sentence stays narration (line does not start with opener)
+    assert _classify_line('He whispered \u201chello\u201d and left.') == "narration"
 
 
 def test_classify_line_inner_thought():

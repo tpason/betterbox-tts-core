@@ -40,7 +40,8 @@ COMMON_LOCK_PATTERNS: tuple[str, ...] = (
     "chương đã bị khóa",
     "bạn không có quyền",
     # English — paywall / points gates
-    "locked",
+    # Do NOT use bare "locked": fiction prose ("unlocked", "locked on",
+    # "classes locked in") false-positives and skips real chapter bodies.
     "please log in",
     "login required",
     "log in to purchase",
@@ -293,11 +294,46 @@ def decode_hako_protected_content(node: Any) -> str:
 # Block detection
 # ---------------------------------------------------------------------------
 
+# Strict patterns for EN fiction hosts (Royal Road, LightNovelPub).
+# Avoid bare "locked" / "members only" — common in LitRPG prose (false positives).
+ROYALROAD_LOCK_PATTERNS: tuple[str, ...] = (
+    "please log in",
+    "login required",
+    "log in to purchase",
+    "log in to subscribe",
+    "subscribe to read",
+    "premium chapter",
+    "unlock this episode",
+    "you have 0 points",
+    "not enough points",
+    "purchase points",
+    "chapter locked",
+    "this chapter is locked",
+    "to read this chapter",
+)
+
+
 def looks_blocked(
     text: str,
     extra_patterns: tuple[str, ...] | list[str] = (),
 ) -> bool:
-    """Return True if content text suggests a paywall, login gate, or CAPTCHA."""
+    """Return True if content text suggests a paywall, login gate, or CAPTCHA.
+
+    Short single-token English patterns (e.g. ``locked``) use word boundaries so
+    story prose like ``unlocked house`` is not treated as a paywall.
+    """
     lowered = text.casefold()
     all_patterns = COMMON_LOCK_PATTERNS + tuple(extra_patterns)
-    return any(p in lowered for p in all_patterns)
+    for pattern in all_patterns:
+        if " " not in pattern and pattern.isascii() and len(pattern) <= 16:
+            if re.search(rf"(?<![a-z0-9]){re.escape(pattern)}(?![a-z0-9])", lowered):
+                return True
+        elif pattern in lowered:
+            return True
+    return False
+
+
+def looks_blocked_royalroad(text: str) -> bool:
+    """Royal Road lock gate — strict patterns only (no bare 'locked')."""
+    lowered = text.casefold()
+    return any(p in lowered for p in ROYALROAD_LOCK_PATTERNS)

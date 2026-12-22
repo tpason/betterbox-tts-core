@@ -17,6 +17,55 @@ from scripts.story_pipeline.novel_translation.qa import QAReport
 from scripts.story_pipeline.novel_translation.qa import Violation
 
 
+def test_blocking_is_stiff_only_helper():
+    assert pipeline._blocking_is_stiff_only(["stiff_prose:dung_cach"]) is True
+    assert pipeline._blocking_is_stiff_only(
+        ["stiff_prose:x", "stiff_calque:y"]
+    ) is True
+    assert pipeline._blocking_is_stiff_only(
+        ["stiff_prose:x", "large_en_block:1"]
+    ) is False
+    assert pipeline._blocking_is_stiff_only([]) is False
+
+
+def test_term_alignment_append_blockers(monkeypatch):
+    """Term check after rewrite must still surface term_alignment blockers."""
+    def fake_check(source, text, genre=""):
+        return ["term_alignment:Qi Refining→Luyện Khí"]
+
+    import scripts.story_pipeline.term_alignment_check as ta
+
+    monkeypatch.setattr(ta, "check_term_alignment", fake_check)
+
+    blockers = pipeline._term_alignment_append_blockers(
+        "Bản nháp đã mềm nhưng lệch term.",
+        source_text="Qi Refining realm.",
+        genre="korean_cultivation",
+        blocking=["stiff_prose:dung_cach"],
+    )
+    assert "term_alignment:Qi Refining→Luyện Khí" in blockers
+    assert "stiff_prose:dung_cach" in blockers
+
+
+def test_slices_for_stiff_retry_uses_current_text_not_stale_lines():
+    class _C:
+        def __init__(self, src):
+            self.source_text = src
+
+    chunks = [_C("EN-A"), _C("EN-B")]
+    pairs = pipeline._slices_for_stiff_retry("VI-A mopped\n\nVI-B mopped", chunks)
+    assert pairs == [("EN-A", "VI-A mopped"), ("EN-B", "VI-B mopped")]
+    # Many paragraphs (reconstruct_text style) → pack into N chunk buckets, not one blob
+    many = "\n\n".join([f"p{i}" for i in range(6)])
+    pairs2 = pipeline._slices_for_stiff_retry(many, chunks)
+    assert len(pairs2) == 2
+    assert pairs2[0][0] == "EN-A" and pairs2[1][0] == "EN-B"
+    assert "p0" in pairs2[0][1]
+    assert "p5" in pairs2[1][1]
+    joined = "\n\n".join(vi for _, vi in pairs2)
+    assert joined == many
+
+
 def test_pipeline_result_fails_when_final_quality_blocks():
     result = PipelineResult(
         story_id="s1",
@@ -26,6 +75,77 @@ def test_pipeline_result_fails_when_final_quality_blocks():
     )
     assert result.success is False
     assert result.needs_review is True
+
+
+def test_refresh_chunk_length_clears_stale_blocking():
+    from scripts.story_pipeline.novel_translation.pipeline import collect_pipeline_blocking_issues
+    from scripts.story_pipeline.novel_translation.qa import refresh_chunk_length_ratios
+    from scripts.story_pipeline.novel_translation.segmenter import Chunk, Segment
+
+    chunk = Chunk(
+        chunk_id="c003",
+        chapter_id="ch30",
+        segments=[Segment(line_id="p1", text="A" * 200, kind="narration")],
+        risk="high",
+    )
+    report = QAReport(chunk_id="c003")
+    report.violations.append(Violation(
+        type="length_ratio",
+        line_id="",
+        current="0.15",
+        expected=">=0.5",
+        reason="Translation is too short (15% of source)",
+        confidence=1.0,
+        patch_risk="high",
+    ))
+    cr = ChunkResult(
+        chunk_id="c003",
+        translation={"lines": []},
+        resolution={},
+        qa_report=report,
+        polished_lines=[{"line_id": "p1", "text_vi": "B" * 180}],
+        polish_warnings=[],
+    )
+    result = PipelineResult(
+        story_id="s1",
+        chapter_id="chapter_0030",
+        polished_text="B" * 180,
+        chunk_results=[cr],
+    )
+    assert collect_pipeline_blocking_issues(result)
+    refresh_chunk_length_ratios([chunk], [cr])
+    assert not collect_pipeline_blocking_issues(result)
+    assert result.success is True
+
+
+def test_settlement_requires_pipeline_success():
+    """Settlement must not run when chunk QA still blocks (Codex gate)."""
+    from scripts.story_pipeline.novel_translation.pipeline import collect_pipeline_blocking_issues
+
+    report = QAReport(chunk_id="c001")
+    report.violations.append(Violation(
+        type="length_ratio",
+        line_id="",
+        current="0.15",
+        expected=">=0.5",
+        reason="Translation is too short (15% of source)",
+        patch_risk="high",
+    ))
+    result = PipelineResult(
+        story_id="s1",
+        chapter_id="chapter_0001",
+        polished_text="short",
+        chunk_results=[ChunkResult(
+            chunk_id="c001",
+            translation={"lines": []},
+            resolution={},
+            qa_report=report,
+            polished_lines=[],
+            polish_warnings=[],
+        )],
+    )
+    assert result.success is False
+    assert collect_pipeline_blocking_issues(result)
 
 
 def test_pipeline_result_fails_when_chunk_qa_blocks():

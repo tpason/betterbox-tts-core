@@ -189,7 +189,9 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.time()
         try:
             if args.deterministic_only:
-                fixed, corr = apply_post_polish_deterministic_fixes(polished, genre=args.genre)
+                fixed, corr = apply_post_polish_deterministic_fixes(
+                    polished, genre=args.genre, story_id=args.story_id
+                )
                 result = {
                     "status": "ok" if fixed != polished else "skip",
                     "reason": "deterministic_only" if fixed != polished else "no_effective_change",
@@ -210,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
                     keep_alive="10m",
                     author_voice_pack=av_pack,
                     voice_match_mode=args.voice_match_mode,
+                    story_id=args.story_id,
                 )
                 if args.edit_mode == "stiff_paragraphs":
                     result = soft_edit_stiff_paragraphs_only(polished, **kwargs)

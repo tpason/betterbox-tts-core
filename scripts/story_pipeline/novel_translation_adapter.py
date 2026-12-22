@@ -57,12 +57,21 @@ def fetch_context_tail(story_id: str, chapter_number: int, *, max_chars: int = 1
 
 
 def build_pipeline_config(args: argparse.Namespace, *, source_language: str) -> PipelineConfig:
+    from novel_translation.spine_profile import (
+        apply_fast_profile_env,
+        apply_spine_env_to_config,
+        env_flag,
+    )
+
+    if env_flag("NOVEL_FAST_PROFILE", default=False):
+        apply_fast_profile_env()
+
     polish = str(getattr(args, "vi_model", "") or getattr(args, "translate_model", "") or "qwen3:14b")
     translate = str(getattr(args, "translate_model", "") or polish or "qwen3:14b")
-    timeout = int(getattr(args, "timeout", 300) or 300)
+    timeout = int(getattr(args, "timeout", 600) or 600)  # was 300; long EN chunks need >5m
     num_ctx = resolve_num_ctx(getattr(args, "num_ctx", None))
     layers = scale_novel_num_ctx(num_ctx)
-    return PipelineConfig(
+    cfg = PipelineConfig(
         ollama_url=str(getattr(args, "ollama_url", "http://127.0.0.1:11434")),
         model=polish,
         translate_model=translate,
@@ -85,6 +94,14 @@ def build_pipeline_config(args: argparse.Namespace, *, source_language: str) -> 
         num_ctx_final_qa=layers["final_qa"],
         ctx_tracker=getattr(args, "ctx_tracker", None),
     )
+    # Opt-in spine/bulk env (defaults unchanged when unset).
+    apply_spine_env_to_config(cfg)
+    # CLI --novel-skip-* wins when passed.
+    if bool(getattr(args, "novel_skip_final_qa", False)):
+        cfg.skip_final_qa = True
+    if bool(getattr(args, "novel_skip_polish", False)):
+        cfg.skip_polish = True
+    return cfg
 
 
 def run_novel_translation_for_job(

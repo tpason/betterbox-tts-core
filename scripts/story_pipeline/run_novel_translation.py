@@ -99,7 +99,8 @@ def _fetch_chapter(story_id: str, chapter_number: int) -> dict:
         with conn.cursor(row_factory=__import__("psycopg").rows.dict_row) as cur:
             cur.execute(
                 """SELECT id, chapter_number, raw_text_content, polished_text_content,
-                          is_translated, is_polished
+                          is_translated, is_polished,
+                          coalesce(nullif(raw_language,''), '') AS raw_language
                    FROM chapters WHERE story_id = %s AND chapter_number = %s LIMIT 1""",
                 (story_id, chapter_number),
             )
@@ -110,15 +111,38 @@ def _fetch_chapter(story_id: str, chapter_number: int) -> dict:
 
 
 def _detect_story_genre(story: dict, char_map_raw: str) -> str:
-    from scripts.story_pipeline.genre_prompts import infer_genre_from_char_map
+    from scripts.story_pipeline.genre_prompts import resolve_genre_from_context
+    from scripts.story_pipeline.novel_translation.story_contract import (
+        load_story_contract_file,
+    )
+
+    # Contract genre_hint wins over stale/wrong DB metadata (EN LitRPG canary).
+    sid = str(story.get("id") or "").strip()
+    if sid:
+        contract = load_story_contract_file(sid)
+        hint = str(getattr(contract, "genre_hint", "") or "").strip() if contract else ""
+        if hint:
+            return hint
+
+    meta = story.get("metadata") or {}
+    if meta.get("genre"):
+        return str(meta["genre"])
     category = story.get("category") or story.get("primary_category_id") or ""
     source_code = story.get("source_code") or ""
     language = story.get("language") or ""
-    genre = detect_genre(str(category), raw_language=str(language), source_code=str(source_code))
-    # Fallback: infer from char_map if detect_genre returns empty
-    if not genre and char_map_raw:
-        genre = infer_genre_from_char_map(char_map_raw)
-    return genre or "western_fantasy"
+    return resolve_genre_from_context(
+        category=str(category),
+        raw_language=str(language),
+        source_code=str(source_code),
+        char_map=char_map_raw,
+        title=str(story.get("title") or story.get("display_title") or ""),
+        description=str(
+            meta.get("source_description")
+            or meta.get("original_description_before_vi_translate")
+            or story.get("description")
+            or ""
+        ),
+    ) or "western_fantasy"
 
 
 def main() -> None:
@@ -127,12 +151,36 @@ def main() -> None:
     parser.add_argument("--story-id", default="")
     parser.add_argument("--chapter", type=int, required=True)
     parser.add_argument("--ollama-url", default=DEFAULT_OLLAMA_URL)
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", default=DEFAULT_MODEL,
+                        help="Default model when translate/polish not set")
+    parser.add_argument(
+        "--translate-model",
+        default="",
+        help="Ollama tag for translate stage (default: --model)",
+    )
+    parser.add_argument(
+        "--polish-model",
+        default="",
+        help="Ollama tag for polish/TAR/voice (default: --model). "
+        "Split from translate on 16GB GPUs — pipeline unloads between stages.",
+    )
     parser.add_argument("--save", action="store_true", help="Write polished output to DB")
     parser.add_argument("--skip-polish", action="store_true")
     parser.add_argument("--skip-final-qa", action="store_true")
     parser.add_argument("--genre", default="", help="Override genre detection (e.g. western_fantasy)")
-    parser.add_argument("--chunk-size", type=int, default=1800)
+    parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=int(os.environ.get("NOVEL_CHUNK_SIZE", "1800") or 1800),
+        help="Chars per segment chunk (default 1800; env NOVEL_CHUNK_SIZE). "
+        "Tune 2200 after fast-profile bench if completeness stays OK.",
+    )
+    parser.add_argument(
+        "--profile",
+        default=os.environ.get("NOVEL_PIPELINE_PROFILE", ""),
+        help="Named profile: fast|spine|sbp|rlp|full. Empty = inherit env only "
+        "(gated fleet passes --profile fast). Env: NOVEL_PIPELINE_PROFILE",
+    )
     parser.add_argument("--max-chunks", type=int, default=0,
                         help="Debug only: process at most N chunks; partial output cannot be saved")
     parser.add_argument("--verbose", "-v", action="store_true")
@@ -165,7 +213,23 @@ def main() -> None:
     raw_text = chapter.get("raw_text_content") or ""
     if not raw_text:
         sys.exit(f"[ERROR] chapter {args.chapter} has no raw_text_content")
-    log.info("[CHAPTER] %d — raw %d chars", args.chapter, len(raw_text))
+    chapter_lang = str(chapter.get("raw_language") or "").strip().lower()
+    story_lang = str(story.get("language") or "").strip().lower()
+    source_language = chapter_lang or story_lang or "en"
+    # Novel engine is for non-VI source. VI chapters belong on polish_worker / repolish.
+    if source_language in {"vi", "vn", "vietnamese"} and not os.environ.get(
+        "NOVEL_ALLOW_VI_RAW", ""
+    ).strip():
+        sys.exit(
+            f"[ERROR] chapter {args.chapter} raw_language={source_language!r} — "
+            "use polish_worker/repolish for VI; set NOVEL_ALLOW_VI_RAW=1 to override"
+        )
+    log.info(
+        "[CHAPTER] %d — raw %d chars lang=%s",
+        args.chapter,
+        len(raw_text),
+        source_language,
+    )
 
     # Build slug (best effort)
     import re
@@ -173,16 +237,42 @@ def main() -> None:
     if not slug:
         slug = re.sub(r"[^a-z0-9-]+", "-", title.lower()).strip("-")
 
-    # Pipeline config
+    # Pipeline config (+ optional named profile: fleet=fast, ship=sbp)
+    from novel_translation.spine_profile import (
+        apply_named_profile_env,
+        apply_spine_env_to_config,
+        log_active_profile,
+    )
+
+    if (args.profile or "").strip():
+        apply_named_profile_env(args.profile, clear_first=True)
+
     cfg = PipelineConfig(
         ollama_url=args.ollama_url,
         model=args.model,
+        translate_model=(args.translate_model or "").strip(),
+        polish_model=(args.polish_model or "").strip(),
         skip_polish=args.skip_polish,
         skip_final_qa=args.skip_final_qa,
         chunk_size=args.chunk_size,
         max_chunks=args.max_chunks,
-        source_language=str(story.get("language") or ""),
+        source_language=source_language,
     )
+    apply_spine_env_to_config(cfg)
+    if args.skip_polish:
+        cfg.skip_polish = True
+    if args.skip_final_qa:
+        cfg.skip_final_qa = True
+    try:
+        log_active_profile(cfg)
+    except Exception:  # noqa: BLE001
+        pass
+    if cfg.uses_split_models:
+        log.info(
+            "[MODELS] translate=%s polish=%s (unload between stages)",
+            cfg.translate_model,
+            cfg.polish_model,
+        )
 
     # Run pipeline
     log.info("[RUN] starting pipeline…")
@@ -264,7 +354,9 @@ def main() -> None:
             )
             from check_translation_quality import dedupe_polished_repeats
 
-            polished, corr = apply_post_polish_deterministic_fixes(polished, genre=genre)
+            polished, corr = apply_post_polish_deterministic_fixes(
+                polished, genre=genre, story_id=story_id
+            )
             polished, mono_corr = apply_monologue_quote_fixes(polished, genre=genre)
             polished, n_dedupe = dedupe_polished_repeats(polished)
             if corr or mono_corr or n_dedupe:
@@ -276,6 +368,37 @@ def main() -> None:
                 )
         except Exception as exc:  # noqa: BLE001
             log.warning("[SAVE] post-tts mop skipped: %s", exc)
+        # TTS quote normalize can newly expose EN dialogue residue; recover before gate.
+        try:
+            from novel_translation.en_block_recover import (
+                find_large_en_blocks,
+                recover_large_en_blocks,
+            )
+
+            src_lang = source_language or "en"
+            pending = find_large_en_blocks(polished, src_lang)
+            if pending:
+                recovered, en_warn, n_en = recover_large_en_blocks(
+                    polished,
+                    source_language=src_lang,
+                    genre=genre,
+                    ollama_url=args.ollama_url,
+                    model=args.model,
+                    timeout=300,
+                    num_ctx=min(int(os.environ.get("NUM_CTX", "8192") or 8192), 8192),
+                )
+                if en_warn:
+                    log.warning("[SAVE] EN recover warnings=%s", en_warn)
+                if n_en:
+                    polished = recovered
+                    log.info("[SAVE] EN recover replaced %d span(s) before gate", n_en)
+                    from soft_voice import apply_post_polish_deterministic_fixes
+
+                    polished, _ = apply_post_polish_deterministic_fixes(
+                        polished, genre=genre, story_id=story_id
+                    )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("[SAVE] EN recover skipped: %s", exc)
         gate_args = argparse.Namespace(
             ollama_url=args.ollama_url,
             translate_model=args.model,
@@ -289,13 +412,15 @@ def main() -> None:
                 chapter_id,
                 polished_text=polished,
                 translated_text=translated,
+                clear_audio=os.environ.get("CLEAR_AUDIO_ON_SAVE", "").strip().lower()
+                in {"1", "true", "yes", "on"},
                 verify_kwargs={
                     "source_text": raw_text,
                     "genre": genre,
                     "story_id": story_id,
                     "slug": slug,
                     "char_map": char_map_raw,
-                    "source_language": str(story.get("language") or "en"),
+                    "source_language": source_language or "en",
                     "story_memory_dir": str(memory_dir or ""),
                     "pipeline_result": result,
                     "args": gate_args,
@@ -307,6 +432,9 @@ def main() -> None:
             log.error("[SAVE] blocked by save gate: %s", ", ".join(exc.blocking))
             sys.exit(2)
         log.info("[SAVE] chapter %d passed save gate — written to DB", args.chapter)
+        # Soft-save may persist when result.success is False (per-chunk QA block).
+        # Exit 0 after a successful write so bulk/gated does not treat save as failure.
+        sys.exit(0)
 
     sys.exit(0 if result.success else 1)
 

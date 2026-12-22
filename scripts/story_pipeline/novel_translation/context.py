@@ -6,10 +6,84 @@ that every pipeline pass reads from. All data is per-story — no global config.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+
+_SELF_PRONOUN_CANDIDATES = (
+    "tại hạ",
+    "tôi",
+    "ta",
+    "mình",
+    "anh",
+)
+# Longest / multi-word first — exact phrase match only (Codex)
+_YOU_PRONOUN_CANDIDATES = (
+    "công chúa",
+    "các hạ",
+    "đạo hữu",
+    "sư phụ",
+    "anh",
+    "em",
+    "cậu",
+    "cô",
+    "chị",
+    "mày",
+    "ngươi",
+    "ông",
+    "bà",
+    "ngài",
+    "huynh",
+    "đệ",
+    "thầy",
+)
+_SIDE_TRAILING_RE = re.compile(
+    r"\s+(tùy\b.*|khi\b.*|nếu\b.*|private\b.*|office\b.*)$",
+    re.IGNORECASE,
+)
+
+
+def _normalize_pronoun_side(side: str) -> str:
+    text = " ".join((side or "").strip().lower().split())
+    text = _SIDE_TRAILING_RE.sub("", text).strip()
+    return text
+
+
+def _exact_pronoun_phrase(side: str, candidates: tuple[str, ...]) -> str:
+    """Match whole normalized side to a candidate phrase — never substring."""
+    field = _normalize_pronoun_side(side)
+    if not field:
+        return ""
+    for cand in candidates:
+        c = " ".join(cand.lower().split())
+        if field == c:
+            return c
+    return ""
+
+
+def _parse_self_you_from_rule(rule_text: str) -> tuple[str, str]:
+    """Extract (self, you) from slash-delimited addressing rules only.
+
+    Codex: no free-text substring inference (avoids công→ông, công chúa→cô).
+    Partial matches are rejected: both sides must resolve, or return blanks.
+    """
+    text = (rule_text or "").strip()
+    if not text or "/" not in text:
+        return "", ""
+    for chunk in re.split(r"[|;,]", text):
+        if "/" not in chunk:
+            continue
+        left, right = chunk.split("/", 1)
+        if not _normalize_pronoun_side(left) or not _normalize_pronoun_side(right):
+            continue
+        self_p = _exact_pronoun_phrase(left, _SELF_PRONOUN_CANDIDATES)
+        you_p = _exact_pronoun_phrase(right, _YOU_PRONOUN_CANDIDATES)
+        if self_p and you_p:
+            return self_p, you_p
+    return "", ""
 
 
 # ---------------------------------------------------------------------------
@@ -45,6 +119,10 @@ class Relationship:
     you_pronoun: str      # what speaker calls addressee
     third_reference: str  # how narrator refers to addressee in this context
     tone: str = "neutral"
+    # GalTransl-style extensions (relation matrix / GPT-dict notes)
+    forbidden_you: list[str] = field(default_factory=list)
+    note: str = ""
+    name_surfaces: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -74,6 +152,10 @@ class StoryContext:
     author_voice_block: str = ""      # compact author_voice from stories.metadata
     catchup_prompt_block: str = ""    # recurring quality rules from quality_catchup.json
     gotchas_prompt_block: str = ""    # cross-story pipeline gotchas (Hermes-lite)
+    # Fleet EN snapshot: frozen prompt blocks (no live matrix/contract reload)
+    frozen_relation_prompt_block: str = ""
+    frozen_contract_prompt_block: str = ""
+    snapshot_mode: bool = False
 
     characters: list[CharacterProfile] = field(default_factory=list)
     relationships: list[Relationship] = field(default_factory=list)
@@ -160,12 +242,24 @@ class StoryContext:
     def format_relationships_for_prompt(self, rels: list[Relationship]) -> str:
         lines = []
         for r in rels:
+            # Fail-closed: incomplete self/you must not inject empty locks (slice 2)
+            if not (r.self_pronoun or "").strip() or not (r.you_pronoun or "").strip():
+                continue
+            forb = f", forbidden=[{', '.join(r.forbidden_you)}]" if r.forbidden_you else ""
+            note = f" — {r.note}" if r.note else ""
             lines.append(
                 f"- {r.speaker} → {r.addressee}: "
                 f"self={r.self_pronoun}, you={r.you_pronoun}, "
-                f"narrator_ref={r.third_reference}, tone={r.tone}"
+                f"narrator_ref={r.third_reference}, tone={r.tone}{forb}{note}"
             )
         return "\n".join(lines)
+
+    def locked_relationship_pairs(self) -> list[Relationship]:
+        """Pairs with both self and you set — safe for generate lock inject."""
+        return [
+            r for r in self.relationships
+            if (r.self_pronoun or "").strip() and (r.you_pronoun or "").strip()
+        ]
 
     def learning_prompt_block(self) -> str:
         """Catchup rules + DB char-map voice — injected into every novel pass."""
@@ -281,16 +375,12 @@ def _load_characters_json(path: Path) -> tuple[list[CharacterProfile], list[Rela
                 if not addressee_key or addressee_key in ("hostile", "subordinates", "civilians", "children"):
                     # Non-character addressing contexts — skip structural relationships
                     continue
-                self_p = ""
-                for p in ["tôi", "ta", "mình", "tại hạ", "anh"]:
-                    if p in str(rule_text).lower() and not self_p:
-                        self_p = p
-                        break
+                self_p, you_p = _parse_self_you_from_rule(str(rule_text))
                 relationships.append(Relationship(
                     speaker=key,
                     addressee=addressee_key,
                     self_pronoun=self_p,
-                    you_pronoun="",
+                    you_pronoun=you_p,
                     third_reference=narrator_ref.get("neutral") or "",
                     tone=tone,
                 ))
@@ -300,8 +390,8 @@ def _load_characters_json(path: Path) -> tuple[list[CharacterProfile], list[Rela
             for rule in addressing:
                 if not isinstance(rule, str):
                     continue
-                # Try "Speaker -> Target: ..." pattern
-                m = _re.match(r"^([^->]+)\s*->\s*([^:]+):\s*(.+)$", rule)
+                # Try "Speaker -> Target: ..." pattern (avoid `[^->]` — `-` is a class range)
+                m = _re.match(r"^(.+?)\s*->\s*(.+?):\s*(.+)$", rule)
                 if not m:
                     continue
                 speaker_raw, target_raw, rule_text = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
@@ -309,16 +399,12 @@ def _load_characters_json(path: Path) -> tuple[list[CharacterProfile], list[Rela
                 if key.lower() not in speaker_raw.lower() and speaker_raw.lower() not in (entry.get("canonical_name") or "").lower():
                     continue
                 addressee_key = _re.sub(r"[^a-z0-9_]", "_", target_raw.lower())[:30]
-                self_p = ""
-                for p in ["tôi", "ta", "mình", "tại hạ", "anh"]:
-                    if p in rule_text.lower() and not self_p:
-                        self_p = p
-                        break
+                self_p, you_p = _parse_self_you_from_rule(rule_text)
                 relationships.append(Relationship(
                     speaker=key,
                     addressee=addressee_key,
                     self_pronoun=self_p,
-                    you_pronoun="",
+                    you_pronoun=you_p,
                     third_reference=narrator_ref.get("neutral") or "",
                     tone="neutral",
                 ))
@@ -356,13 +442,16 @@ def _load_char_map_v2(path: Path) -> tuple[list[CharacterProfile], list[Relation
             you_pronoun=rel.get("you") or "",
             third_reference=rel.get("third_person_reference") or "",
             tone=rel.get("tone") or "neutral",
+            forbidden_you=list(rel.get("forbidden_you") or []),
+            note=str(rel.get("note") or ""),
+            name_surfaces=list(rel.get("name_surfaces") or []),
         ))
 
     return characters, relationships
 
 
 def _load_glossary_v2(path: Path) -> list[GlossaryEntry]:
-    """Load glossary v2 JSON."""
+    """Load glossary v2 JSON (also story_bound source_terms / wrong_translations)."""
     if not path.exists():
         return []
     try:
@@ -373,16 +462,157 @@ def _load_glossary_v2(path: Path) -> list[GlossaryEntry]:
     entries: list[GlossaryEntry] = []
     items = data if isinstance(data, list) else (data.get("terms") or [])
     for item in items:
+        source_terms = item.get("source_terms") or []
+        if isinstance(source_terms, str):
+            source_terms = [source_terms]
+        source = (
+            item.get("source")
+            or (source_terms[0] if source_terms else "")
+            or ""
+        )
+        aliases = list(item.get("aliases") or [])
+        for extra in source_terms[1:]:
+            s = str(extra).strip()
+            if s and s not in aliases and s != source:
+                aliases.append(s)
+        notes = (item.get("notes") or item.get("policy") or "").strip()
+        wrong = item.get("wrong_translations") or []
+        if wrong:
+            wrong_s = ", ".join(str(w).strip() for w in wrong if str(w).strip())
+            if wrong_s:
+                avoid = f"avoid: {wrong_s}"
+                notes = f"{notes} — {avoid}".strip(" —") if notes else avoid
+        target = item.get("target_vi") or item.get("canonical_vi") or item.get("vi") or ""
+        if not source and not target:
+            continue
         entries.append(GlossaryEntry(
-            source=item.get("source") or "",
-            target_vi=item.get("target_vi") or item.get("canonical_vi") or item.get("vi") or "",
-            term_type=item.get("type") or item.get("term_type") or "",
-            aliases=item.get("aliases") or [],
+            source=str(source),
+            target_vi=str(target),
+            term_type=item.get("type") or item.get("term_type") or item.get("kind") or "",
+            aliases=aliases,
             do_not_translate=bool(item.get("do_not_translate")),
-            notes=item.get("notes") or "",
+            notes=notes,
             priority=bool(item.get("priority")),
         ))
     return entries
+
+
+def _load_story_context_from_fleet_snapshot(
+    snap_dir: str,
+    *,
+    story_id: str,
+    slug: str,
+    genre: str,
+    char_map_raw: str = "",
+) -> StoryContext:
+    """Build StoryContext from a frozen fleet snapshot cell (no DB/fs fallback)."""
+    from fleet_en_quality import load_context_snapshot_cell
+
+    _raw, bundle, _hashes = load_context_snapshot_cell(Path(snap_dir))
+    if str(bundle.get("story_id") or "") and str(bundle.get("story_id")) != str(story_id):
+        raise RuntimeError(
+            f"snapshot_story_id_mismatch:{bundle.get('story_id')}!={story_id}"
+        )
+    resolved_genre = str(bundle.get("genre") or genre or "")
+    resolved_slug = str(bundle.get("slug") or slug or "")
+    cm = str(bundle.get("char_map_content") or char_map_raw or "")
+    ctx = StoryContext(
+        story_id=story_id,
+        slug=resolved_slug,
+        genre=resolved_genre,
+        char_map_raw=cm,
+        author_voice_block=str(bundle.get("author_voice_block") or ""),
+        style_profile=str(bundle.get("style_profile") or ""),
+        story_voice_block=str(bundle.get("story_voice_block") or ""),
+        catchup_prompt_block=str(bundle.get("catchup_prompt_block") or ""),
+        gotchas_prompt_block=str(bundle.get("gotchas_prompt_block") or ""),
+        frozen_relation_prompt_block=str(bundle.get("relation_prompt_block") or ""),
+        frozen_contract_prompt_block=str(
+            (bundle.get("story_contract_resolved") or {}).get("prompt_block") or ""
+        ),
+        snapshot_mode=True,
+        recaps={str(k): str(v) for k, v in (bundle.get("recaps") or {}).items()},
+    )
+    # Restore glossary entries (minimal)
+    for g in bundle.get("glossary") or (bundle.get("memory") or {}).get("glossary") or []:
+        if not isinstance(g, dict):
+            continue
+        src = str(g.get("source") or g.get("source_terms") or "")
+        if isinstance(g.get("source_terms"), list) and g["source_terms"]:
+            src = str(g["source_terms"][0])
+        tgt = str(g.get("target_vi") or g.get("canonical_vi") or "")
+        if src and tgt:
+            ctx.glossary.append(GlossaryEntry(source=src, target_vi=tgt))
+    # Restore characters
+    for raw in bundle.get("characters") or []:
+        if not isinstance(raw, dict):
+            continue
+        key = str(raw.get("key") or "").strip()
+        if not key:
+            continue
+        ctx.characters.append(
+            CharacterProfile(
+                key=key,
+                source_names=list(raw.get("source_names") or []),
+                name_vi=str(raw.get("name_vi") or key),
+                gender=str(raw.get("gender") or "unknown"),
+                role=str(raw.get("role") or ""),
+            )
+        )
+    if cm.strip():
+        _enrich_voice_from_char_map(ctx)
+    # Restore relationship locks from frozen bundle (do not merge live matrix).
+    for raw in bundle.get("relationships") or []:
+        if not isinstance(raw, dict):
+            continue
+        speaker = str(raw.get("speaker") or "").strip()
+        addressee = str(raw.get("addressee") or "").strip()
+        if not speaker or not addressee:
+            continue
+        ctx.relationships.append(
+            Relationship(
+                speaker=speaker,
+                addressee=addressee,
+                self_pronoun=str(raw.get("self_pronoun") or "").strip(),
+                you_pronoun=str(raw.get("you_pronoun") or "").strip(),
+                third_reference=str(raw.get("third_reference") or "").strip(),
+                forbidden_you=[
+                    str(x).strip()
+                    for x in (raw.get("forbidden_you") or [])
+                    if str(x).strip()
+                ],
+            )
+        )
+    # Contract pairs → relationships if not already present
+    resolved = bundle.get("story_contract_resolved") or {}
+    for raw in resolved.get("pairs") or []:
+        if not isinstance(raw, dict):
+            continue
+        speaker = str(raw.get("speaker") or "").strip()
+        addressee = str(raw.get("addressee") or "").strip()
+        self_p = str(raw.get("self_pronoun") or "").strip()
+        you_p = str(raw.get("you_pronoun") or "").strip()
+        if not (speaker and addressee and self_p and you_p):
+            continue
+        if any(
+            r.speaker == speaker and r.addressee == addressee for r in ctx.relationships
+        ):
+            continue
+        ctx.relationships.append(
+            Relationship(
+                speaker=speaker,
+                addressee=addressee,
+                self_pronoun=self_p,
+                you_pronoun=you_p,
+                third_reference="",
+                forbidden_you=[
+                    str(x).strip()
+                    for x in (raw.get("forbidden_you") or [])
+                    if str(x).strip()
+                ],
+            )
+        )
+    return ctx
 
 
 def load_story_context(
@@ -397,6 +627,9 @@ def load_story_context(
     Supports both legacy (char_map raw text) and new v2 JSON formats.
     V2 files take precedence when present.
 
+    When ``FLEET_SNAPSHOT_CELL_DIR`` is set (fleet EN verify), load quality-affecting
+    context exclusively from that cell's ``context_bundle.json`` and refuse DB fallback.
+
     Args:
         story_id:     DB story ID
         slug:         story slug (e.g. "21180-vinh-thoai-hiep-si")
@@ -404,6 +637,16 @@ def load_story_context(
         memory_dir:   path to story_memory/<story-slug>/ directory
         char_map_raw: raw char_map text from DB (legacy fallback)
     """
+    snap_dir = (os.environ.get("FLEET_SNAPSHOT_CELL_DIR") or "").strip()
+    if snap_dir:
+        return _load_story_context_from_fleet_snapshot(
+            snap_dir,
+            story_id=story_id,
+            slug=slug,
+            genre=genre,
+            char_map_raw=char_map_raw,
+        )
+
     ctx = StoryContext(
         story_id=story_id,
         slug=slug,
@@ -416,6 +659,7 @@ def load_story_context(
             ctx.char_map_raw = char_map_raw
             _enrich_voice_from_char_map(ctx)
         _enrich_author_voice_from_db(ctx)
+        _merge_relation_pronoun_matrix(ctx, memory_dir=None)
         return ctx
 
     mem_path = Path(memory_dir)
@@ -423,6 +667,7 @@ def load_story_context(
         if char_map_raw.strip():
             _enrich_voice_from_char_map(ctx)
         _enrich_author_voice_from_db(ctx)
+        _merge_relation_pronoun_matrix(ctx, memory_dir=None)
         return ctx
 
     # Load story bible / style guide
@@ -457,8 +702,23 @@ def load_story_context(
             pass
 
     _enrich_context_from_learnings(ctx, memory_dir=mem_path)
+    _merge_relation_pronoun_matrix(ctx, memory_dir=mem_path)
 
     return ctx
+
+
+def _merge_relation_pronoun_matrix(ctx: StoryContext, memory_dir: Path | None = None) -> None:
+    """GalTransl-style relation matrix + GPT dict from seed/override."""
+    try:
+        from relation_pronoun_matrix import merge_matrix_into_story_context
+    except ImportError:
+        try:
+            from scripts.story_pipeline.relation_pronoun_matrix import (  # type: ignore
+                merge_matrix_into_story_context,
+            )
+        except ImportError:
+            return
+    merge_matrix_into_story_context(ctx, memory_dir=memory_dir)
 
 
 def _enrich_voice_from_char_map(ctx: StoryContext) -> None:
@@ -477,6 +737,8 @@ def _enrich_voice_from_char_map(ctx: StoryContext) -> None:
 
 def _enrich_author_voice_from_db(ctx: StoryContext) -> None:
     """Load compact author_voice from stories.metadata when available."""
+    if (os.environ.get("FLEET_SNAPSHOT_MODE") or "").strip() == "1":
+        return
     if (ctx.author_voice_block or "").strip() or not ctx.story_id:
         return
     try:

@@ -37,6 +37,8 @@ class Segment:
     addressee: str = ""
     self_pronoun_vi: str = ""
     you_pronoun_vi: str = ""
+    scene_register: str = ""
+    matrix_locked: bool = False
     third_person_refs: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -49,6 +51,8 @@ class Segment:
             "addressee": self.addressee,
             "self_pronoun_vi": self.self_pronoun_vi,
             "you_pronoun_vi": self.you_pronoun_vi,
+            "scene_register": self.scene_register,
+            "matrix_locked": self.matrix_locked,
             "third_person_refs": self.third_person_refs,
         }
 
@@ -90,10 +94,12 @@ class Chunk:
 # Regexes
 # ---------------------------------------------------------------------------
 
-# Vietnamese/Chinese quotation marks and common dialogue openers
+# Opening quotation marks (line-start). Explicit \u201c/\u2018 — EN web novels
+# use curly quotes; a bare "" class was two ASCII U+0022 and missed them.
+# Closers (” ’ » 」) intentionally omitted to avoid orphan-closer false positives.
 _DIALOGUE_RE = re.compile(
     r'^(?:'
-    r'[""«»「」『』【】]'      # opening quote
+    r'["\'\u201c\u2018«「『【]'  # ASCII / curly / guillemet / CJK openers
     r'|[-–—]\s*\w'             # em-dash dialogue (Vietnamese style)
     r')',
     re.UNICODE,
@@ -310,7 +316,9 @@ def reconstruct_text(
         if not text:
             continue
         lid = str(item.get("line_id") or "")
-        if kinds.get(lid) == "dialogue" and not re.match(r'^[""\u201c]', text):
+        if kinds.get(lid) == "dialogue" and not re.match(
+            r'^[\"\'\u201c\u2018]', text
+        ):
             text = f'"{text}"' if not text.endswith('"') else text
         paragraphs.append(text)
     return "\n\n".join(paragraphs)

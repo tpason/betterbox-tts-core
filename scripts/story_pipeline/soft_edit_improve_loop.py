@@ -53,6 +53,14 @@ _FIXED_CALQUES: dict[str, str] = {
     "nỗ lực ép buộc": "cố",
     "xác định xem": "xem",
     "cảm thấy chút": "cảm thấy hơi",
+    # Soldier literary dryness (2026-10-30)
+    "điều này có nghĩa là": "nghĩa là",
+    "tôi nghĩ rằng": "tôi nghĩ",
+    "một cách rõ ràng": "rõ ràng",
+    "một cách nhanh chóng": "nhanh chóng",
+    "vào thời điểm đó": "lúc đó",
+    "tại thời điểm này": "lúc này",
+    "tiếp theo đó": "rồi",
 }
 
 
@@ -203,7 +211,9 @@ def apply_deterministic_to_chapters(
         if before <= 0:
             continue
         scanned += 1
-        fixed, corr = apply_post_polish_deterministic_fixes(text, genre=genre)
+        fixed, corr = apply_post_polish_deterministic_fixes(
+            text, genre=genre, story_id=story_id
+        )
         after = count_stiff_hits(fixed)
         if after >= before or not corr:
             skipped += 1

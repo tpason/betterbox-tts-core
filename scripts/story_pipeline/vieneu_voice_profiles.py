@@ -6,7 +6,42 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-DEFAULT_VIENEU_VOICE_PROFILE = "preset_trong_huu"
+# VieNeu 3.8+ storytelling default.
+# 2026-09-23 A/B: user preferred preset_ngoc_huyen (nữ, nghe lâu êm hơn Thiền Tâm Đức).
+DEFAULT_VIENEU_VOICE_PROFILE = "preset_ngoc_huyen"
+
+# Legacy keys must NOT stay as same-key aliases to different speakers — segment
+# cache identity uses voice_key. Remap to canonical keys so old jobs don't mix
+# Bình An-era WAVs with Thanh Bình synthesis under one key.
+LEGACY_VOICE_KEY_REMAP: dict[str, str] = {
+    "preset_binh_an": "preset_thanh_binh",
+    "preset_trong_huu": "preset_thien_tam_duc",
+    "preset_gia_bao": "preset_minh_quan_pro",
+    "preset_ngoc_lan": "preset_ngoc_huyen",
+}
+
+
+def canonicalize_voice_key(key: str | None) -> str | None:
+    """Map deprecated voice_key → canonical profile key (identity-preserving)."""
+    if not key:
+        return key
+    return LEGACY_VOICE_KEY_REMAP.get(key, key)
+
+
+def is_legacy_voice_key(key: str | None) -> bool:
+    return bool(key) and key in LEGACY_VOICE_KEY_REMAP
+
+
+def reference_audio_voice_key(reference_audio: str, reference_text: str | None = None) -> str:
+    """Stable segment-cache identity for a voice-clone WAV (+ optional transcript)."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    digest.update(Path(reference_audio).resolve().as_posix().encode("utf-8"))
+    if reference_text:
+        digest.update(b"\0")
+        digest.update(reference_text.encode("utf-8"))
+    return f"ref_{digest.hexdigest()[:12]}"
 
 
 @dataclass(frozen=True)
@@ -387,15 +422,15 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         gender="male",
         ref_audio="voice_bank/phoaudiobook/trần_vân/vieneu_trần_vân_0000.wav",
         ref_text=(
-            "học viện thánh tài này là nơi đám người được thừa kế tước vị của các đại thế tộc "
-            "mới có tư cách để vào học."
+            "người kia là cựu hoàng tử của đại chư. nói xong, nàng đẩy hắn ra, xoay người, "
+            "chạy ra đầu ngõ. đợi hắn lấy lại tinh thần, ánh mắt hướng về đầu ngõ tìm kiếm,"
         ),
         source="thivux/phoaudiobook",
-        license="research-only",
+        license="research-only / non-commercial OK for personal use",
         tags=("xianxia", "male", "narrator", "phoaudiobook", "clone"),
         notes=(
-            "NgheAudio/MC Trần Vân (Phàm Nhân Tu Tiên). PhoAudiobook survey 2026-06: "
-            "20 xianxia hits, ~102 min usable, profile_ready."
+            "NgheAudio/MC Trần Vân (Phàm Nhân Tu Tiên style). Exported 2026-09-23 from HF "
+            "thivux/phoaudiobook (5 clips). Strong xianxia prose clone candidate."
         ),
     ),
     "phoaudiobook_lat_radio": VieneuVoiceProfile(
@@ -495,38 +530,52 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         tags=("female", "lively", "storyteller", "narrator"),
         notes="Female lively narrator from 202-sample speaker set — larger pool than alloy_1002.",
     ),
-    # ── VieNeu-TTS v3 Turbo built-in preset voices (no WAV needed) ─────────────
-    # These use dedicated speaker tokens trained into the model.
-    # Recommended for main narrator — more consistent than single-WAV cloning.
-    "preset_binh_an": VieneuVoiceProfile(
-        key="preset_binh_an",
-        label="Bình An — điềm đạm (preset)",
-        speaker="Bình An",
+    # ── VieNeu-TTS v3 Turbo built-in presets (SDK ≥3.8 roster) ─────────────────
+    # Prefer style=doc_truyen for long-form tiên hiệp.
+    # Legacy keys (preset_binh_an, …) are remapped via LEGACY_VOICE_KEY_REMAP —
+    # do not re-register them under the old key with a different speaker.
+    "preset_thien_tam_duc": VieneuVoiceProfile(
+        key="preset_thien_tam_duc",
+        label="Thiền Tâm Đức — kể chuyện (preset)",
+        speaker="Thiền Tâm Đức",
         gender="male",
         ref_audio="",
         ref_text="",
-        preset_voice="Bình An",
+        preset_voice="Thiền Tâm Đức",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
-        tags=("xianxia", "male", "calm", "narrator", "preset"),
-        notes="Built-in preset — điềm đạm; dự phòng nếu Trọng Hữu quá trầm.",
+        tags=("xianxia", "male", "storytelling", "narrator", "preset", "doc_truyen"),
+        notes="BetterBox default (3.8+) — Bắc, doc_truyen; hợp tiên hiệp long-form.",
     ),
-    "preset_trong_huu": VieneuVoiceProfile(
-        key="preset_trong_huu",
-        label="Trọng Hữu — uyên bác (preset)",
-        speaker="Trọng Hữu",
+    "preset_thanh_binh": VieneuVoiceProfile(
+        key="preset_thanh_binh",
+        label="Thanh Bình — kể chuyện (preset)",
+        speaker="Thanh Bình",
         gender="male",
         ref_audio="",
         ref_text="",
-        preset_voice="Trọng Hữu",
+        preset_voice="Thanh Bình",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
-        tags=("xianxia", "male", "scholarly", "narrator", "preset"),
-        notes="Built-in preset — uyên bác, hợp tiên hiệp/tu luyện long-form. BetterBox default narrator.",
+        tags=("xianxia", "male", "calm", "storytelling", "narrator", "preset", "doc_truyen"),
+        notes="Bắc doc_truyen — điềm đạm. Legacy preset_binh_an remaps here.",
+    ),
+    "preset_anh_khoi": VieneuVoiceProfile(
+        key="preset_anh_khoi",
+        label="Anh Khôi — kể chuyện (preset)",
+        speaker="Anh Khôi",
+        gender="male",
+        ref_audio="",
+        ref_text="",
+        preset_voice="Anh Khôi",
+        source="VieNeu-TTS-v3-Turbo built-in",
+        license="VieNeu",
+        tags=("xianxia", "male", "storytelling", "narrator", "preset", "doc_truyen"),
+        notes="Bắc doc_truyen — A/B với Thiền Tâm Đức.",
     ),
     "preset_thai_son": VieneuVoiceProfile(
         key="preset_thai_son",
-        label="Thái Sơn — chắc khỏe (preset)",
+        label="Thái Sơn — kể chuyện (preset)",
         speaker="Thái Sơn",
         gender="male",
         ref_audio="",
@@ -534,25 +583,25 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         preset_voice="Thái Sơn",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
-        tags=("xianxia", "male", "strong", "warrior", "preset"),
-        notes="Built-in preset — chắc khỏe, hợp cảnh chiến đấu/nhân vật mạnh.",
+        tags=("xianxia", "male", "strong", "warrior", "preset", "doc_truyen"),
+        notes="Nam doc_truyen — chắc khỏe, hợp cảnh chiến đấu.",
     ),
-    "preset_gia_bao": VieneuVoiceProfile(
-        key="preset_gia_bao",
-        label="Gia Bảo — mượt mà (preset)",
-        speaker="Gia Bảo",
+    "preset_minh_quan_pro": VieneuVoiceProfile(
+        key="preset_minh_quan_pro",
+        label="Minh Quân Pro — tự nhiên (preset)",
+        speaker="Minh Quân Pro",
         gender="male",
         ref_audio="",
         ref_text="",
-        preset_voice="Gia Bảo",
+        preset_voice="Minh Quân Pro",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
         tags=("male", "smooth", "narrator", "preset"),
-        notes="Built-in preset — giọng nam mượt, candidate nếu Bình An quá trầm.",
+        notes="SDK 3.8.1 default voice. Legacy preset_gia_bao remaps here.",
     ),
     "preset_duc_tri": VieneuVoiceProfile(
         key="preset_duc_tri",
-        label="Đức Trí — rõ ràng (preset)",
+        label="Đức Trí — đọc truyện (preset)",
         speaker="Đức Trí",
         gender="male",
         ref_audio="",
@@ -560,12 +609,12 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         preset_voice="Đức Trí",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
-        tags=("male", "clear", "narrator", "preset"),
-        notes="Built-in preset — rõ ràng, dự phòng narrator.",
+        tags=("male", "clear", "narrator", "preset", "doc_truyen"),
+        notes="Nam doc_truyen — rõ ràng, audiobook-oriented.",
     ),
     "preset_xuan_vinh": VieneuVoiceProfile(
         key="preset_xuan_vinh",
-        label="Xuân Vĩnh — vui tươi (preset)",
+        label="Xuân Vĩnh — tự nhiên (preset)",
         speaker="Xuân Vĩnh",
         gender="male",
         ref_audio="",
@@ -574,24 +623,24 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
         tags=("male", "bright", "lively", "preset"),
-        notes="Built-in preset — vui tươi, hợp content ngắn hơn long-form tiên hiệp.",
+        notes="Built-in — vui tươi; ít ưu tiên cho long-form tiên hiệp.",
     ),
-    "preset_ngoc_lan": VieneuVoiceProfile(
-        key="preset_ngoc_lan",
-        label="Ngọc Lan — dịu dàng (preset)",
-        speaker="Ngọc Lan",
+    "preset_ngoc_huyen": VieneuVoiceProfile(
+        key="preset_ngoc_huyen",
+        label="Ngọc Huyền — tự nhiên (preset)",
+        speaker="Ngọc Huyền",
         gender="female",
         ref_audio="",
         ref_text="",
-        preset_voice="Ngọc Lan",
+        preset_voice="Ngọc Huyền",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
         tags=("xianxia", "female", "gentle", "narrator", "preset"),
-        notes="Built-in preset — dịu dàng, hợp truyện romance/nữ nhân vật chính.",
+        notes="Nữ Bắc. Legacy preset_ngoc_lan remaps here.",
     ),
     "preset_my_duyen": VieneuVoiceProfile(
         key="preset_my_duyen",
-        label="Mỹ Duyên — mượt mà (preset)",
+        label="Mỹ Duyên — đọc truyện (preset)",
         speaker="Mỹ Duyên",
         gender="female",
         ref_audio="",
@@ -599,8 +648,34 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         preset_voice="Mỹ Duyên",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
-        tags=("female", "smooth", "narrator", "preset"),
-        notes="Built-in preset — nữ mượt, dùng khi cần narrator nữ mềm hơn.",
+        tags=("female", "smooth", "narrator", "preset", "doc_truyen"),
+        notes="Nữ Nam doc_truyen — mềm, ưu tiên nghe lâu.",
+    ),
+    "preset_thuc_doan": VieneuVoiceProfile(
+        key="preset_thuc_doan",
+        label="Thục Đoan — kể chuyện (preset)",
+        speaker="Thục Đoan",
+        gender="female",
+        ref_audio="",
+        ref_text="",
+        preset_voice="Thục Đoan",
+        source="VieNeu-TTS-v3-Turbo built-in",
+        license="VieNeu",
+        tags=("female", "smooth", "narrator", "preset", "doc_truyen"),
+        notes="Nữ Nam doc_truyen — kể chuyện êm.",
+    ),
+    "preset_kim_thanh": VieneuVoiceProfile(
+        key="preset_kim_thanh",
+        label="Kim Thanh — đọc truyện (preset)",
+        speaker="Kim Thanh",
+        gender="female",
+        ref_audio="",
+        ref_text="",
+        preset_voice="Kim Thanh",
+        source="VieNeu-TTS-v3-Turbo built-in",
+        license="VieNeu",
+        tags=("female", "narrator", "preset", "doc_truyen"),
+        notes="Nữ Nam doc_truyen — audiobook-oriented.",
     ),
     "preset_truc_ly": VieneuVoiceProfile(
         key="preset_truc_ly",
@@ -613,11 +688,11 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
         tags=("female", "young", "bright", "preset"),
-        notes="Built-in preset — trẻ trung, ít phù hợp hơn cho narrator nghe lâu.",
+        notes="Built-in — trẻ trung; ít phù hợp narrator nghe lâu.",
     ),
     "preset_ngoc_linh": VieneuVoiceProfile(
         key="preset_ngoc_linh",
-        label="Ngọc Linh — tươi sáng (preset)",
+        label="Ngọc Linh — kể chuyện (preset)",
         speaker="Ngọc Linh",
         gender="female",
         ref_audio="",
@@ -625,8 +700,21 @@ VIENEU_VOICE_PROFILES: dict[str, VieneuVoiceProfile] = {
         preset_voice="Ngọc Linh",
         source="VieNeu-TTS-v3-Turbo built-in",
         license="VieNeu",
-        tags=("female", "bright", "preset"),
-        notes="Built-in default của VieNeu package — sáng, hợp demo/content ngắn.",
+        tags=("female", "bright", "preset", "doc_truyen"),
+        notes="Nữ Bắc doc_truyen.",
+    ),
+    "preset_quynh_anh": VieneuVoiceProfile(
+        key="preset_quynh_anh",
+        label="Quỳnh Anh — đọc truyện (preset)",
+        speaker="Quỳnh Anh",
+        gender="female",
+        ref_audio="",
+        ref_text="",
+        preset_voice="Quỳnh Anh",
+        source="VieNeu-TTS-v3-Turbo built-in",
+        license="VieNeu",
+        tags=("female", "narrator", "preset", "doc_truyen"),
+        notes="Nữ Bắc doc_truyen — audiobook-oriented.",
     ),
 }
 
@@ -635,30 +723,39 @@ def list_vieneu_voice_profiles() -> list[VieneuVoiceProfile]:
     return list(VIENEU_VOICE_PROFILES.values())
 
 
+def is_catalog_voice_key(key: str | None) -> bool:
+    """True if key is a known catalog/legacy profile (not a freeform ref_* identity)."""
+    if not key:
+        return False
+    return key in LEGACY_VOICE_KEY_REMAP or key in VIENEU_VOICE_PROFILES
+
+
 def get_vieneu_voice_profile(key: str | None) -> VieneuVoiceProfile | None:
     if not key:
         return None
-    return VIENEU_VOICE_PROFILES.get(key)
+    return VIENEU_VOICE_PROFILES.get(canonicalize_voice_key(key) or key)
 
 
 def resolve_vieneu_voice_profile(key: str) -> VieneuVoiceProfile:
-    profile = get_vieneu_voice_profile(key)
+    canonical = canonicalize_voice_key(key) or key
+    if canonical != key:
+        print(f"[voice] remapped legacy key {key!r} -> {canonical!r}")
+    profile = VIENEU_VOICE_PROFILES.get(canonical)
     if profile is None:
         known = ", ".join(sorted(VIENEU_VOICE_PROFILES))
         raise ValueError(f"Unknown VieNeu voice profile: {key!r}. Known profiles: {known}")
     if profile.is_preset:
-        # Preset profiles use a built-in model token — no WAV file needed.
         return profile
     if not profile.ref_audio_path.exists():
         raise FileNotFoundError(
-            f"VieNeu voice profile {key!r} reference audio is missing: {profile.ref_audio_path}. "
+            f"VieNeu voice profile {canonical!r} reference audio is missing: {profile.ref_audio_path}. "
             "Export/copy the voice bank locally before using this profile."
         )
     return profile
 
 
 def resolve_vieneu_reference_kwargs(key: str) -> dict:
-    """Return kwargs for tts.synthesize(): either {'voice': preset} or {'ref_audio': path, 'ref_text': text}."""
+    """Return kwargs for tts.infer(): either {'voice': preset} or {'ref_audio': path, 'ref_text': text}."""
     profile = resolve_vieneu_voice_profile(key)
     if profile.is_preset:
         return {"voice": profile.preset_voice}

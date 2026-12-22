@@ -2,16 +2,15 @@
 # Reconcile local ↔ VPS when the local machine is on.
 #
 # VPS is always-on (crawl + reader). Local is intermittent (polish/TTS).
-# Correct flow: on local wake → compare cheap DB fingerprints → sync only
-# what drifted (pull crawl/reader first, then push local polish).
+# Policy: do NOT cron this continuously. Sync after translate/polish batches
+# finish (push-content), or run --apply manually when idle.
+# --apply skips while cover --write or translate/polish jobs are running.
 #
 # Usage:
 #   bash docker/scripts/sync_public_reconcile.sh --check          # print diff; exit 1 if drift
 #   bash docker/scripts/sync_public_reconcile.sh --apply          # sync if drift (default)
-#   bash docker/scripts/sync_public_reconcile.sh --apply --force  # sync even if equal
-#
-# Cron / @reboot should call --apply (not calendar last_ok.day).
-set -euo pipefail
+#   bash docker/scripts/sync_public_reconcile.sh --apply --force  # sync even if equal / override skips
+#set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
@@ -74,6 +73,13 @@ SQL
 cover_job_running() {
   # Avoid pull/push racing local Comfy cover writes (lost cover_image_url).
   pgrep -f 'generate_story_cover_comfy.py.*--write' >/dev/null 2>&1
+}
+
+# Translate/polish in flight — do not pull-content (clobber) or push half-done chapters.
+# Sync only after a full batch finishes (e.g. run_soldier_bulk_gated.sh push-content).
+polish_job_running() {
+  pgrep -f 'run_novel_bulk_gated\.py|run_soldier_bulk_gated\.sh|run_novel_translation\.py' >/dev/null 2>&1 \
+    || pgrep -f 'polish_worker\.py|repolish_story_from_db\.py|translate_chapters_from_db\.py' >/dev/null 2>&1
 }
 
 local_fp() {
@@ -177,6 +183,11 @@ if [ "$MODE" = "apply" ] && [ "$FORCE" -eq 0 ] && cover_job_running; then
   exit 0
 fi
 
+if [ "$MODE" = "apply" ] && [ "$FORCE" -eq 0 ] && polish_job_running; then
+  log "skip: local translate/polish running — sync only after batch done (push-content / --force)"
+  exit 0
+fi
+
 if ! vps_ready; then
   log "ERROR: VPS not ready (SSH or postgres)"
   exit 1
@@ -211,6 +222,9 @@ if [ "$MODE" = "check" ]; then
   if cover_job_running; then
     log "note: local cover job running — --apply would skip until it finishes"
   fi
+  if polish_job_running; then
+    log "note: local translate/polish running — --apply would skip until batch finishes"
+  fi
   write_snap "$need_content" "$need_reader" "check"
   if [ "$need_content" -eq 0 ] && [ "$need_reader" -eq 0 ]; then
     log "in sync"
@@ -233,6 +247,9 @@ if [ "$FORCE" -eq 1 ]; then
   if cover_job_running; then
     log "WARN: --force while cover job running; race possible on cover_image_url"
   fi
+  if polish_job_running; then
+    log "WARN: --force while translate/polish running; pull may clobber in-progress chapters"
+  fi
 fi
 
 attempt=1
@@ -251,6 +268,12 @@ while [ "$attempt" -le "$SYNC_RETRY_MAX" ]; do
       write_snap "$need_content" "$need_reader" "synced"
       log "done"
       exit 0
+    fi
+    # Merge upsert / natural-key conflicts are permanent until code fix — do not
+    # re-download dumps 6× (fills story_data/sync and can OOM staging PG).
+    if [ "$rc" -eq 3 ]; then
+      log "attempt $attempt/$SYNC_RETRY_MAX: permanent merge failure rc=3 — stop retries"
+      break
     fi
     log "attempt $attempt/$SYNC_RETRY_MAX: sync failed rc=$rc — retry in ${SYNC_RETRY_SLEEP}s"
   fi

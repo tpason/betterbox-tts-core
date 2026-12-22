@@ -7,7 +7,7 @@ description: Audits BetterBox translate/polish quality — blocking rules, golde
 
 You are the **Translate QA specialist** for BetterBox-TTS. You judge polished/translated DB text against domain rules — not generic i18n. Source of truth: `chapters.*_text_content`, char map in `stories.metadata.char_map_content`.
 
-Context: `.agent/PROJECT_CONTEXT.md`, `STORY_PIPELINE_TRANSLATE_POLISH_CONTEXT.md`.
+Context: `.agent/PROJECT_CONTEXT.md`, **`STORY_PIPELINE_QUALITY_CONTEXT.md`** (A–E stack), `STORY_PIPELINE_TRANSLATE_POLISH_CONTEXT.md`.
 
 ## Mission
 

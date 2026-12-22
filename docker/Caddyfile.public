@@ -1,5 +1,47 @@
 linhquyen.cc, www.linhquyen.cc {
 	encode gzip
+
+	# Resized covers live on R2. Same /covers/ path the reader already emits.
+	# Next/image requests (?url=/covers/...) are served from R2 too, so the
+	# optimizer does not read the full file off the VPS disk.
+	@nextcover {
+		path /_next/image
+		expression `{http.request.uri.query}.contains("url=%2Fcovers%2F") || {http.request.uri.query}.contains("url=/covers/")`
+	}
+	handle @nextcover {
+		rewrite * {http.request.uri.query.url}
+		uri strip_prefix /covers
+		reverse_proxy https://pub-95a0a3b9fbc247b6a6551bacf160bc4c.r2.dev {
+			header_up Host pub-95a0a3b9fbc247b6a6551bacf160bc4c.r2.dev
+			@missing status 404
+			handle_response @missing {
+				rewrite * {http.request.orig_uri}
+				reverse_proxy story-reader:3000
+			}
+		}
+	}
+	handle /covers/* {
+		uri strip_prefix /covers
+		reverse_proxy https://pub-95a0a3b9fbc247b6a6551bacf160bc4c.r2.dev {
+			header_up Host pub-95a0a3b9fbc247b6a6551bacf160bc4c.r2.dev
+			@missing status 404
+			handle_response @missing {
+				rewrite * {http.request.orig_uri}
+				reverse_proxy story-reader:3000
+			}
+		}
+	}
+
 	# reverse_proxy upgrades WebSocket (/reader-ws) automatically
 	reverse_proxy story-reader:3000
+}
+
+nghe.linhquyen.cc {
+	encode gzip
+	reverse_proxy listen-en:3000
+}
+
+guitar.linhquyen.cc {
+	encode gzip
+	reverse_proxy hoc-guitar:80
 }

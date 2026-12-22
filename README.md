@@ -19,15 +19,28 @@ Các điểm quan trọng:
 - Text pipeline hiện là DB-first/DB-only: raw, translated, polished và reader-formatted content nằm trong PostgreSQL.
 - Không ghi txt files cho translate/polish trong flow production; các script file-based cũ chỉ dùng để debug/legacy.
 - Audio backend production hiện là VieNeu-TTS v3, không phải Viterbox.
-- Voice mặc định cho truyện tiên hiệp/hệ thống: `preset_binh_an` (`Bình An`, built-in VieNeu v3 preset).
+- Voice mặc định cho truyện tiên hiệp/hệ thống: `preset_ngoc_huyen` (`Ngọc Huyền`, VieNeu ≥3.8 storytelling preset). Legacy keys (`preset_binh_an`, …) remap sang canonical.
 - Audio không tự enqueue sau polish để tránh đầy disk; chọn story/chapter rồi enqueue thủ công.
 
 Đọc thêm:
 
 - `scripts/story_pipeline/README.md` — hướng dẫn pipeline crawl/translate/polish/audio.
+- `scripts/REGRESSOR_PILOT_COMMANDS.md` — **Regressor bulk polish**: resume / stop / soft mop (copy-paste CLI).
+- `scripts/story_pipeline/COVER_COMFY.md` — **ảnh bìa ComfyUI** (API, không UI): CLI, workflow, Docker mount, GPU notes cho AI agents.
+- `STORY_PIPELINE_QUALITY_CONTEXT.md` — quality translate/polish (env, placeholders, verifier).
 - `story_db/README.md` — database, schema, discovery/crawl.
 - `docker/env.example` — env vars cho Docker workers (gồm `READER_REALTIME_TOKEN`, generate: `bash docker/scripts/generate-reader-realtime-token.sh`).
 - `.agent/PROJECT_CONTEXT.md` — context local cho AI agents, không push lên repo.
+
+### Ảnh bìa (ComfyUI) — optional
+
+```bash
+# ComfyUI sibling: /home/yuki/Desktop/python/ComfyUI  (port 8188)
+viterbox/venv/bin/python scripts/story_pipeline/generate_story_cover_comfy.py \
+  --story-id <uuid> --write
+```
+
+Cover canonical: `story_data/covers/`. Reader URL: `/covers/{story_id}-{slug}.png`. Chi tiết cho agent: `scripts/story_pipeline/COVER_COMFY.md`.
 
 ## một số tính năng mới - chung: 
 - 1. bổ sung tùy chọn model Omnivoice hoặc Viterbox ngoài UI. click chọn là chạy.

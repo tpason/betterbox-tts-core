@@ -1,11 +1,12 @@
 ---
 name: betterbox-pipeline-ops
-description: Runs BetterBox story pipeline operations — crawl, translate, polish, char map, VieNeu TTS audio, enqueue jobs, Docker profiles. Use when the user asks to run pipeline steps, debug workers, enqueue audio, repolish stories, or operate crawl/translate/TTS workflows.
+description: Runs BetterBox story pipeline operations — crawl, translate, polish, char map, VieNeu TTS audio, enqueue jobs, Docker profiles, ComfyUI story covers. Use when the user asks to run pipeline steps, debug workers, enqueue audio, repolish stories, generate story covers, or operate crawl/translate/TTS/cover workflows.
 ---
 
 # BetterBox Pipeline Operations
 
 Full runbook: `STORY_PIPELINE_RUNBOOK.md`. Context: `.agent/PROJECT_CONTEXT.md`.
+**Covers:** read `scripts/story_pipeline/COVER_COMFY.md` before running or changing cover gen.
 
 ## Environment
 
@@ -48,7 +49,7 @@ viterbox/venv/bin/python scripts/story_pipeline/enqueue_audio_jobs_from_db.py \
 ```bash
 viterbox/venv/bin/python scripts/story_pipeline/audio_segment_worker_vieneu.py \
   --device cuda --output-root story_audio_segments \
-  --voice-profile preset_binh_an
+  --voice-profile preset_thien_tam_duc
 ```
 
 ### VieNeu smoke test
@@ -57,8 +58,22 @@ viterbox/venv/bin/python scripts/story_pipeline/audio_segment_worker_vieneu.py \
 viterbox/venv/bin/python scripts/story_pipeline/generate_chapter_audio_vieneu.py \
   --input-dir /tmp/betterbox-vieneu-smoke-input \
   --output-root /tmp/betterbox-vieneu-smoke-output \
-  --chapter 1 --overwrite --voice-profile preset_binh_an
+  --chapter 1 --overwrite --voice-profile preset_thien_tam_duc
 ```
+
+### Story cover (ComfyUI API — GPU idle, ComfyUI up on :8188)
+
+Doc: `scripts/story_pipeline/COVER_COMFY.md`. Sibling: `/home/yuki/Desktop/python/ComfyUI`.
+
+```bash
+viterbox/venv/bin/python scripts/story_pipeline/generate_story_cover_comfy.py \
+  --story-id <uuid> --prompt-only
+
+viterbox/venv/bin/python scripts/story_pipeline/generate_story_cover_comfy.py \
+  --story-id <uuid> --write
+```
+
+Do not run alongside VieNeu TTS. After compose mount change: `docker compose up -d story-reader`.
 
 ## DB CLI quick checks
 
@@ -86,8 +101,9 @@ Polish/translate + CUDA audio: prefer **local terminal**, not Docker (see `.agen
 | Text storage | DB columns only |
 | Char map | `stories.metadata.char_map_content` |
 | TTS engine | VieNeu v3 |
-| Default voice | `preset_binh_an` |
+| Default voice | `preset_thien_tam_duc` |
 | Auto audio enqueue | Off |
+| Covers | ComfyUI CLI manual — see `scripts/story_pipeline/COVER_COMFY.md` |
 
 ## Pipeline gotchas (Hermes-lite)
 

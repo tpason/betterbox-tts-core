@@ -86,6 +86,8 @@ services:
       - ./story_data/covers:/app/public/covers:ro
       # Gitignored WebGL/media pack — provisioned on VPS, not wiped by CI rsync --delete.
       - ./story_data/reader-assets:/app/public/assets:ro
+      # chapter-hls resolves audio via resolve(cwd=../, audio_path) → /story_audio/...
+      - ./story_audio:/story_audio:ro
     logging: *default-logging
 
   caddy:

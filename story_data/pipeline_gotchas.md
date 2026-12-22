@@ -494,3 +494,92 @@ Symptom: story-crawler container Up for days; discovery upserts new=False; chapt
 Cause: commit a978ec0 added min_page= to crawl_stories_from_db caller without updating crawl_truyenfull_today_chapters.parse_catalog. Scripts are bind-mounted; docker compose Up only proves process alive. Failed backoff (up to 48h) + claim cooldown (120m) hide the outage after the first wave of failures.
 
 Fix: ship caller+callee together; run test_crawl_parse_catalog_contracts.py; post-deploy check_public_crawl_health.sh. After fixing skew, clear next_catalog_check_at and last_crawl_finished_at on affected failed stories or recovery waits hours.
+
+---
+
+## [translate,polish,final_qa,ollama,royalroad] RR/Amazon notices fail Final QA save — strip at ingress
+Added: 2026-09-17 | Source: cursor | Hits: 0
+
+Context: Soldier ch2 Final QA fail on translated Royal Road unauthorized notice → SAVE skipped; Ollama 500 on polish/voice with no retry.
+Guidance: strip_platform_notices on source + polished before QA; demote notice-only Final QA fails; ollama_chat_with_retry (OLLAMA_HTTP_RETRIES=3) in translator/polisher/voice/final_qa.
+Evidence: platform_notice_strip.py; ollama_context.ollama_chat_with_retry; pipeline.py ingress.
+
+---
+
+## [qa,auto] golden:forbidden:'Hắn'
+Added: 2026-09-23 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=0f3e3695-cb82-4e51-bc60-9d766c206f4e ch=5
+
+---
+
+## [qa,auto] judge:omission
+Added: 2026-09-23 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=0f3e3695-cb82-4e51-bc60-9d766c206f4e ch=6
+
+---
+
+## [qa,auto] editor:polish
+Added: 2026-09-23 | Source: quality_audit | Hits: 3
+
+Context: Auto-recorded after 3 occurrences (quality_audit).
+Guidance: Investigate and fix root cause; check quality_catchup / char map if term or register drift.
+Evidence: story=0f3e3695-cb82-4e51-bc60-9d766c206f4e ch=6
+
+---
+
+## [audio,queue,clear_audio,go-live] Re-enqueue audio after clear_audio must reopen done jobs
+Added: 2026-09-24 | Source: cursor | Hits: 0
+
+Context: CLEAR_AUDIO_ON_SAVE clears chapters.is_audio_generated but story_jobs.audio_chapter stayed done; enqueue_chapter_job ON CONFLICT preserved done → worker idle while stale WAV remained on disk.
+Guidance: enqueue_chapter_job resets done/cancelled/failed → pending (keeps only running). update_chapter_text_outputs(clear_audio=True) also reopens audio jobs. After remake, delete stale WAV if needed and confirm job status=pending before worker.
+Evidence: Soldier go-live ch5-7 2026-09-24; repository.py enqueue_chapter_job + clear_audio job reset.
+
+---
+
+## [bulk,qa,soldier,ship_killers] Use gated bulk not blind translate loops
+Added: 2026-09-24 | Source: cursor | Hits: 0
+
+Context: Blind Soldier bulk accumulated SAVE fails then forced full re-runs (hours). Codex plan required persisted ship_killers verify, DB resume, shared remake budget, audio preflight.
+Guidance: bash scripts/story_pipeline/run_soldier_bulk_gated.sh (window=5). Candidates from DB; never gate on transient strip; never trust child exit alone; pause audio jobs for story first.
+Evidence: run_novel_bulk_gated.py + test_bulk_gated.py; .agent/PLAN.md 2026-09-24.
+
+---
+
+## [sync_public,pg_dump,jsonb] sync push-content blocked by corrupt chapters.quality_issues jsonb
+Added: 2026-09-24 | Source: cursor-session-2026-09-24 | Hits: 0
+
+pg_dump chapters fails with 'unknown type of jsonb container' when one orphan chapter has corrupt quality_issues (bogus UUID story_id like ascii path fragments from DocLN URL). Binary-search quality_issues::text; DELETE orphan (no stories FK). Until fixed, push-content fails and VPS polished stays behind local.
+
+---
+
+## [soldier,platform_notice,segmenter,bulk] platform_notice_strip DOTALL wipe via Author's Note
+Added: 2026-10-15 | Source: manual | Hits: 0
+
+Symptom: Bulk STOP output_too_short; 1 chunk ~27 chars (title) despite raw ~9k. Cause: strip_platform_notices DOTALL Ensure-the-author + trailing author matched whole body via later Author's Note. Fix: _NOTICE_MAX_CHARS=600; obfuscated-site watermark pattern; no bare author after Ensure.
+
+---
+
+## [polish,qa,soft_voice] Soft-voice calque mop must match every genre the detector flags
+Added: 2026-11-06 | Source: cursor | Hits: 0
+
+Context: detect_stiff_prose flags viec_x_khong_phai and dung_cach on all soft-voice genres. The mop used to run only for korean_cultivation, so western LitRPG burned a full remake (Blessed ch37, Sky ch3) after stiff-retry rewrote the same frame.\nGuidance: universal frames (không phải là điều/việc, không thể … đúng cách) mop in _mop_soft_voice_universal_calques. Keep workshop / vừa mới đang / technique frames korean-only.\nEvidence: scripts/story_pipeline/soft_voice.py
+
+---
+
+## [polish,qa,golden] Western golden hắn/nàng mop before save; LitRPG system lines are not dialogue
+Added: 2026-11-06 | Source: cursor | Hits: 0
+
+Context: Blessed ch38/39 passed final QA then save-gate blocked on nàng/hắn (một nàng công chúa, nếu hắn còn). Full remake ~13 min. Savant ch33 structure_drift 5/10 counted [Proficiency gained. [Mana Sense]] system lines as speech.\nGuidance: apply_western_fantasy_pronoun_fixes runs for profile western_fantasy before the golden gate. _is_litrpg_system_line ignores a full-line bracket box even with nested skill names; [Haste] he said stays dialogue.\nEvidence: golden_term_checklist.py, check_translation_quality.py
+
+---
+
+## [polish,qa] VI quote with English names is not large_en_block dialogue
+Added: 2026-11-09 | Source: cursor | Hits: 0
+
+Context: Blessed ch77 blocked twice on large_en_block:dialogue. Previews were Vietnamese sentences containing Levi Ironwood / Alan Montague. EN recover rejected them as unchanged.\nGuidance: find_en_dialogue_residue requires an English function word (the/you/is/to/...). A quote with only names and Vietnamese tokens is not leftover English.\nEvidence: check_translation_quality.py find_en_dialogue_residue

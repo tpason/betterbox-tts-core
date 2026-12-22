@@ -13,6 +13,11 @@ Luồng production hiện tại:
 
 Các script file-based vẫn còn để debug/legacy, nhưng không phải flow mặc định.
 
+**Regressor (A Regressor’s Tale) — bulk polish CLI:** xem `scripts/REGRESSOR_PILOT_COMMANDS.md` (resume / stop / soft mop).
+
+**Ảnh bìa ComfyUI (optional CLI):** xem `scripts/story_pipeline/COVER_COMFY.md` và runbook §11.5.
+`generate_story_cover_comfy.py` — không nằm trong queue polish/audio; cần ComfyUI sibling ở `:8188`.
+
 ## 0. Chuẩn bị
 
 Chạy trong root project BetterBox-TTS:
@@ -26,7 +31,7 @@ pip install -r general/requirements.txt
 Audio mặc định hiện dùng VieNeu-TTS v3 với voice profile:
 
 ```text
-preset_binh_an -> Bình An (VieNeu v3 built-in preset)
+preset_thien_tam_duc -> Thiền Tâm Đức (VieNeu ≥3.8 storytelling preset)
 ```
 
 Nếu muốn polish text bằng AI local, cài Ollama và pull model:
@@ -343,6 +348,34 @@ python scripts/story_pipeline/crawl_stories_from_db.py \
   --chapter-delay 1.5
 ```
 
+### DocLN (`https://docln.net/`) — truyện dịch VI / AI dịch
+
+Catalog + chapter text dùng cùng bảo vệ nội dung Hako (`xor_shuffle`). Discover rồi crawl.
+
+**Full board AI dịch** (`https://docln.net/ai-dich`, ~170 pages) — dedupe theo `source_url`:
+
+```bash
+# 1) Discover tất cả page → upsert stories (ON CONFLICT source_url)
+viterbox/venv/bin/python scripts/story_pipeline/discover_hot_stories.py \
+  --sources docln \
+  --docln-urls https://docln.net/ai-dich \
+  --pages 0 --min-chapters 0 --no-require-include --no-url-skip
+
+# 2) Crawl chapter text (resume skip nếu raw đã có; không enqueue polish)
+viterbox/venv/bin/python scripts/story_pipeline/crawl_stories_from_db.py \
+  --sources docln --min-catalog-check-hours 0 --chapter-delay 2 \
+  --no-enqueue-polish
+```
+
+`--pages 0` = paginate đến khi page trả 0 story. Re-run an toàn: discovery upsert + chapter skip raw đã tải.
+
+Smoke test 1 story:
+
+```bash
+viterbox/venv/bin/python scripts/story_pipeline/crawl_docln_chapters.py \
+  "https://docln.net/truyen/139-that-nghiep-tai-sinh" --fetch-first-chapter
+```
+
 Script này sẽ:
 
 - Crawl lại catalog của story trong DB.
@@ -622,7 +655,7 @@ Script polish nội dung sẽ skip file polished đã tồn tại. Muốn polish
 Audio production hiện dùng VieNeu-TTS v3. Default voice cho truyện tiên hiệp/system:
 
 ```text
-preset_binh_an -> Bình An (VieNeu v3 built-in preset)
+preset_thien_tam_duc -> Thiền Tâm Đức (VieNeu ≥3.8 storytelling preset)
 ```
 
 ### Test một audio ngắn
@@ -633,7 +666,7 @@ viterbox/venv/bin/python scripts/story_pipeline/generate_chapter_audio_vieneu.py
   --output-root /tmp/betterbox-vieneu-smoke-output \
   --chapter 1 \
   --overwrite \
-  --voice-profile preset_binh_an \
+  --voice-profile preset_thien_tam_duc \
   --max-chars-per-unit 120 \
   --min-chars-per-unit 20 \
   --max-new-frames 180 \
@@ -649,7 +682,7 @@ viterbox/venv/bin/python scripts/story_pipeline/generate_chapter_audio_vieneu.py
   --input-dir story_data/polished/<slug-truyen> \
   --output-root story_audio \
   --chapter 1 \
-  --voice-profile preset_binh_an \
+  --voice-profile preset_thien_tam_duc \
   --sentence-pause-ms 250 \
   --crossfade-ms 0 \
   --overwrite
@@ -662,7 +695,7 @@ viterbox/venv/bin/python scripts/story_pipeline/generate_chapter_audio_vieneu.py
   --input-dir story_data/polished/<slug-truyen> \
   --output-root story_audio \
   --all \
-  --voice-profile preset_binh_an \
+  --voice-profile preset_thien_tam_duc \
   --sentence-pause-ms 250 \
   --crossfade-ms 0
 ```
@@ -702,7 +735,7 @@ Output mặc định:
 /tmp/betterbox-vieneu-voice-survey/vieneu_voice_survey.md
 ```
 
-Kết quả hiện tại chọn `preset_binh_an` vì đây là built-in speaker token nam điềm đạm, ổn định hơn single-WAV cloning và hợp nghe dài.
+Kết quả hiện tại chọn `preset_thien_tam_duc` vì đây là preset kể chuyện (doc_truyen) hợp nghe dài, ổn định hơn single-WAV cloning và hợp nghe dài.
 
 Nếu bị đọc sai chữ, thử giảm độ dài block:
 
@@ -802,6 +835,20 @@ python scripts/story_pipeline/backfill_story_covers.py \
 Script chỉ update story đang thiếu `cover_image_url`, không overwrite ảnh đã có.
 Riêng khi dùng `--replace-broken`, script validate ảnh hiện tại trước; ảnh còn truy cập được sẽ bị skip, ảnh hỏng mới được thay.
 Với ảnh lấy từ nguồn ngoài, script lưu thêm `cover_backfill_method` và `cover_backfill_page_url` vào `stories.metadata` để sau này audit được ảnh đến từ trang nào.
+
+### Mirror ảnh bìa nguồn ngoài về local
+
+`backfill_story_covers.py` chỉ ghi **URL ngoài**. Để tự host (không phụ thuộc Royal Road / Google / TruyenFull CDN), mirror vào `story_data/covers/` (Docker đã mount → `/covers/...`):
+
+```bash
+# dry-run
+viterbox/venv/bin/python scripts/story_pipeline/mirror_story_covers.py --limit 20
+
+# download + update DB → /covers/{story_id}-….jpg|png|webp
+viterbox/venv/bin/python scripts/story_pipeline/mirror_story_covers.py --write
+```
+
+Không dùng CDN free bên thứ ba — path local trùng convention ComfyUI covers.
 
 ## Quy trình khuyến nghị
 

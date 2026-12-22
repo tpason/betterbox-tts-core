@@ -18,9 +18,10 @@ COOLDOWN="${TTS_PROFILE_COOLDOWN_SECONDS:-15}"
 
 # Top xianxia narrator candidates — one subprocess each to limit RAM/CPU spikes
 PROFILES=(
+  preset_thien_tam_duc
+  preset_thanh_binh
+  preset_anh_khoi
   phoaudiobook_lu_thu
-  preset_trong_huu
-  preset_binh_an
   xianxia_spirit_male
   xianxia_story_male
   dolly_steady_man

@@ -14,6 +14,8 @@ OFFICE_PROMPT_RULES: list[str] = [
     "Chủ tịch Oh Huyền Sắc (Oh Hyun-seok) gọi Jeon: tôi/anh hoặc ngài/anh — phải có anh khi PRONOUN_RESOLUTION yêu cầu.",
     "Phó giám đốc Seo Eun-hyun nói với nhiều sếp nam: tôi/các anh.",
     "Đồng nghiệp nói chung (unnamed colleagues): tự xưng chúng tôi khi đại diện nhóm.",
+    "Xin lỗi / nói chuyện bình thường ở công sở: tôi — KHÔNG tao. mày chỉ khi hét chửi thô tục thật sự.",
+    "Post-transmigration: Kim Young-hoon (Hyung-nim) ↔ Seo: cậu/anh/em/tôi/ta — KHÔNG mặc định mày/tao.",
     "Tuân thủ PRONOUN_RESOLUTION JSON: you_pronoun_vi/self_pronoun_vi trong bản dịch phải khớp resolver.",
 ]
 

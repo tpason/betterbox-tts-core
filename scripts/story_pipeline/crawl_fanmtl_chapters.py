@@ -372,11 +372,16 @@ def upsert_catalog_to_db(catalog: dict[str, Any]) -> dict[str, Any]:
 
 def upsert_catalog_chapters_to_db(story: dict[str, Any], catalog: dict[str, Any]) -> int:
     from story_db.story_pipeline_db import repository as repo
+
+    story_id = story["id"]
+    existing = set(repo.list_story_chapter_crawl_states(story_id).keys())
     count = 0
     for idx, ch in enumerate(catalog.get("chapters") or [], start=1):
         number = int(ch.get("number") or idx)
+        if number in existing:
+            continue
         repo.upsert_chapter(
-            story["id"],
+            story_id,
             {
                 "source_chapter_id": str(ch.get("source_chapter_id") or number),
                 "chapter_number": number,
@@ -387,6 +392,8 @@ def upsert_catalog_chapters_to_db(story: dict[str, Any], catalog: dict[str, Any]
             },
         )
         count += 1
+    if count:
+        print(f"[DB] fanmtl upserted {count} new chapter rows (skipped {len(existing)} existing)", flush=True)
     return count
 
 
@@ -451,31 +458,15 @@ def download_chapters_to_db(
 
     slug = str(catalog.get("slug") or story.get("source_story_id") or "fanmtl-story")
     saved = skipped = failed = jobs = 0
+    states = repo.list_story_chapter_crawl_states(story["id"]) if story.get("id") else {}
 
     for idx, ch in enumerate(catalog.get("chapters") or [], start=1):
         number = int(ch.get("number") or idx)
         raw_path = chapter_path(Path(args.raw_en_output_root), slug, number)
         title = ch.get("title") or f"Chapter {number}"
-
-        if raw_path.exists() and not args.overwrite:
-            content = raw_path.read_text(encoding="utf-8")
-            db_chapter = repo.upsert_chapter(
-                story["id"],
-                {
-                    "source_chapter_id": str(ch.get("source_chapter_id") or number),
-                    "chapter_number": number,
-                    "title": title,
-                    "source_url": ch.get("url") or "",
-                    "raw_language": "en",
-                    "raw_text_path": None,
-                    "raw_text_content": content,
-                    "is_downloaded": True,
-                },
-            )
+        state = states.get(number) or {}
+        if not args.overwrite and (state.get("has_raw") or state.get("is_downloaded") or raw_path.exists()):
             skipped += 1
-            if args.enqueue_polish:
-                enqueue_polish_job(story=story, db_chapter=db_chapter, slug=slug, raw_path=raw_path, args=args)
-                jobs += 1
             continue
 
         try:
@@ -507,7 +498,7 @@ def download_chapters_to_db(
             if args.enqueue_polish:
                 enqueue_polish_job(story=story, db_chapter=db_chapter, slug=slug, raw_path=raw_path, args=args)
                 jobs += 1
-            print(f"[TEXT] saved {slug}/chapter{number:04d}: {raw_path}")
+            print(f"[TEXT] saved {slug}/chapter{number:04d}")
         except Exception as exc:
             failed += 1
             print(f"[WARN] fanmtl chapter failed {ch.get('url')}: {type(exc).__name__}: {exc}")

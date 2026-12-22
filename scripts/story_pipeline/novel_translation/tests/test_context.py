@@ -175,6 +175,22 @@ def test_load_characters_json_list_addressing():
     assert chars[0].key == "seo_eun_hyun"
     # Should not crash; may produce 0 or more relationships
     assert isinstance(rels, list)
+    # TRIET_DE: parse you from "tôi/cậu"
+    matched = [r for r in rels if r.self_pronoun == "tôi" and r.you_pronoun == "cậu"]
+    assert matched, f"expected tôi/cậu parse, got {[(r.self_pronoun, r.you_pronoun) for r in rels]}"
+
+
+def test_parse_self_you_from_rule():
+    from novel_translation.context import _parse_self_you_from_rule
+
+    assert _parse_self_you_from_rule("tôi/cậu") == ("tôi", "cậu")
+    assert _parse_self_you_from_rule("tôi / anh tùy câu") == ("tôi", "anh")
+    assert _parse_self_you_from_rule("") == ("", "")
+    # Codex negatives: no fragment / title false locks
+    assert _parse_self_you_from_rule("tôi/công chúa") == ("tôi", "công chúa")
+    assert _parse_self_you_from_rule("ta/anh hùng") == ("", "")
+    assert _parse_self_you_from_rule("giữ lễ với công chúa") == ("", "")
+    assert _parse_self_you_from_rule("cô ấy") == ("", "")
 
 
 def test_story_context_relevant_relationships():
