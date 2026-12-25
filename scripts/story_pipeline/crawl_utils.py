@@ -313,6 +313,30 @@ ROYALROAD_LOCK_PATTERNS: tuple[str, ...] = (
 )
 
 
+# Gate wording that names the chapter itself; trusted at any text length.
+_CHAPTER_GATE_PATTERNS: frozenset[str] = frozenset({
+    "chương này bị khóa",
+    "chương đã bị khóa",
+    "mở khóa chương",
+    "subscribe to read",
+    "premium chapter",
+    "unlock this episode",
+    "chapter locked",
+    "this chapter is locked",
+    "to read this chapter",
+    "章节锁定",
+})
+# Lock notices are short. In a full chapter, "earn points", "unlock for" or
+# "dùng linh thạch" is story prose, not a paywall.
+_FULL_CHAPTER_CHARS = 3000
+
+
+def _matching_patterns(text: str, patterns: tuple[str, ...]) -> tuple[str, ...]:
+    if len(text) < _FULL_CHAPTER_CHARS:
+        return patterns
+    return tuple(p for p in patterns if p in _CHAPTER_GATE_PATTERNS)
+
+
 def looks_blocked(
     text: str,
     extra_patterns: tuple[str, ...] | list[str] = (),
@@ -323,7 +347,7 @@ def looks_blocked(
     story prose like ``unlocked house`` is not treated as a paywall.
     """
     lowered = text.casefold()
-    all_patterns = COMMON_LOCK_PATTERNS + tuple(extra_patterns)
+    all_patterns = _matching_patterns(text, COMMON_LOCK_PATTERNS + tuple(extra_patterns))
     for pattern in all_patterns:
         if " " not in pattern and pattern.isascii() and len(pattern) <= 16:
             if re.search(rf"(?<![a-z0-9]){re.escape(pattern)}(?![a-z0-9])", lowered):
@@ -336,4 +360,4 @@ def looks_blocked(
 def looks_blocked_royalroad(text: str) -> bool:
     """Royal Road lock gate — strict patterns only (no bare 'locked')."""
     lowered = text.casefold()
-    return any(p in lowered for p in ROYALROAD_LOCK_PATTERNS)
+    return any(p in lowered for p in _matching_patterns(text, ROYALROAD_LOCK_PATTERNS))

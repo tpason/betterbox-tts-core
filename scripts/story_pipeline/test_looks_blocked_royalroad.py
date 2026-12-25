@@ -21,3 +21,17 @@ def test_chapter_locked_still_blocked():
 def test_royalroad_real_paywall_still_blocked():
   text = "This chapter is locked. Please log in to continue reading."
   assert looks_blocked_royalroad(text)
+
+
+def test_full_chapter_with_game_wording_not_blocked():
+  prose = "He walked on through the quiet valley. " * 100
+  assert not looks_blocked(prose + "He could earn points and unlock for free.")
+  assert not looks_blocked_royalroad(prose + "You have 0 points.")
+  assert not looks_blocked(prose + "Hắn dùng linh thạch để tu luyện.", extra_patterns=("dùng linh thạch",))
+  assert looks_blocked("Earn points to continue.")
+
+
+def test_long_preview_with_chapter_gate_still_blocked():
+  prose = "He walked on through the quiet valley. " * 100
+  assert looks_blocked(prose + "This chapter is locked.")
+  assert looks_blocked_royalroad(prose + "This chapter is locked.")
