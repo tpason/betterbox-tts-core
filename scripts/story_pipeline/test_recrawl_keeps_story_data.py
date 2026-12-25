@@ -135,3 +135,17 @@ def test_empty_slash_twin_is_recognised_and_rank_goes_to_filled_row(rolled_back_
         "docln", empty["source_url"], source_story_id="x", rank_name="top", rank_position=1
     )
     assert ranked["id"] == filled["id"]
+
+
+def test_recrawl_keeps_local_details_once_story_has_chapters(rolled_back_db):
+    story_id = repo.upsert_story("docln", {**FULL, "cover_image_url": "/covers/a.webp"})["id"]
+    site = {"title": "Tên mới", "author": "Khác", "description": "khác", "cover_image_url": "https://x/y.jpg", "category": "Đô Thị"}
+    first = repo.upsert_story("docln", {**FULL, **site, "id": story_id})
+    assert (first["title"], first["cover_image_url"]) == ("Tên mới", "/covers/a.webp")
+    repo.upsert_chapter(story_id, {"chapter_number": 1, "title": "c", "source_url": BASE + "/c1"})
+    before = _row(rolled_back_db, story_id)
+    repo.upsert_story("docln", {**FULL, "title": "Lần ba", "description": "z", "id": story_id, "status": "Hoàn thành", "total_chapters": 9})
+    after = _row(rolled_back_db, story_id)
+    same = ("title", "author", "description", "cover_image_url", "category", "primary_category_id")
+    assert {k: after[k] for k in same} == {k: before[k] for k in same}
+    assert (after["status"], after["total_chapters"]) == ("Hoàn thành", 9)

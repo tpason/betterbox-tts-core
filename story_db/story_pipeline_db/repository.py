@@ -1028,6 +1028,22 @@ def is_bot_check_title(title: str | None) -> bool:
     return bool(_BOT_CHECK_TITLE_RE.search((title or "").strip()))
 
 
+_EDITORIAL_FIELDS = ("title", "original_title", "author", "category", "description", "cover_image_url")
+
+
+def _has_chapters(story_id: str) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM chapters WHERE story_id = %s LIMIT 1", (story_id,)).fetchone() is not None
+
+
+def _keep_stored_details(stored: dict[str, Any], story: dict[str, Any], *, all_details: bool) -> dict[str, Any]:
+    """Titles, descriptions and covers are repaired or generated locally, so a re-crawl must not replace them."""
+    kept = {key: stored[key] for key in _EDITORIAL_FIELDS if all_details and stored.get(key)}
+    if (stored.get("cover_image_url") or "").startswith("/covers/"):
+        kept["cover_image_url"] = stored["cover_image_url"]
+    return {**story, **kept}
+
+
 def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
     # The whole page was a bot check, so nothing parsed from it may replace stored data.
     if is_bot_check_title(story.get("title")):
@@ -1060,6 +1076,10 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
             else find_story_by_source_story_id(str(source["id"]), source_story_id or "")
         )
         if by_sid is not None:
+            keep_details = _has_chapters(str(by_sid["id"]))
+            story = _keep_stored_details(by_sid, story, all_details=keep_details)
+            if keep_details:
+                title_en, title_ko, title_zh = (by_sid.get(k) for k in ("title_en", "title_ko", "title_zh"))
             new_url = (story.get("source_url") or "").strip() or None
             updated = _update_story_identity_fields(
                 str(by_sid["id"]),
@@ -1075,7 +1095,7 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
             for tag in metadata.get("tags") or []:
                 if isinstance(tag, str):
                     category_names.extend(split_category_names(tag))
-            if category_names:
+            if category_names and not (keep_details and by_sid.get("primary_category_id")):
                 with connect() as conn:
                     conn.execute(
                         """
