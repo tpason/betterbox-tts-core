@@ -345,6 +345,7 @@ def upsert_catalog_to_db(catalog: dict[str, Any]) -> dict[str, Any]:
     return repo.upsert_story(
         "fanmtl",
         {
+            "id": catalog.get("db_story_id"),
             "source_story_id": catalog.get("novel_id") or catalog.get("slug"),
             "title": catalog.get("title") or catalog.get("slug") or "FanMTL Story",
             "original_title": catalog.get("title") or catalog.get("slug"),

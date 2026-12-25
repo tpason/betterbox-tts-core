@@ -473,13 +473,14 @@ def stable_source_story_id(url: str) -> str:
     numeric = re.search(r"/(?:series|novel|book)/(\d+)(?:/|$)", path)
     if numeric:
         return numeric.group(1)
-    return path.rsplit("/", 1)[-1] or url
+    return path.rsplit("/", 1)[-1].removesuffix(".html") or url
 
 
 def canonical_story_url(url: str) -> str:
     parsed = urlparse(url.strip())
     path = parsed.path.rstrip("/")
-    if path:
+    # FanMTL answers 404 for "x.html/", and the extra slash made a second row per story.
+    if path and not path.endswith(".html"):
         path = f"{path}/"
     return urlunparse(parsed._replace(path=path, params="", query="", fragment=""))
 
@@ -1990,7 +1991,14 @@ def upsert_candidates(candidates: Iterable[StoryCandidate]) -> tuple[int, int]:
             "matched_include_keywords": candidate.matched_include_keywords,
             "discovery_updated_at": datetime.now(timezone.utc).isoformat(),
         }
-        story = repo.upsert_story(
+        # List pages carry partial data, so a stored story only gets its rank refreshed.
+        story = repo.update_story_source_rank(
+            candidate.source_code,
+            candidate.source_url,
+            source_story_id=stable_source_story_id(candidate.source_url),
+            rank_name=candidate.rank_name or None,
+            rank_position=candidate.rank_position or None,
+        ) or repo.upsert_story(
             candidate.source_code,
             {
                 "source_story_id": stable_source_story_id(candidate.source_url),

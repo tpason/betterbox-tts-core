@@ -16,7 +16,7 @@ from scripts.story_pipeline.crawl_stories_from_db import (
 )
 from scripts.story_pipeline.crawl_truyenfull_today_chapters import (
     _catalog_page_number,
-    _extract_total_chapters_from_text,
+    parse_status,
 )
 
 
@@ -67,9 +67,11 @@ def test_truyenfull_catalog_anchor_contiguous_uses_tail():
     assert _truyenfull_tail_min_page(100) == 3
 
 
-def test_extract_total_chapters_from_text():
-    assert _extract_total_chapters_from_text("Truyện có 7.196 chương") == 7196
-    assert _extract_total_chapters_from_text("no count here") is None
+def test_parse_status_ignores_site_menu():
+    menu = "Truyện - Đọc Truyện Full | TruyenFull Truyện Full Dưới 100 chương "
+    assert parse_status(menu + "Trạng thái: Đang ra") == "Đang ra"
+    assert parse_status(menu + "Trạng thái: Full Ngày đăng") == "Hoàn thành"
+    assert parse_status(menu) == ""
 
 
 def test_catalog_page_number():

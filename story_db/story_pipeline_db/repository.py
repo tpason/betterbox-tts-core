@@ -543,6 +543,71 @@ def list_story_chapter_crawl_states(story_id: str) -> dict[int, dict[str, Any]]:
         }
 
 
+def list_story_chapter_urls(story_id: str) -> dict[int, str]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT chapter_number, source_url FROM chapters WHERE story_id = %s", (story_id,)
+        ).fetchall()
+        return {int(row["chapter_number"]): row["source_url"] or "" for row in rows}
+
+
+def find_filled_url_twin(story: dict[str, Any]) -> dict[str, Any] | None:
+    """Row for the same page (URL differs only by a trailing slash) that holds chapters while this one is empty."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT o.id, o.title
+            FROM stories o
+            WHERE o.source_id = %(source_id)s
+              AND o.source_url IN (rtrim(%(url)s, '/'), rtrim(%(url)s, '/') || '/')
+              AND o.id <> %(id)s
+              AND EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = o.id)
+              AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = %(id)s)
+            LIMIT 1
+            """,
+            {"source_id": story["source_id"], "url": story["source_url"], "id": story["id"]},
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def update_story_source_rank(
+    source_code: str, source_url: str, *, source_story_id: str, rank_name: str | None, rank_position: int | None
+) -> dict[str, Any] | None:
+    """Refresh only the source rank of a stored story. Returns None when the story is new."""
+    source = get_source(source_code)
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT id FROM stories
+            WHERE source_id = %s AND rtrim(source_url, '/') = rtrim(%s, '/')
+            ORDER BY is_active DESC, EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = stories.id) DESC
+            LIMIT 1
+            """,
+            (source["id"], source_url),
+        ).fetchone()
+    if row is None and source_code in STABLE_SOURCE_STORY_ID_CODES:
+        row = find_story_by_source_story_id(str(source["id"]), source_story_id)
+    if row is None:
+        return None
+    with connect() as conn:
+        updated = conn.execute(
+            """
+            UPDATE stories
+            SET rank_name = COALESCE(%s, rank_name),
+                rank_position = COALESCE(%s, rank_position),
+                metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('discovery_updated_at', now()),
+                updated_at = now()
+            WHERE id = %s
+            RETURNING *
+            """,
+            (rank_name if rank_position else None, rank_position, row["id"]),
+        ).fetchone()
+        record_source_rank_snapshot(
+            conn, story_id=str(row["id"]), source_code=source_code, rank_name=rank_name, rank_position=rank_position
+        )
+        return dict(updated)
+
+
 def upsert_category(
     name: str,
     *,
@@ -979,14 +1044,21 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
     title_zh = story.get("title_zh") or (story["title"] if lang == "zh" else None)
 
     source_story_id = (story.get("source_story_id") or "").strip() or None
+    # A re-crawl passes the row it started from. Update exactly that row: matching by
+    # title or URL could redirect the new chapters into another story.
+    known_id = story.get("id")
     # Same-source durable id (e.g. Royal Road fiction id): update URL in place
     # instead of inserting a second row when the slug changes.
-    if (
+    if known_id or (
         source_story_id
         and source_code in STABLE_SOURCE_STORY_ID_CODES
         and not story.get("skip_dedup")
     ):
-        by_sid = find_story_by_source_story_id(str(source["id"]), source_story_id)
+        by_sid = (
+            get_story_by_id(str(known_id))
+            if known_id
+            else find_story_by_source_story_id(str(source["id"]), source_story_id or "")
+        )
         if by_sid is not None:
             new_url = (story.get("source_url") or "").strip() or None
             updated = _update_story_identity_fields(
@@ -1014,7 +1086,8 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                         """,
                         (Jsonb({"source_tags": list(dict.fromkeys(category_names))}), updated["id"]),
                     )
-            sync_story_categories(updated["id"], category_names, language=story.get("language"))
+                # Without tags the sync would move the story to the fallback category.
+                sync_story_categories(updated["id"], category_names, language=story.get("language"))
             return updated
 
     # Cross-source duplicate check using language-specific title columns + author match.
@@ -1063,19 +1136,19 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                 title = EXCLUDED.title,
                 original_title = EXCLUDED.original_title,
                 display_title = COALESCE(EXCLUDED.display_title, stories.display_title),
-                author = EXCLUDED.author,
-                category = EXCLUDED.category,
-                status = EXCLUDED.status,
-                catalog_url = EXCLUDED.catalog_url,
-                description = EXCLUDED.description,
+                author = COALESCE(EXCLUDED.author, stories.author),
+                category = COALESCE(EXCLUDED.category, stories.category),
+                status = COALESCE(EXCLUDED.status, stories.status),
+                catalog_url = COALESCE(EXCLUDED.catalog_url, stories.catalog_url),
+                description = COALESCE(EXCLUDED.description, stories.description),
                 cover_image_url = COALESCE(EXCLUDED.cover_image_url, stories.cover_image_url),
                 metadata = stories.metadata || EXCLUDED.metadata,
-                rank_name = EXCLUDED.rank_name,
-                rank_position = EXCLUDED.rank_position,
+                rank_name = COALESCE(EXCLUDED.rank_name, stories.rank_name),
+                rank_position = COALESCE(EXCLUDED.rank_position, stories.rank_position),
                 total_chapters = GREATEST(stories.total_chapters, EXCLUDED.total_chapters),
-                free_chapters = EXCLUDED.free_chapters,
-                locked_chapters = EXCLUDED.locked_chapters,
-                is_completed = EXCLUDED.is_completed,
+                free_chapters = COALESCE(%(free_chapters_update)s::int, stories.free_chapters),
+                locked_chapters = COALESCE(%(locked_chapters_update)s::int, stories.locked_chapters),
+                is_completed = COALESCE(%(is_completed_update)s::boolean, stories.is_completed),
                 last_catalog_checked_at = CASE
                     WHEN %(touch_catalog_checked_at)s THEN now()
                     ELSE stories.last_catalog_checked_at
@@ -1107,6 +1180,10 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                 "free_chapters": story.get("free_chapters") or 0,
                 "locked_chapters": story.get("locked_chapters") or 0,
                 "is_completed": story.get("is_completed") or False,
+                # NULL when the caller did not send the field, so an update keeps the stored value.
+                "free_chapters_update": story.get("free_chapters"),
+                "locked_chapters_update": story.get("locked_chapters"),
+                "is_completed_update": story.get("is_completed"),
                 "touch_catalog_checked_at": touch_catalog_checked_at,
                 "title_en": title_en,
                 "title_ko": title_ko,

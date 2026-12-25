@@ -1,0 +1,137 @@
+"""Re-crawl and discovery must not wipe stored story data. DB tests run in one transaction and roll back."""
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import psycopg
+import pytest
+
+from scripts.story_pipeline.crawl_stories_from_db import _align_numbers_with_db
+from story_db.story_pipeline_db import repository as repo
+
+BASE = "https://docln.net/truyen/1-x"
+
+
+def _chapters(*ids):
+    return [{"number": i, "url": f"{BASE}/c{cid}-chuong"} for i, cid in enumerate(ids, start=1)]
+
+
+def _numbers(chapters):
+    return {c["url"].rsplit("/c", 1)[1].split("-")[0]: c["number"] for c in chapters}
+
+
+def _stored(*ids):
+    return {i: f"{BASE}/c{cid}-old-slug" for i, cid in enumerate(ids, start=1)}
+
+
+def test_align_new_story_and_plain_append():
+    assert _numbers(_align_numbers_with_db(_chapters(1, 2), {}, "t")) == {"1": 1, "2": 2}
+    assert _numbers(_align_numbers_with_db(_chapters(1, 2, 3), _stored(1, 2), "t")) == {"1": 1, "2": 2, "3": 3}
+
+
+def test_align_after_source_removed_early_chapters():
+    aligned = _align_numbers_with_db(_chapters(1, 5, 6, 7), _stored(1, 2, 3, 4, 5), "t")
+    assert _numbers(aligned) == {"1": 1, "5": 5, "6": 6, "7": 7}
+
+
+def test_align_insert_in_middle_fills_only_a_real_gap():
+    aligned = _align_numbers_with_db(_chapters(1, 9, 2, 3), _stored(1, 2), "t")
+    assert _numbers(aligned) == {"1": 1, "2": 2, "3": 3}
+    stored = {1: f"{BASE}/c1", 3: f"{BASE}/c3"}
+    assert _numbers(_align_numbers_with_db(_chapters(1, 2, 3), stored, "t")) == {"1": 1, "2": 2, "3": 3}
+
+
+def test_align_unrelated_catalog_saves_nothing():
+    assert _align_numbers_with_db(_chapters(8, 9), _stored(1, 2), "t") == []
+
+
+@pytest.fixture
+def rolled_back_db():
+    try:
+        with repo.connect():
+            pass
+    except psycopg.OperationalError:
+        pytest.skip("story database is not running")
+    with repo.connect() as conn:
+
+        @contextmanager
+        def same_connection():
+            yield conn
+
+        with patch.object(repo, "connect", same_connection):
+            yield conn
+        conn.rollback()
+
+
+FULL = {
+    "title": "Truyện thử zzqx",
+    "author": "Tác giả zzqx",
+    "category": "Tiên Hiệp",
+    "status": "Đang ra",
+    "language": "vi",
+    "description": "mô tả",
+    "source_url": "https://docln.net/truyen/zzqx-1",
+    "rank_name": "ai-dich",
+    "rank_position": 7,
+    "locked_chapters": 3,
+    "is_completed": True,
+}
+KEPT = ("author", "status", "description", "rank_name", "rank_position", "locked_chapters", "is_completed", "primary_category_id")
+
+
+def _row(conn, story_id):
+    return conn.execute("SELECT * FROM stories WHERE id = %s", (story_id,)).fetchone()
+
+
+@pytest.mark.parametrize("with_id", [True, False])
+def test_partial_upsert_keeps_stored_fields(rolled_back_db, with_id):
+    story_id = repo.upsert_story("docln", FULL)["id"]
+    before = _row(rolled_back_db, story_id)
+    partial = {"title": FULL["title"], "language": "vi", "source_url": FULL["source_url"], "category": "Tiên Hiệp"}
+    if with_id:
+        partial["id"] = story_id
+    assert repo.upsert_story("docln", partial)["id"] == story_id
+    after = _row(rolled_back_db, story_id)
+    assert {k: after[k] for k in KEPT} == {k: before[k] for k in KEPT}
+
+
+def test_recrawl_is_not_redirected_to_same_title_on_other_source(rolled_back_db):
+    own = repo.upsert_story("docln", {**FULL, "skip_dedup": True})["id"]
+    other = repo.upsert_story(
+        "truyenfull_today", {**FULL, "source_url": "https://truyenfull.live/zzqx/", "skip_dedup": True}
+    )["id"]
+    assert own != other
+    assert repo.upsert_story("docln", {**FULL, "id": own})["id"] == own
+
+
+def test_discovery_only_refreshes_rank_of_stored_story(rolled_back_db):
+    story_id = repo.upsert_story("docln", FULL)["id"]
+    before = _row(rolled_back_db, story_id)
+    kwargs = dict(source_story_id="zzqx-1", rank_name="top", rank_position=2)
+    assert repo.update_story_source_rank("docln", FULL["source_url"] + "/", **kwargs)["id"] == story_id
+    after = _row(rolled_back_db, story_id)
+    assert (after["rank_name"], after["rank_position"]) == ("top", 2)
+    skip = {"rank_name", "rank_position", "metadata", "updated_at"}
+    assert {k: v for k, v in after.items() if k not in skip} == {k: v for k, v in before.items() if k not in skip}
+    assert repo.update_story_source_rank("docln", "https://docln.net/truyen/zzqx-none", **kwargs) is None
+
+
+def test_fanmtl_discovery_url_matches_crawler_identity():
+    from scripts.story_pipeline import discover_hot_stories as discover
+
+    url = "https://fanmtl.com/novel/kks39749.html"
+    assert discover.canonical_story_url(url + "/") == url
+    assert discover.stable_source_story_id(url) == "kks39749"
+    assert discover.canonical_story_url("https://docln.net/truyen/1-x") == "https://docln.net/truyen/1-x/"
+
+
+def test_empty_slash_twin_is_recognised_and_rank_goes_to_filled_row(rolled_back_db):
+    empty = repo.upsert_story("docln", {**FULL, "source_url": FULL["source_url"] + "/", "skip_dedup": True})
+    filled = repo.upsert_story("docln", {**FULL, "skip_dedup": True})
+    assert repo.find_filled_url_twin(empty) is None
+    repo.upsert_chapter(filled["id"], {"chapter_number": 1, "title": "c", "source_url": BASE + "/c1"})
+    assert str(repo.find_filled_url_twin(empty)["id"]) == str(filled["id"])
+    assert repo.find_filled_url_twin(filled) is None
+    ranked = repo.update_story_source_rank(
+        "docln", empty["source_url"], source_story_id="x", rank_name="top", rank_position=1
+    )
+    assert ranked["id"] == filled["id"]

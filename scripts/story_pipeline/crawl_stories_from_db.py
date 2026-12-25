@@ -611,6 +611,52 @@ def _truyenfull_tail_min_page(
     return max(1, first_page - overlap)
 
 
+def _chapter_key(url: str | None) -> str:
+    """Site's own chapter id, which survives slug renames."""
+    path = urlparse(url or "").path.rstrip("/")
+    match = re.search(r"/chapter/(\d+)", path) or re.search(r"/(c\d+)(?:-[^/]*)?$", path)
+    return match.group(1) if match else path
+
+
+def _align_numbers_with_db(
+    chapters: list[dict[str, Any]], stored_urls: dict[int, str], label: str
+) -> list[dict[str, Any]]:
+    """Give catalog chapters the numbers they already have in the DB.
+
+    DocLN and Royal Road number chapters by position in the table of contents, so one
+    chapter added or removed in the middle shifts all later ones. Stored chapters keep
+    their number, new ones continue after the last stored chapter or fill an exact gap.
+    A new chapter that has no free number between its neighbours is left out.
+    """
+    if not stored_urls:
+        return chapters
+    by_key = {_chapter_key(url): number for number, url in stored_urls.items() if url}
+    known = [by_key.get(_chapter_key(ch.get("url"))) for ch in chapters]
+    if not any(number is not None for number in known):
+        print(f"[ALIGN] {label}: no catalog chapter matches the DB; story left unchanged", flush=True)
+        return []
+    last_known = max(i for i, number in enumerate(known) if number is not None)
+    next_free = max(stored_urls) + 1
+    aligned: list[dict[str, Any]] = []
+    left_out = 0
+    previous = 0
+    for index, (chapter, number) in enumerate(zip(chapters, known)):
+        if number is None and index > last_known:
+            number = next_free
+            next_free += 1
+        elif number is None:
+            following = next(n for n in known[index + 1 :] if n is not None)
+            number = previous + 1
+            if number in stored_urls or number >= following:
+                left_out += 1
+                continue
+        previous = number
+        aligned.append({**chapter, "number": number})
+    if left_out:
+        print(f"[ALIGN] {label}: {left_out} chapter(s) inserted mid-story, not saved", flush=True)
+    return aligned
+
+
 def _chapter_fetch_eligible(
     chapter: dict[str, Any],
     number: int,
@@ -635,6 +681,7 @@ def crawl_hako_story(story_row: dict[str, Any], args: argparse.Namespace) -> Non
     story = repo.upsert_story(
         "hako",
         {
+            "id": story_row.get("id"),
             "source_story_id": slug,
             "title": catalog.get("title") or story_row["title"],
             "author": catalog.get("author") or story_row.get("author"),
@@ -718,6 +765,7 @@ def crawl_wattpad_story(story_row: dict[str, Any], args: argparse.Namespace) -> 
     story = repo.upsert_story(
         "wattpad_vn",
         {
+            "id": story_row.get("id"),
             "source_story_id": slug,
             "title": story_row["title"] or slug,
             "author": story_row.get("author"),
@@ -807,6 +855,7 @@ def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Names
     story = repo.upsert_story(
         "truyenfull_today",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -913,6 +962,7 @@ def crawl_truyenyy_story(story_row: dict[str, Any], args: argparse.Namespace) ->
     story = repo.upsert_story(
         "truyenyy",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1019,6 +1069,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
     story = repo.upsert_story(
         "docln",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1051,6 +1102,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
             "Story metadata was updated, but chapter download is skipped."
         )
         return
+    chapters = _align_numbers_with_db(chapters, repo.list_story_chapter_urls(story["id"]), f"docln {slug}")
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _text_root = Path(args.text_output_root)
@@ -1158,6 +1210,7 @@ def crawl_manhwatv_story(story_row: dict[str, Any], args: argparse.Namespace) ->
     story = repo.upsert_story(
         "manhwatv",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1307,6 +1360,7 @@ def crawl_generic_vn_story(
     story = repo.upsert_story(
         source_code,
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1428,6 +1482,7 @@ def crawl_qidian_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     story = repo.upsert_story(
         "qidian",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("book_id"),
             "title": catalog.get("title") or story_row["title"],
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1523,6 +1578,7 @@ def crawl_fanqie_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     story = repo.upsert_story(
         "fanqie",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("book_id") or slug,
             "title": catalog.get("title") or story_row["title"],
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1639,6 +1695,7 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
     story = repo.upsert_story(
         "royalroad",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id"),
             "title": catalog.get("title") or story_row["title"],
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1659,6 +1716,7 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
     write_if_needed(manifest_path, json.dumps(catalog, ensure_ascii=False, indent=2), args.overwrite_catalog)
 
     chapters = catalog.get("chapters") or []
+    chapters = _align_numbers_with_db(chapters, repo.list_story_chapter_urls(story["id"]), f"royalroad {slug}")
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _en_root = Path(args.raw_en_output_root)
@@ -1772,6 +1830,7 @@ def crawl_lightnovelpub_story(story_row: dict[str, Any], args: argparse.Namespac
     story = repo.upsert_story(
         "lightnovelpub",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1914,6 +1973,7 @@ def crawl_english_public_story(
     story = repo.upsert_story(
         source_code,
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -2102,7 +2162,7 @@ def crawl_fanmtl_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
         max_chapters=args.max_chapters,
     )
     slug = catalog.get("slug") or fanmtl_safe_slug(catalog.get("title") or story_row["title"])
-    story = fanmtl_upsert_story(catalog)
+    story = fanmtl_upsert_story({**catalog, "db_story_id": story_row.get("id")})
     fanmtl_upsert_chapters(story, catalog)
 
     manifest_path = Path(args.catalog_output_root) / "fanmtl" / slug / "chapters.json"
@@ -2480,6 +2540,11 @@ def process_story(
                 # Do not mark every sibling story needs_alternate — only the story
                 # that actually failed should get the persistent flag.
                 return source_code, "skipped", None
+
+    twin = repo.find_filled_url_twin(story)
+    if twin is not None:
+        print(f"\n[SKIP] empty duplicate of story {twin['id']}: {story['source_url']}")
+        return source_code, "skipped", None
 
     print(f"\n[STORY] {source_code}: {story['title']} | {story['source_url']}")
     try:
