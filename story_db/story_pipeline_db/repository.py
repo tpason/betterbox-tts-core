@@ -800,24 +800,31 @@ def find_story_by_source_story_id(
     source_id: str,
     source_story_id: str,
 ) -> dict[str, Any] | None:
-    """Return the richest story row for (source_id, source_story_id), if any."""
+    """Return the richest story row for (source_id, source_story_id), if any.
+
+    Visible rows win: merged duplicates stay in the table with is_active = FALSE,
+    and crawling into one of those would hide the new chapters.
+    """
     sid = (source_story_id or "").strip()
     if not sid:
         return None
+    # Older Royal Road rows stored the slug as source_story_id; the number is only in the URL.
+    url_pattern = f"%royalroad.com/fiction/{sid}/%" if sid.isdigit() else None
     with connect() as conn:
         row = conn.execute(
             """
             SELECT s.*
             FROM stories s
             WHERE s.source_id = %s
-              AND s.source_story_id = %s
+              AND (s.source_story_id = %s OR s.source_url LIKE %s)
             ORDER BY
+              s.is_active DESC,
               (SELECT COUNT(*) FROM chapters c WHERE c.story_id = s.id AND c.is_downloaded) DESC,
               (SELECT COUNT(*) FROM chapters c WHERE c.story_id = s.id) DESC,
               s.created_at ASC
             LIMIT 1
             """,
-            (source_id, sid),
+            (source_id, sid, url_pattern),
         ).fetchone()
         return dict(row) if row is not None else None
 
@@ -944,7 +951,22 @@ def _update_story_identity_fields(
         return dict(row)
 
 
+# Headings of bot-check pages that sites serve in place of the story page.
+# Kept narrow: a real novel may be called "Just a Moment", without the trailing dots.
+_BOT_CHECK_TITLE_RE = re.compile(
+    r"checking your (?:connection|browser)|^just a moment\s*(?:\.{3}|…)$|^attention required!?\s*\|\s*cloudflare",
+    re.IGNORECASE,
+)
+
+
+def is_bot_check_title(title: str | None) -> bool:
+    return bool(_BOT_CHECK_TITLE_RE.search((title or "").strip()))
+
+
 def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
+    # The whole page was a bot check, so nothing parsed from it may replace stored data.
+    if is_bot_check_title(story.get("title")):
+        raise ValueError(f"Bot-check page instead of a story: {story.get('source_url')} | {story['title']}")
     source = get_source(source_code)
     touch_catalog_checked_at = story.get("touch_catalog_checked_at", True)
 

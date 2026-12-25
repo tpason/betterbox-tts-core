@@ -154,6 +154,7 @@ def refresh_story_scores(conn) -> dict[str, int]:
         scored AS (
             SELECT
                 s.id AS story_id,
+                COALESCE(s.reading_language, s.language, 'vi') = 'vi' AS opens_in_vietnamese,
                 COALESCE(t.reader_count_total, 0) AS reader_count_total,
                 COALESCE(r.reader_count_30d, 0) AS reader_count_30d,
                 COALESCE(g.guest_count_total, 0) AS guest_count_total,
@@ -178,6 +179,11 @@ def refresh_story_scores(conn) -> dict[str, int]:
             LEFT JOIN quality q ON q.story_id = s.id
             LEFT JOIN ratings rt ON rt.story_id = s.id
             WHERE s.is_active = TRUE
+              AND s.publish_status = 'published'
+              AND EXISTS (
+                SELECT 1 FROM chapters c_has
+                WHERE c_has.story_id = s.id AND c_has.publish_status = 'published'
+              )
         ),
         ranked AS (
             SELECT
@@ -191,7 +197,8 @@ def refresh_story_scores(conn) -> dict[str, int]:
                     ORDER BY reader_score DESC, reader_count_total DESC, guest_count_total DESC, story_id ASC
                 )::int AS reader_rank
             FROM scored
-            WHERE reader_score > 0 OR reader_count_total > 0 OR guest_count_total > 0
+            WHERE (reader_score > 0 OR reader_count_total > 0 OR guest_count_total > 0)
+              AND opens_in_vietnamese
         )
         UPDATE stories s
         SET
@@ -226,12 +233,22 @@ def refresh_story_scores(conn) -> dict[str, int]:
     }
 
 
+READING_LANGUAGE_SQL = ROOT / "story_db" / "migrations" / "041_story_reading_language_refresh.sql"
+
+
+def refresh_reading_language(conn) -> int:
+    """Re-run the classification that migration 041 applied once (one source of truth for the rule)."""
+    return conn.execute(READING_LANGUAGE_SQL.read_text(encoding="utf-8")).rowcount
+
+
 def run_refresh(*, days: int = 30) -> dict[str, Any]:
     to_date = date.today()
     from_date = period_start(days)
     with connect() as conn:
         snapshots = snapshot_source_ranks(conn)
         daily_rows = refresh_daily_stats(conn, from_date=from_date, to_date=to_date)
+        # Before scores: the public ranking only counts stories that open in Vietnamese.
+        language_rows = refresh_reading_language(conn)
         score_stats = refresh_story_scores(conn)
         conn.commit()
     return {
@@ -239,6 +256,7 @@ def run_refresh(*, days: int = 30) -> dict[str, Any]:
         "to_date": to_date.isoformat(),
         "snapshots_inserted": snapshots,
         "daily_rows_upserted": daily_rows,
+        "reading_language_updated": language_rows,
         **score_stats,
     }
 
@@ -254,6 +272,7 @@ def main() -> None:
         f"snapshots={result['snapshots_inserted']}",
         f"ranked={result['ranked_stories']}",
         f"readers={result['stories_with_readers']}",
+        f"reading_language={result['reading_language_updated']}",
     )
 
 

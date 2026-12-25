@@ -1978,7 +1978,7 @@ def upsert_candidates(candidates: Iterable[StoryCandidate]) -> tuple[int, int]:
     for code, source in SOURCES.items():
         repo.upsert_source(code, source["name"], source["base_url"])
 
-    candidate_list = list(candidates)
+    candidate_list = [c for c in candidates if not repo.is_bot_check_title(c.title)]
     count = 0
     new_inserts = 0
     total = len(candidate_list)
