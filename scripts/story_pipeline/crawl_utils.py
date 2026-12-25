@@ -324,17 +324,22 @@ _CHAPTER_GATE_PATTERNS: frozenset[str] = frozenset({
     "chapter locked",
     "this chapter is locked",
     "to read this chapter",
+    "log in to purchase",
+    "log in to subscribe",
     "章节锁定",
 })
 # Lock notices are short. In a full chapter, "earn points", "unlock for" or
 # "dùng linh thạch" is story prose, not a paywall.
 _FULL_CHAPTER_CHARS = 3000
+# A paywalled preview ends with its notice, so every pattern still applies there.
+_GATE_TAIL_CHARS = 200
 
 
 def _matching_patterns(text: str, patterns: tuple[str, ...]) -> tuple[str, ...]:
     if len(text) < _FULL_CHAPTER_CHARS:
         return patterns
-    return tuple(p for p in patterns if p in _CHAPTER_GATE_PATTERNS)
+    tail = text[-_GATE_TAIL_CHARS:].casefold()
+    return tuple(p for p in patterns if p in _CHAPTER_GATE_PATTERNS or p in tail)
 
 
 def looks_blocked(

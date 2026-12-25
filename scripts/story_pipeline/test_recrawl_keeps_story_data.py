@@ -176,3 +176,14 @@ def test_standalone_crawler_does_not_fetch_stored_chapter(rolled_back_db, monkey
     )
     catalog = {"slug": "x", "chapters": [{"number": 1, "url": BASE + "/c1"}]}
     assert module.download_chapters_to_db(None, story, catalog, args)["skipped"] == 1
+
+
+def test_recrawl_request_makes_stored_chapter_fetchable(rolled_back_db):
+    story = repo.upsert_story("docln", FULL)
+    repo.upsert_chapter(
+        story["id"],
+        {"chapter_number": 1, "title": "c", "source_url": BASE + "/c1", "raw_text_content": "bản gốc", "is_downloaded": True},
+    )
+    assert repo.downloaded_chapter_numbers(story["id"]) == {1}
+    repo.request_chapter_recrawl(story["id"], chapter_numbers=[1], touch_story_catalog=False)
+    assert repo.downloaded_chapter_numbers(story["id"]) == set()

@@ -544,11 +544,14 @@ def list_story_chapter_crawl_states(story_id: str) -> dict[int, dict[str, Any]]:
 
 
 def downloaded_chapter_numbers(story_id: str) -> set[int]:
-    """Chapters a crawler must not fetch again unless asked to overwrite."""
+    """Chapters a crawler must not fetch again unless asked to overwrite.
+
+    A recrawl request keeps the raw text but clears is_downloaded, so both are needed.
+    """
     return {
         number
         for number, state in list_story_chapter_crawl_states(story_id).items()
-        if state["has_raw"] or state["is_downloaded"]
+        if state["has_raw"] and state["is_downloaded"]
     }
 
 

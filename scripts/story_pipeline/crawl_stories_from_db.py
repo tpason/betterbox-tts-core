@@ -562,7 +562,8 @@ def _chapter_state_skip(
     state = states.get(number) or {}
     if state.get("is_locked") or chapter.get("is_locked") or chapter.get("need_pay"):
         return "locked"
-    if not overwrite and (state.get("has_raw") or state.get("is_downloaded")):
+    # A recrawl request keeps the raw text but clears is_downloaded.
+    if not overwrite and state.get("has_raw") and state.get("is_downloaded"):
         return "downloaded"
     return None
 

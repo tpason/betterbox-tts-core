@@ -676,7 +676,7 @@ def import_catalog_to_db(
 
         # Resume: keep existing non-empty raw text.
         existing = repo.get_chapter_by_story_number(story["id"], number)
-        if existing and (existing.get("raw_text_content") or "").strip():
+        if existing and existing.get("is_downloaded") and (existing.get("raw_text_content") or "").strip():
             skipped += 1
             if index % 50 == 0 or index == len(chapters):
                 print(
