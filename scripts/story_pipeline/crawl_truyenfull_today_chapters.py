@@ -220,12 +220,16 @@ def parse_catalog(
         ]
         soups = [first_soup]
         for page_url in tail_page_urls:
-            soups.append(
-                BeautifulSoup(
-                    fetch_html(page_url, timeout, retries, retry_sleep, session=session),
-                    "html.parser",
-                )
-            )
+            try:
+                page_html = fetch_html(page_url, timeout, retries, retry_sleep, session=session)
+            except RuntimeError as exc:
+                response = getattr(exc.__cause__, "response", None)
+                # The site can link one page past the real last page.
+                if page_url == page_urls[-1] and response is not None and response.status_code == 404:
+                    print(f"[INFO] truyenfull_today last catalog page does not exist: {page_url}")
+                    break
+                raise
+            soups.append(BeautifulSoup(page_html, "html.parser"))
             time.sleep(retry_sleep)
 
         chapters: list[TruyenFullChapter] = []
