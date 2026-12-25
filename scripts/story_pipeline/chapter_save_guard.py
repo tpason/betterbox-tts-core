@@ -227,6 +227,18 @@ def commit_guarded_chapter_outputs(
 
         logging.getLogger(__name__).info("[SAVE_GATE] golden auto-fix %d surfaces", n_golden)
 
+    # TP D1: deterministic de-dup on the guarded save path (flag-gated, OFF default).
+    # The repolish save path does not otherwise run dedupe; when POLISH_SAFE_DEDUP is on
+    # this strips chunk-boundary repeats (prefix echoes + verbatim sentence repeats).
+    from check_translation_quality import dedupe_polished_repeats, safe_dedup_enabled
+
+    if safe_dedup_enabled():
+        polished_text, n_dedup = dedupe_polished_repeats(polished_text)
+        if n_dedup:
+            import logging
+
+            logging.getLogger(__name__).info("[SAVE_GATE] safe-dedup removed %d repeats", n_dedup)
+
     verify_chapter_save_allowed(polished_text, **verify_kwargs)
     repo.update_chapter_text_outputs(
         chapter_id,

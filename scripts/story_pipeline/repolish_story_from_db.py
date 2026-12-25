@@ -43,6 +43,29 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from story_db.story_pipeline_db import repository as repo
+
+
+def save_repolish_candidate(row: dict[str, Any], polished_content: str, *, genre: str,
+                            source_language: str, dry_run: bool = False) -> bool:
+    """Persist a repolish candidate only through the shared chapter save gate."""
+    if dry_run:
+        return False
+    from chapter_save_guard import commit_guarded_chapter_outputs
+
+    commit_guarded_chapter_outputs(
+        str(row["chapter_id"]),
+        polished_text=polished_content,
+        clear_audio=True,
+        verify_kwargs={
+            "source_text": str(row.get("raw_text_content") or ""),
+            "genre": genre,
+            "story_id": str(row.get("story_id") or ""),
+            "char_map": str(row.get("char_map") or ""),
+            "source_language": source_language,
+            "slug": str(row.get("slug") or ""),
+        },
+    )
+    return True
 from story_db.story_pipeline_db.db import connect
 from genre_prompts import find_char_map_file, resolve_genre_from_context
 from polish_chapter_texts_ollama import polish_file
@@ -409,7 +432,7 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
                     mem = apply_seed_glossary_replacements(mem, "western_fantasy")
                 polished_content = apply_story_memory_replacements(polished_content, mem)
                 polished_content, soft_corr = apply_post_polish_deterministic_fixes(
-                    polished_content, genre=genre, story_id=str(story.get("id") or "")
+                    polished_content, genre=genre, story_id=str(story_id or "")
                 )
                 if soft_corr:
                     log(f"[SOFT_FIX] {soft_corr}")
@@ -427,7 +450,7 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
                     polished_content, vr_warn = rewrite_chapter_text(
                         polished_content,
                         genre=genre or "",
-                        story_id=str(story.get("id") or story_id or ""),
+                        story_id=str(story_id or ""),
                         entities=entities or None,
                         ollama_url=str(args.ollama_url),
                         model=str(args.vi_model),
@@ -451,12 +474,13 @@ def process_row(row: dict[str, Any], args: argparse.Namespace, *, index: int, to
                 "chapter_title": row.get("chapter_title") or "",
             })
 
-        repo.update_chapter_text_outputs(
-            row["chapter_id"],
-            polished_text_path=None,
-            polished_text_content=polished_content,
-            clear_audio=True,
-        )
+        if not save_repolish_candidate(
+            row, polished_content or "", genre=genre,
+            source_language=str(row.get("raw_language") or row.get("story_language") or ""),
+            dry_run=bool(args.dry_run),
+        ):
+            log(f"[DRY RUN] {label} candidate not saved")
+            return True
         elapsed = time.monotonic() - started
         log(f"[DONE] {label} elapsed={elapsed:.1f}s chars={len(polished_content or '')}")
         return True

@@ -421,6 +421,119 @@ def _normalize_paragraph(p: str) -> str:
     return _NORMALIZE_PARA_RE.sub(" ", p.lower()).strip()
 
 
+# ── TP D1: safe de-dup extension (chunk-boundary repeats) ───────────────────
+# The paragraph-level dedup below catches whole-paragraph dups and >=3-paragraph
+# runs, but misses two chunk-boundary signatures observed on repolished chapters:
+#   (1) prefix echo  — a standalone paragraph that is the verbatim prefix of the
+#       adjacent paragraph ("A" then "A + continuation"); the length ratio fails
+#       the near-dup pre-filter so it slips through.
+#   (2) sentence repeat — an exact verbatim sentence repeated a few sentences
+#       later, living inside larger paragraphs (never compared as a unit).
+# Both passes are deterministic and gated behind POLISH_SAFE_DEDUP (OFF default)
+# so historical behavior is byte-identical until a controlled canary enables it.
+
+_SAFE_DEDUP_MIN_PREFIX = 60       # min normalized chars for a prefix-echo drop
+_SAFE_DEDUP_MIN_SENT = 40         # min normalized chars for a sentence-repeat drop
+_SAFE_DEDUP_SENT_WINDOW = 8       # look-back window (sentences) for exact repeats
+_SAFE_DEDUP_SENT_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
+
+
+def safe_dedup_enabled() -> bool:
+    """TP D1 flag. OFF unless POLISH_SAFE_DEDUP is truthy.
+
+    When ON, dedupe_polished_repeats() gains the prefix-echo and sentence-repeat
+    passes described above, and the guarded save path (commit_guarded_chapter_outputs)
+    runs dedupe before persisting. Default OFF -> zero behavior change in production.
+    """
+    return os.environ.get("POLISH_SAFE_DEDUP", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _dedupe_prefix_echoes(paragraphs: list[str]) -> tuple[list[str], int]:
+    """Drop a paragraph that is the verbatim prefix of its neighbour.
+
+    Keeps the superset paragraph (the one that continues the narrative) and drops
+    the standalone echo. The prefix must end on a word boundary so partial-word
+    coincidences are never removed.
+    """
+    out: list[str] = []
+    removed = 0
+    i = 0
+    n = len(paragraphs)
+    while i < n:
+        cur = paragraphs[i]
+        if i + 1 < n:
+            a = _normalize_paragraph(cur)
+            b = _normalize_paragraph(paragraphs[i + 1])
+            if (
+                len(a) >= _SAFE_DEDUP_MIN_PREFIX
+                and a != b
+                and b.startswith(a)
+                and b[len(a):len(a) + 1] in (" ", "")
+            ):
+                removed += 1
+                i += 1  # drop standalone echo, keep superset neighbour
+                continue
+            if (
+                len(b) >= _SAFE_DEDUP_MIN_PREFIX
+                and a != b
+                and a.startswith(b)
+                and a[len(b):len(b) + 1] in (" ", "")
+            ):
+                removed += 1
+                out.append(cur)
+                i += 2  # drop echo-of-cur neighbour
+                continue
+        out.append(cur)
+        i += 1
+    return out, removed
+
+
+def _dedupe_sentence_repeats(
+    text: str, *, window: int = _SAFE_DEDUP_SENT_WINDOW
+) -> tuple[str, int]:
+    """Drop an exact verbatim sentence (>= _SAFE_DEDUP_MIN_SENT norm chars) that
+    repeats within `window` preceding sentences. Paragraph breaks are preserved;
+    the first occurrence is always kept."""
+    paras = re.split(r"\n\s*\n", text or "")
+    flat: list[tuple[int, str]] = []
+    for pi, p in enumerate(paras):
+        for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(p):
+            if s.strip():
+                flat.append((pi, s.strip()))
+    norms = [_normalize_paragraph(s) for _, s in flat]
+    keep: list[tuple[int, str]] = []
+    removed = 0
+    for idx, (pi, s) in enumerate(flat):
+        nrm = norms[idx]
+        if len(nrm) >= _SAFE_DEDUP_MIN_SENT and any(
+            idx - b >= 0 and norms[idx - b] == nrm for b in range(1, window + 1)
+        ):
+            removed += 1
+            continue
+        keep.append((pi, s))
+    if not removed:
+        return text, 0
+    rebuilt: dict[int, list[str]] = {}
+    order: list[int] = []
+    for pi, s in keep:
+        if pi not in rebuilt:
+            rebuilt[pi] = []
+            order.append(pi)
+        rebuilt[pi].append(s)
+    return "\n\n".join(" ".join(rebuilt[pi]) for pi in order).strip(), removed
+
+
+def _apply_safe_dedup_passes(text: str) -> tuple[str, int]:
+    """Run both TP D1 passes. Caller decides whether the flag is on."""
+    paras = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
+    paras, n_prefix = _dedupe_prefix_echoes(paras)
+    text = "\n\n".join(paras).strip()
+    text, n_sent = _dedupe_sentence_repeats(text)
+    return text, n_prefix + n_sent
+
+
 def _has_repeated_content(
     text: str, min_block: int = 60, near_dup_ratio: float = 0.92, window: int = 8
 ) -> bool:
@@ -432,6 +545,11 @@ def _has_repeated_content(
     raw_paras = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
     if _find_repeated_paragraph_runs(raw_paras, min_run=3):
         return True
+    if safe_dedup_enabled():
+        # TP D1: also surface prefix-echo and sentence-level verbatim repeats.
+        _, n_safe = _apply_safe_dedup_passes("\n\n".join(raw_paras))
+        if n_safe:
+            return True
     paragraphs = [
         _normalize_paragraph(p)
         for p in raw_paras
@@ -532,10 +650,14 @@ def dedupe_polished_repeats(
             continue
         kept_norm.append(norm)
         kept.append(paragraph)
+    cleaned = "\n\n".join(kept).strip()
     total = removed_runs + removed
+    if safe_dedup_enabled():
+        cleaned, n_safe = _apply_safe_dedup_passes(cleaned)
+        total += n_safe
     if not total:
         return text, 0
-    return "\n\n".join(kept).strip(), total
+    return cleaned, total
 
 
 # ── Completeness / structure checks (warning-only until calibrated) ─────────
@@ -757,7 +879,20 @@ def check_polished_quality(
         issues.append(f"untranslated_slang:{','.join(slang_found[:8])}")
 
     # Check 7b/7c: soft-voice pack (EN titles + stiff calques + style smells)
-    issues.extend(soft_voice_quality_issues(text, genre=genre))
+    soft_issues = soft_voice_quality_issues(text, genre=genre)
+    # Share the golden terminology flag policy. "hồi phục" is an ordinary
+    # healing/recovery surface in safe mode, so do not make it a chunk-retry
+    # trigger. Keep every other stiff-calque finding intact.
+    try:
+        from golden_term_checklist import safe_terminology_mop_enabled
+        if safe_terminology_mop_enabled():
+            soft_issues = [
+                issue for issue in soft_issues
+                if not (issue.startswith("stiff_calque:") and "hồi phục" in issue.lower())
+            ]
+    except ImportError:
+        pass
+    issues.extend(soft_issues)
 
     # Check 8: completeness vs source (warning-only)
     if source_text:

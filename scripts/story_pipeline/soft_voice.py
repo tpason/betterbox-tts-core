@@ -19,6 +19,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+# Candidate-runner-only hook. None means normal production behavior and zero I/O.
+_GOLDEN_STAGE_OBSERVER = None
+
+
+def set_golden_stage_observer(observer):
+    global _GOLDEN_STAGE_OBSERVER
+    _GOLDEN_STAGE_OBSERVER = observer
+
 _PACK_PATH = Path(__file__).resolve().parents[2] / "story_data" / "seed_glossaries" / "soft_voice_surfaces.json"
 _DOCLN_REF_PATH = (
     Path(__file__).resolve().parents[2]
@@ -863,7 +871,13 @@ def apply_post_polish_deterministic_fixes(
         try:
             from golden_term_checklist import apply_golden_auto_fixes
 
-            out3, n_golden = apply_golden_auto_fixes(out2, profile=prof)
+            golden_input = out2
+            out3, n_golden = apply_golden_auto_fixes(golden_input, profile=prof)
+            if _GOLDEN_STAGE_OBSERVER is not None:
+                from golden_term_checklist import safe_terminology_mop_enabled
+                _GOLDEN_STAGE_OBSERVER(
+                    "soft_voice.post_polish", golden_input, out3, n_golden,
+                    safe_terminology_mop_enabled())
             if n_golden:
                 corr["golden_auto_fixes"] = str(n_golden)
                 out2 = out3

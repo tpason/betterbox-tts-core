@@ -48,6 +48,27 @@ Genre: {genre_note}
 """
 
 
+_HOSTILE_VOICE_RE = re.compile(r"^- Thoại thù địch[^\n]*", re.MULTILINE)
+_CONSERVATIVE_VOICE_LINE = (
+    "- Xưng hô theo QUAN HỆ speaker–addressee đã thiết lập và theo nguồn, KHÔNG theo cảm "
+    "xúc cảnh: mày/tao chỉ khi địch thật/sỉ vả thật; giữ cậu/anh/bạn với người quen, đồng "
+    "đội, thân thiện ngay cả trong cảnh căng; giữ nguyên ngôi kể — narration ngôi 1 \"tôi\" "
+    "không thành \"tao\"; không ép, không cấm/thay đại từ hàng loạt"
+)
+
+
+def _apply_conservative_register(system_prompt: str) -> str:
+    """TP P1-Alpha: when POLISH_CONSERVATIVE_REGISTER is on, replace the scene-emotion
+    hostile line with the relationship/source-anchored rule. No-op otherwise."""
+    try:
+        from genre_prompts import conservative_register_enabled
+    except Exception:  # noqa: BLE001
+        return system_prompt
+    if not conservative_register_enabled():
+        return system_prompt
+    return _HOSTILE_VOICE_RE.sub(_CONSERVATIVE_VOICE_LINE, system_prompt)
+
+
 def voice_rewrite_enabled() -> bool:
     # Opt-in via env / spine|rlp|bulk profiles (do not default-on for all callers).
     # NOVEL_VOICE_REWRITE_MODE=off also disables.
@@ -201,7 +222,9 @@ def _call_rewrite(
     except ImportError:
         with_think = lambda p, _: p  # type: ignore
 
-    system = _SYSTEM_VOICE_REWRITE.format(genre_note=_genre_note(genre))
+    system = _apply_conservative_register(
+        _SYSTEM_VOICE_REWRITE.format(genre_note=_genre_note(genre))
+    )
     user_content = build_rewrite_user_content(
         text,
         source_en=source_en,
