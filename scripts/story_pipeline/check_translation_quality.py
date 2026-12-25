@@ -1332,23 +1332,68 @@ def is_strict_quality_gate(args: argparse.Namespace | None) -> bool:
     return str(getattr(args, "quality_gate", "block") or "block").lower() == "strict"
 
 
-_WESTERN_REGISTER_WORD_FIXES = (
+# 2nd-person address COARSENING. These need speaker/addressee/register binding, which is
+# NOT available at this chapter-wide text mop: ngươi/mi are register-neutral archaic 2nd
+# person, "mày" is coarse/hostile. Applying them unconditionally corrupts narration — the
+# TP P1-Alpha.2 root cause (fix_western_register introduced 23/24 narration "mày" on the
+# regressor). Gated OFF by POLISH_SAFE_REGISTER_MOP (default): preserved below when safe.
+_SEMANTIC_ADDRESS_FIXES = (
     # Order: multi-word first so "các ngươi" does not become stiff "các mày".
     (re.compile(r"\bcác\s+ngươi\b", re.IGNORECASE), "chúng mày"),
     (re.compile(r"\bngươi\b", re.IGNORECASE), "mày"),
     (re.compile(r"\bmi\b", re.IGNORECASE), "mày"),
+)
+# Archaic 1st-person self-reference → neutral "ta". NOTE (GPT review, TP P1-Alpha.2): this is a
+# SEMANTIC register transformation, not purely lexical — bổn tọa/lão tử carry status/age/arrogance
+# nuance that "ta" erases. Kept applied in both modes for now (no refactor this milestone);
+# flagged in the semantic-mutation backlog for future binding-aware handling.
+_LEXICAL_SELF_FIXES = (
     (re.compile(r"\bbổn tọa\b", re.IGNORECASE), "ta"),
     (re.compile(r"\blão tử\b", re.IGNORECASE), "ta"),
 )
+# Back-compat: full ordered table (semantic address first, as the historical mop applied).
+_WESTERN_REGISTER_WORD_FIXES = _SEMANTIC_ADDRESS_FIXES + _LEXICAL_SELF_FIXES
 _DIALOGUE_BAN_RE = re.compile(r'"([^"\n]{0,400})"')
 
 
 def fix_western_register_in_text(text: str) -> tuple[str, int]:
-    """Deterministic western_fantasy register cleanup before quality gate."""
+    """Deterministic register cleanup before quality gate.
+
+    Default (POLISH_SAFE_REGISTER_MOP off): historical behavior — coarsens archaic 2nd-person
+    ngươi/mi → mày and các ngươi → chúng mày, normalizes archaic self-reference, softens
+    'bạn' → 'cậu' inside quotes.
+
+    TP P1-Alpha.2 safe mode (flag on): the 2nd-person COARSENING is skipped because the mop
+    has no speaker/addressee/register binding here and corrupts narration; the archaic forms
+    are PRESERVED and the count logged UNKNOWN. Lexical self-reference and in-quote softening
+    are unchanged. OFF by default → identical output to the historical mop.
+    """
     if not text:
         return text, 0
+    try:
+        from genre_prompts import safe_register_mop_enabled
+
+        safe = safe_register_mop_enabled()
+    except Exception:  # noqa: BLE001
+        safe = False
+
     total = 0
-    for pat, repl in _WESTERN_REGISTER_WORD_FIXES:
+    if safe:
+        preserved = sum(len(pat.findall(text)) for pat, _ in _SEMANTIC_ADDRESS_FIXES)
+        if preserved:
+            import logging
+
+            logging.getLogger(__name__).info(
+                "[REGISTER_MOP] safe mode: preserved %d unbound 2nd-person address form(s) "
+                "(ngươi/mi/các ngươi) as UNKNOWN — not coarsened to mày",
+                preserved,
+            )
+    else:
+        for pat, repl in _SEMANTIC_ADDRESS_FIXES:
+            text, n = pat.subn(repl, text)
+            total += n
+
+    for pat, repl in _LEXICAL_SELF_FIXES:
         text, n = pat.subn(repl, text)
         total += n
 
