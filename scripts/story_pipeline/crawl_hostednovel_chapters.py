@@ -322,10 +322,16 @@ def download_chapters_to_db(session: requests.Session, story: dict[str, Any], ca
         chapters = chapters[: args.max_chapters]
     persist_files = bool(args.write_files) and not args.no_write_files
 
+    from story_db.story_pipeline_db import repository as repo
+
+    stored = repo.downloaded_chapter_numbers(story["id"])
     saved = skipped = failed = jobs = 0
     for chapter in chapters:
         number = int(chapter.get("number") or 0)
         if not number:
+            skipped += 1
+            continue
+        if number in stored and not args.overwrite:
             skipped += 1
             continue
         title = chapter.get("title") or f"Chapter {number}"

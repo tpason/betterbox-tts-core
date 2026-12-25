@@ -543,6 +543,15 @@ def list_story_chapter_crawl_states(story_id: str) -> dict[int, dict[str, Any]]:
         }
 
 
+def downloaded_chapter_numbers(story_id: str) -> set[int]:
+    """Chapters a crawler must not fetch again unless asked to overwrite."""
+    return {
+        number
+        for number, state in list_story_chapter_crawl_states(story_id).items()
+        if state["has_raw"] or state["is_downloaded"]
+    }
+
+
 def list_story_chapter_urls(story_id: str) -> dict[int, str]:
     with connect() as conn:
         rows = conn.execute(

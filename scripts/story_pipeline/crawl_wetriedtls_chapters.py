@@ -215,6 +215,7 @@ def upsert_catalog_to_db(metadata: dict[str, Any]) -> dict[str, Any]:
     return repo.upsert_story(
         "wetriedtls",
         {
+            "id": metadata.get("db_story_id"),
             "source_story_id": metadata["source_story_id"],
             "title": metadata["title"],
             "original_title": metadata["title"],
@@ -291,7 +292,11 @@ def crawl_chapters(story: dict[str, Any], metadata: dict[str, Any], args: argpar
     if args.max_chapters:
         chapter_range = range(chapter_range.start, min(chapter_range.stop, chapter_range.start + args.max_chapters))
 
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for number in chapter_range:
+        if number in stored and not args.overwrite:
+            skipped += 1
+            continue
         url = f"{BASE_URL}/series/{slug}/chapter-{number}"
 
         try:
@@ -362,6 +367,7 @@ def main() -> None:
     parser.add_argument("--download-text", action="store_true")
     parser.add_argument("--no-write-files", action="store_true", help="Lưu text vào DB, không ghi file ra disk.")
     parser.add_argument("--raw-en-output-root", default="story_data/raw_en")
+    parser.add_argument("--story-id", default="", help="Existing DB story UUID to update.")
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--stop-on-error", action="store_true")
     parser.add_argument("--enqueue-polish", action="store_true")
@@ -379,6 +385,7 @@ def main() -> None:
     print(f"[FETCH] series page: {series_url}", flush=True)
     series_html = fetch_html(series_url, timeout=args.timeout, retries=args.retries, retry_sleep=args.retry_sleep, session=session)
     metadata = extract_story_metadata(series_html, series_slug)
+    metadata["db_story_id"] = args.story_id or None
     if args.default_author and not metadata.get("author"):
         metadata["author"] = args.default_author
     print(f"[META] title={metadata['title']!r} author={metadata.get('author')!r} max_chapter={metadata['max_chapter']}", flush=True)

@@ -703,8 +703,11 @@ def crawl_hako_story(story_row: dict[str, Any], args: argparse.Namespace) -> Non
     chapters = catalog.get("chapters") or []
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
+        if number in stored and not args.overwrite:
+            continue
         raw_path = chapter_path(Path(args.text_output_root), slug, number)
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
@@ -792,7 +795,10 @@ def crawl_wattpad_story(story_row: dict[str, Any], args: argparse.Namespace) -> 
 
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for index, chapter in enumerate(chapters, start=1):
+        if index in stored and not args.overwrite:
+            continue
         raw_path = chapter_path(Path(args.text_output_root), slug, index)
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
@@ -1506,9 +1512,12 @@ def crawl_qidian_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     chapters = catalog.get("chapters") or []
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for chapter in chapters:
         number = int(chapter.get("position") or 0)
         if not number:
+            continue
+        if number in stored and not args.overwrite:
             continue
         raw_path = chapter_path(Path(args.raw_zh_output_root), slug, number)
         if chapter.get("is_vip") and not args.include_qidian_vip_marked:
@@ -1614,9 +1623,12 @@ def crawl_fanqie_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
         cookie_file=getattr(args, "fanqie_cookie_file", "") or "",
         cookie_header=getattr(args, "fanqie_cookie_header", "") or "",
     )
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for chapter in chapters:
         number = int(chapter.get("number") or chapter.get("position") or 0)
         if not number:
+            continue
+        if number in stored and not args.overwrite:
             continue
         raw_path = chapter_path(Path(args.raw_zh_output_root), slug, number)
         is_locked = bool(chapter.get("is_locked") or chapter.get("need_pay"))
@@ -2132,7 +2144,7 @@ def crawl_skydemonorder_story(story_row: dict[str, Any], args: argparse.Namespac
         args.raw_en_output_root,
         "--polished-output-root",
         args.polished_output_root,
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
         "--vi-model",
         args.vi_model,
         "--translate-model",
@@ -2263,7 +2275,7 @@ def crawl_novelfire_story(story_row: dict[str, Any], args: argparse.Namespace) -
         "--polish-max-attempts", str(args.polish_max_attempts),
         "--post-translate", args.post_translate,
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2281,6 +2293,7 @@ def crawl_jadescrolls_story(story_row: dict[str, Any], args: argparse.Namespace)
         sys.executable,
         str(ROOT / "scripts/story_pipeline/crawl_jadescrolls_chapters.py"),
         "--story-url", story_row["source_url"],
+        "--story-id", str(story_row["id"]),
         "--timeout", str(args.timeout),
         "--retries", str(args.retries),
         "--retry-sleep", str(args.retry_sleep),
@@ -2297,7 +2310,7 @@ def crawl_jadescrolls_story(story_row: dict[str, Any], args: argparse.Namespace)
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2329,7 +2342,7 @@ def crawl_scribblehub_story(story_row: dict[str, Any], args: argparse.Namespace)
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2363,6 +2376,8 @@ def crawl_wetriedtls_story(story_row: dict[str, Any], args: argparse.Namespace) 
         str(ROOT / "scripts/story_pipeline/crawl_wetriedtls_chapters.py"),
         "--series-slug",
         series_slug,
+        "--story-id",
+        str(story_row["id"]),
         "--timeout",
         str(args.timeout),
         "--retries",
@@ -2421,7 +2436,7 @@ def crawl_hostednovel_story(story_row: dict[str, Any], args: argparse.Namespace)
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2453,7 +2468,7 @@ def crawl_fenrirealm_story(story_row: dict[str, Any], args: argparse.Namespace) 
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
         "--no-catalog-file",
     ]
     if args.max_chapters:
@@ -2487,7 +2502,7 @@ def crawl_novelight_story(story_row: dict[str, Any], args: argparse.Namespace) -
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])

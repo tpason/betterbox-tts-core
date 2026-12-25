@@ -332,6 +332,7 @@ def upsert_catalog_to_db(catalog: dict[str, Any]) -> dict[str, Any]:
     return repo.upsert_story(
         SOURCE_CODE,
         {
+            "id": catalog.get("db_story_id"),
             "source_story_id": catalog.get("source_story_id") or catalog.get("slug"),
             "title": catalog.get("title") or catalog.get("slug") or "JadeScrolls Story",
             "original_title": catalog.get("original_title") or catalog.get("title"),
@@ -401,10 +402,16 @@ def download_chapters_to_db(story: dict[str, Any], catalog: dict[str, Any], args
         chapters = chapters[: args.max_chapters]
     persist_files = should_write_files(args)
 
+    from story_db.story_pipeline_db import repository as repo
+
+    stored = repo.downloaded_chapter_numbers(story["id"])
     saved = skipped = failed = jobs = locked = 0
     for chapter in chapters:
         number = int(chapter.get("number") or 0)
         if not number:
+            skipped += 1
+            continue
+        if number in stored and not args.overwrite:
             skipped += 1
             continue
         title = chapter.get("title") or f"Chapter {number}"
@@ -504,6 +511,7 @@ def main() -> None:
     parser.add_argument("--upsert-db", action="store_true")
     parser.add_argument("--upsert-chapters", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--download-text", action="store_true")
+    parser.add_argument("--story-id", default="", help="Existing DB story UUID to update.")
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument(
         "--write-files",
@@ -523,6 +531,7 @@ def main() -> None:
     args = parser.parse_args()
 
     catalog = parse_catalog(args.story_url, args)
+    catalog["db_story_id"] = args.story_id or None
     slug = safe_slug(catalog.get("slug") or catalog.get("title") or "jadescrolls-story")
     catalog_path = Path(args.output_root) / slug / "chapters.json"
     catalog_path.parent.mkdir(parents=True, exist_ok=True)

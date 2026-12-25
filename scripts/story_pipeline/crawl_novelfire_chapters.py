@@ -451,7 +451,11 @@ def run_crawl(args: argparse.Namespace) -> None:
 
         # Step 4: Download chapter text
         imported = skipped = failed = 0
+        stored = repo.downloaded_chapter_numbers(story["id"]) if story else set()
         for ch in chapters:
+            if ch.number in stored and not args.overwrite:
+                skipped += 1
+                continue
             raw_path = chapter_path(output_dir, slug, ch.number)
             if raw_path.exists() and raw_path.stat().st_size > 0 and not args.overwrite:
                 skipped += 1

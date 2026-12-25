@@ -156,3 +156,23 @@ def test_recrawl_keeps_local_details_once_story_has_chapters(rolled_back_db):
     same = ("title", "author", "description", "cover_image_url", "category", "primary_category_id")
     assert {k: after[k] for k in same} == {k: before[k] for k in same}
     assert (after["status"], after["total_chapters"]) == ("Hoàn thành", 9)
+
+
+@pytest.mark.parametrize("source", ["scribblehub", "hostednovel"])
+def test_standalone_crawler_does_not_fetch_stored_chapter(rolled_back_db, monkeypatch, source):
+    import importlib
+    from types import SimpleNamespace
+
+    module = importlib.import_module(f"scripts.story_pipeline.crawl_{source}_chapters")
+    story = repo.upsert_story("docln", FULL)
+    repo.upsert_chapter(
+        story["id"],
+        {"chapter_number": 1, "title": "c", "source_url": BASE + "/c1", "raw_text_content": "bản gốc", "is_downloaded": True},
+    )
+    monkeypatch.setattr(module, "fetch_chapter_text", lambda *a, **k: pytest.fail("fetched a stored chapter"))
+    args = SimpleNamespace(
+        from_chapter=0, to_chapter=0, max_chapters=0, write_files=False, no_write_files=True, overwrite=False,
+        min_text_chars=1, chapter_delay=0, enqueue_polish=False, stop_on_error=True, raw_en_output_root="x",
+    )
+    catalog = {"slug": "x", "chapters": [{"number": 1, "url": BASE + "/c1"}]}
+    assert module.download_chapters_to_db(None, story, catalog, args)["skipped"] == 1
