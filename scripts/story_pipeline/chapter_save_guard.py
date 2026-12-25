@@ -239,6 +239,17 @@ def commit_guarded_chapter_outputs(
 
             logging.getLogger(__name__).info("[SAVE_GATE] safe-dedup removed %d repeats", n_dedup)
 
+    # TP D2: first-person pronoun pin (flag-gated, OFF default). No-op for non-first-person
+    # chapters (story gate) and for text with no minority drift.
+    from check_translation_quality import pin_first_person_pronoun, safe_pronoun_pin_enabled
+
+    if safe_pronoun_pin_enabled():
+        polished_text, n_pin = pin_first_person_pronoun(polished_text)
+        if n_pin:
+            import logging
+
+            logging.getLogger(__name__).info("[SAVE_GATE] pronoun-pin normalized %d forms", n_pin)
+
     verify_chapter_save_allowed(polished_text, **verify_kwargs)
     repo.update_chapter_text_outputs(
         chapter_id,

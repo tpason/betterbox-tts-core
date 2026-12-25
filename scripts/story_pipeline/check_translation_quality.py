@@ -534,6 +534,137 @@ def _apply_safe_dedup_passes(text: str) -> tuple[str, int]:
     return text, n_prefix + n_sent
 
 
+# ── TP D2: first-person pronoun pin (narration tôi/ta consistency) ──────────
+# A first-person narrator drifts between "tôi" and "ta" across chapters (17/33 on
+# the Regressor audit). This normalizes the minority first-person form to the story's
+# dominant one, but ONLY in narration and ONLY for genuinely first-person chapters.
+# "ta" is ambiguous, so every one of these guards is load-bearing:
+#   - quotes/brackets masked (dialogue + system/entity messages excluded)
+#   - 3rd-person suffix + plural heads excluded (anh/cô/ông ta, chúng/người ta)
+#   - any paragraph that addresses a 2nd person (mày/ngươi/mi) is skipped wholesale
+#     (it is almost certainly someone speaking; their "ta" is an in-character voice)
+#   - a 1st-person-story gate: fire only when narration first-person is frequent, so
+#     3rd-person stories (no narrator "tôi"/"ta") are never touched.
+# Gated behind POLISH_SAFE_PRONOUN_PIN (OFF default) -> byte-identical legacy behavior.
+
+_PRONOUN_PIN_BLOCK = frozenset({
+    "chúng", "người", "các", "bọn", "tụi",          # plural / idiom heads
+    "anh", "chị", "cô", "ông", "bà", "hắn", "gã",    # 3rd-person suffix heads
+    "lão", "y", "nó", "mụ", "thằng", "con", "đứa", "ngài", "cậu", "ẻm",
+})
+_PRONOUN_QUOTE_SPAN_RE = re.compile(r'“[^”]*”|"[^"]*"|«[^»]*»|‘[^’]*’|\[[^\]]*\]|【[^】]*】')
+_PRONOUN_WORD_BEFORE_RE = re.compile(r"([A-Za-zÀ-ỹĐđ]+)\s*$")
+_PRONOUN_SECOND_PERSON_RE = re.compile(
+    r"\b(mày|ngươi|mi|bay|các ngươi|các người|bọn mày|chúng mày|bọn ngươi|nhà ngươi)\b",
+    re.IGNORECASE,
+)
+_TA_WORD_RE = re.compile(r"\bta\b", re.IGNORECASE)
+_TOI_WORD_RE = re.compile(r"\btôi\b", re.IGNORECASE)
+
+
+def safe_pronoun_pin_enabled() -> bool:
+    """TP D2 flag. OFF unless POLISH_SAFE_PRONOUN_PIN is truthy. Default OFF -> no change."""
+    return os.environ.get("POLISH_SAFE_PRONOUN_PIN", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _pronoun_mask_quotes(seg: str) -> list[tuple[str, bool]]:
+    """Split a line into (text, is_narration) spans; quoted/bracketed spans are not narration."""
+    out: list[tuple[str, bool]] = []
+    last = 0
+    for m in _PRONOUN_QUOTE_SPAN_RE.finditer(seg):
+        if m.start() > last:
+            out.append((seg[last:m.start()], True))
+        out.append((m.group(0), False))
+        last = m.end()
+    if last < len(seg):
+        out.append((seg[last:], True))
+    return out
+
+
+def _pronoun_para_skipped(para: str) -> bool:
+    """True for em-dash dialogue lines or any line that addresses a 2nd person."""
+    head = para.lstrip()[:1]
+    if head in ("—", "–", "-"):
+        return True
+    return bool(_PRONOUN_SECOND_PERSON_RE.search(para))
+
+
+def _count_narration_first_person(text: str) -> tuple[int, int]:
+    """Count guarded narration 'tôi' and first-person 'ta' (excludes 3rd-person/plural)."""
+    toi = ta = 0
+    for para in re.split(r"\n", text or ""):
+        if _pronoun_para_skipped(para):
+            continue
+        for seg, is_narr in _pronoun_mask_quotes(para):
+            if not is_narr:
+                continue
+            toi += len(_TOI_WORD_RE.findall(seg))
+            for m in _TA_WORD_RE.finditer(seg):
+                wm = _PRONOUN_WORD_BEFORE_RE.search(seg[:m.start()])
+                if (wm.group(1).lower() if wm else "") not in _PRONOUN_PIN_BLOCK:
+                    ta += 1
+    return toi, ta
+
+
+def _pronoun_story_gate(text: str, toi: int, ta: int) -> bool:
+    """Fire only for genuinely first-person chapters (enough narration first-person)."""
+    total = toi + ta
+    return total >= max(20, len(text or "") // 800)
+
+
+def pin_first_person_pronoun(text: str) -> tuple[str, int]:
+    """Normalize the minority first-person pronoun to the dominant one, in narration only.
+
+    No-op (returns text unchanged, 0) when the 1st-person-story gate fails. Deterministic.
+    """
+    if not text:
+        return text, 0
+    toi, ta = _count_narration_first_person(text)
+    if not _pronoun_story_gate(text, toi, ta):
+        return text, 0
+    pin = "tôi" if toi >= ta else "ta"
+    src_re = _TA_WORD_RE if pin == "tôi" else _TOI_WORD_RE
+    changes = 0
+
+    def repl(m: "re.Match[str]") -> str:
+        nonlocal changes
+        seg = m.string
+        if pin == "tôi":
+            wm = _PRONOUN_WORD_BEFORE_RE.search(seg[:m.start()])
+            if (wm.group(1).lower() if wm else "") in _PRONOUN_PIN_BLOCK:
+                return m.group(0)
+        changes += 1
+        word = m.group(0)
+        if pin == "tôi":
+            return "Tôi" if word[0].isupper() else "tôi"
+        return "Ta" if word[0].isupper() else "ta"
+
+    new_paras: list[str] = []
+    for para in re.split(r"\n", text):
+        if _pronoun_para_skipped(para):
+            new_paras.append(para)
+            continue
+        pieces = [
+            (src_re.sub(repl, seg) if is_narr else seg)
+            for seg, is_narr in _pronoun_mask_quotes(para)
+        ]
+        new_paras.append("".join(pieces))
+    if not changes:
+        return text, 0
+    return "\n".join(new_paras), changes
+
+
+def _has_pronoun_drift(text: str, *, min_total: int = 20, min_minority: float = 0.30) -> bool:
+    """Detector: a first-person chapter whose narration mixes tôi/ta (minority >= 30%)."""
+    toi, ta = _count_narration_first_person(text)
+    total = toi + ta
+    if total < min_total or not _pronoun_story_gate(text, toi, ta):
+        return False
+    return (min(toi, ta) / total) >= min_minority
+
+
 def _has_repeated_content(
     text: str, min_block: int = 60, near_dup_ratio: float = 0.92, window: int = 8
 ) -> bool:
