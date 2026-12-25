@@ -626,7 +626,7 @@ def _align_numbers_with_db(
     DocLN and Royal Road number chapters by position in the table of contents, so one
     chapter added or removed in the middle shifts all later ones. Stored chapters keep
     their number, new ones continue after the last stored chapter or fill an exact gap.
-    A new chapter that has no free number between its neighbours is left out.
+    Other new chapters in the middle are left out, because their number is a guess.
     """
     if not stored_urls:
         return chapters
@@ -639,18 +639,21 @@ def _align_numbers_with_db(
     next_free = max(stored_urls) + 1
     aligned: list[dict[str, Any]] = []
     left_out = 0
-    previous = 0
     for index, (chapter, number) in enumerate(zip(chapters, known)):
         if number is None and index > last_known:
             number = next_free
             next_free += 1
         elif number is None:
-            following = next(n for n in known[index + 1 :] if n is not None)
-            number = previous + 1
-            if number in stored_urls or number >= following:
+            start = index
+            while start and known[start - 1] is None:
+                start -= 1
+            end = next(i for i in range(index, len(known)) if known[i] is not None)
+            before = known[start - 1] if start else 0
+            number = before + 1 + index - start
+            # Only an exact fit tells which chapter belongs to which missing number.
+            if known[end] - before - 1 != end - start or number in stored_urls:
                 left_out += 1
                 continue
-        previous = number
         aligned.append({**chapter, "number": number})
     if left_out:
         print(f"[ALIGN] {label}: {left_out} chapter(s) inserted mid-story, not saved", flush=True)

@@ -40,6 +40,13 @@ def test_align_insert_in_middle_fills_only_a_real_gap():
     assert _numbers(_align_numbers_with_db(_chapters(1, 2, 3), stored, "t")) == {"1": 1, "2": 2, "3": 3}
 
 
+def test_align_leaves_ambiguous_gap_open():
+    stored = {1: f"{BASE}/c1", 3: f"{BASE}/c3"}
+    assert _numbers(_align_numbers_with_db(_chapters(1, 9, 2, 3), stored, "t")) == {"1": 1, "3": 3}
+    stored = {1: f"{BASE}/c1", 4: f"{BASE}/c4"}
+    assert _numbers(_align_numbers_with_db(_chapters(1, 2, 3, 4), stored, "t")) == {"1": 1, "2": 2, "3": 3, "4": 4}
+
+
 def test_align_unrelated_catalog_saves_nothing():
     assert _align_numbers_with_db(_chapters(8, 9), _stored(1, 2), "t") == []
 
@@ -127,7 +134,7 @@ def test_fanmtl_discovery_url_matches_crawler_identity():
 def test_empty_slash_twin_is_recognised_and_rank_goes_to_filled_row(rolled_back_db):
     empty = repo.upsert_story("docln", {**FULL, "source_url": FULL["source_url"] + "/", "skip_dedup": True})
     filled = repo.upsert_story("docln", {**FULL, "skip_dedup": True})
-    assert repo.find_filled_url_twin(empty) is None
+    assert (repo.find_filled_url_twin(empty) is None) != (repo.find_filled_url_twin(filled) is None)
     repo.upsert_chapter(filled["id"], {"chapter_number": 1, "title": "c", "source_url": BASE + "/c1"})
     assert str(repo.find_filled_url_twin(empty)["id"]) == str(filled["id"])
     assert repo.find_filled_url_twin(filled) is None

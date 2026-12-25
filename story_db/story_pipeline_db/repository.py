@@ -552,7 +552,10 @@ def list_story_chapter_urls(story_id: str) -> dict[int, str]:
 
 
 def find_filled_url_twin(story: dict[str, Any]) -> dict[str, Any] | None:
-    """Row for the same page (URL differs only by a trailing slash) that holds chapters while this one is empty."""
+    """Row for the same page (URL differs only by a trailing slash) to crawl instead of this empty one.
+
+    If both are empty, the lower id wins so that only one of them gets the chapters.
+    """
     with connect() as conn:
         row = conn.execute(
             """
@@ -561,7 +564,7 @@ def find_filled_url_twin(story: dict[str, Any]) -> dict[str, Any] | None:
             WHERE o.source_id = %(source_id)s
               AND o.source_url IN (rtrim(%(url)s, '/'), rtrim(%(url)s, '/') || '/')
               AND o.id <> %(id)s
-              AND EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = o.id)
+              AND (EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = o.id) OR (o.is_active AND o.id < %(id)s))
               AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = %(id)s)
             LIMIT 1
             """,
