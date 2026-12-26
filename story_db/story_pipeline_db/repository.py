@@ -1202,7 +1202,7 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                 "display_title": story.get("display_title"),
                 "author": story.get("author"),
                 "category": story.get("category"),
-                "status": story.get("status"),
+                "status": story.get("status") or None,
                 "language": lang,
                 "source_url": story["source_url"],
                 "catalog_url": story.get("catalog_url"),

@@ -187,3 +187,8 @@ def test_recrawl_request_makes_stored_chapter_fetchable(rolled_back_db):
     assert repo.downloaded_chapter_numbers(story["id"]) == {1}
     repo.request_chapter_recrawl(story["id"], chapter_numbers=[1], touch_story_catalog=False)
     assert repo.downloaded_chapter_numbers(story["id"]) == set()
+
+
+def test_empty_status_from_source_keeps_stored_status(rolled_back_db):
+    repo.upsert_story("docln", {**FULL, "status": "Ongoing"})
+    assert repo.upsert_story("docln", {**FULL, "status": ""})["status"] == "Ongoing"
