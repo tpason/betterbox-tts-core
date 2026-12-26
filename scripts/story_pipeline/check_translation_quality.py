@@ -534,6 +534,76 @@ def _apply_safe_dedup_passes(text: str) -> tuple[str, int]:
     return text, n_prefix + n_sent
 
 
+# ── TP D3: chunk-seam echo trim (ROOT-CAUSE of chunk-boundary duplication) ──
+# translate/polish process a chapter chunk-by-chunk, feeding the tail of the
+# previous chunk's output (_tail_context, <=1200 chars) into the next chunk's
+# prompt as "preceding context" for continuity. The model is told not to
+# re-translate it, but sometimes re-emits that context verbatim at the START of
+# its output, so the joined chapter contains the seam sentences twice. TP D1
+# de-dup is the post-hoc CURE; this is the PREVENTION: before a chunk's output
+# is appended, strip any LEADING sentences that verbatim-echo the carried
+# preceding context. Only the leading seam is touched (never interior content),
+# only exact normalized sentence matches >= _SAFE_DEDUP_MIN_SENT, and never the
+# whole output. Gated behind POLISH_SAFE_SEAM_TRIM (OFF default).
+
+def safe_seam_trim_enabled() -> bool:
+    """TP D3 flag. OFF unless POLISH_SAFE_SEAM_TRIM is truthy."""
+    return os.environ.get("POLISH_SAFE_SEAM_TRIM", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def strip_echoed_preceding(output: str, preceding: str) -> tuple[str, int]:
+    """Trim leading sentences of `output` that verbatim-echo `preceding`.
+
+    Returns (trimmed_output, n_sentences_dropped). Caller decides whether the
+    flag is on. Safe by construction:
+      - only a contiguous run of leading sentences is removed (the seam);
+      - each removed sentence must normalize-equal a sentence in `preceding`
+        and be >= _SAFE_DEDUP_MIN_SENT normalized chars (short echoes ignored);
+      - never removes the entire output (if every sentence matches, no-op).
+    """
+    if not output or not output.strip() or not preceding or not preceding.strip():
+        return output, 0
+    prec_sents = {
+        n
+        for n in (
+            _normalize_paragraph(s)
+            for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(preceding)
+            if s.strip()
+        )
+        if len(n) >= _SAFE_DEDUP_MIN_SENT
+    }
+    if not prec_sents:
+        return output, 0
+    para_list = re.split(r"\n\s*\n", output)
+    flat: list[tuple[int, str]] = []
+    for pi, p in enumerate(para_list):
+        for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(p):
+            if s.strip():
+                flat.append((pi, s.strip()))
+    if not flat:
+        return output, 0
+    drop = 0
+    for _pi, s in flat:
+        nrm = _normalize_paragraph(s)
+        if len(nrm) >= _SAFE_DEDUP_MIN_SENT and nrm in prec_sents:
+            drop += 1
+        else:
+            break
+    if drop == 0 or drop >= len(flat):
+        return output, 0  # nothing to trim, or would remove the whole output
+    kept = flat[drop:]
+    rebuilt: dict[int, list[str]] = {}
+    order: list[int] = []
+    for pi, s in kept:
+        if pi not in rebuilt:
+            rebuilt[pi] = []
+            order.append(pi)
+        rebuilt[pi].append(s)
+    return "\n\n".join(" ".join(rebuilt[pi]) for pi in order).strip(), drop
+
+
 # ── TP D2: first-person pronoun pin (narration tôi/ta consistency) ──────────
 # A first-person narrator drifts between "tôi" and "ta" across chapters (17/33 on
 # the Regressor audit). This normalizes the minority first-person form to the story's

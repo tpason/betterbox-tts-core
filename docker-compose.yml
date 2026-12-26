@@ -550,6 +550,7 @@ services:
       POLISH_SAFE_TERMINOLOGY_MOP: ${POLISH_SAFE_TERMINOLOGY_MOP:-}
       POLISH_SAFE_DEDUP: ${POLISH_SAFE_DEDUP:-}
       POLISH_SAFE_PRONOUN_PIN: ${POLISH_SAFE_PRONOUN_PIN:-}
+      POLISH_SAFE_SEAM_TRIM: ${POLISH_SAFE_SEAM_TRIM:-}
     extra_hosts: *host-gateway
     volumes:
       - .:/app
