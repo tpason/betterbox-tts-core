@@ -2623,7 +2623,9 @@ def classify_crawl_failure(error: str | None) -> str:
         "resolves to search",
         "not a story page",
     )
-    if any(marker in text for marker in permanent_markers):
+    # A missing catalog page or chapter says nothing about the story itself.
+    about_story = not re.search(r"https?://\S+/(?:trang|chuong|chapter)[-/]\d", text)
+    if about_story and any(marker in text for marker in permanent_markers):
         return "permanent"
     transient_markers = (
         "502",
