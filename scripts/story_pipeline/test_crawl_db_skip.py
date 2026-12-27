@@ -118,7 +118,7 @@ def test_chapter_fetch_eligible_respects_states():
     )
 
 
-def test_truyenfull_catalog_tolerates_only_a_missing_last_page(monkeypatch):
+def test_truyenfull_catalog_tolerates_only_missing_pages_at_the_end(monkeypatch):
     import pytest
     import requests
 
@@ -128,15 +128,17 @@ def test_truyenfull_catalog_tolerates_only_a_missing_last_page(monkeypatch):
     pages = "".join(f'<a href="{base}trang-{n}/">{n}</a>' for n in (2, 3))
 
     def fake_fetch(url, *args, missing, **kwargs):
-        if url.endswith(f"trang-{missing}/"):
+        if url.endswith(tuple(f"trang-{n}/" for n in missing)):
             response = requests.Response()
             response.status_code = 404
             raise RuntimeError("404") from requests.HTTPError(response=response)
         number = url.rstrip("/")[-1].replace("x", "1")
         return f'<h1>X</h1>{pages}<ul class="list-chapter"><a href="{base}chuong-{number}/">Chương {number}</a></ul>'
 
-    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=3, **k))
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(3,), **k))
     assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1, 2]
-    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=2, **k))
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2,), **k))
     with pytest.raises(RuntimeError):
         tf.parse_catalog(base, retry_sleep=0)
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2, 3), **k))
+    assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1]

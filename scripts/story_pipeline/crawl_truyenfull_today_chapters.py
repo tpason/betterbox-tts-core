@@ -161,6 +161,19 @@ def _catalog_page_number(story_url: str, page_url: str) -> int:
     return int(match.group(1)) if match else 1
 
 
+def _is_not_found(exc: RuntimeError) -> bool:
+    response = getattr(exc.__cause__, "response", None)
+    return response is not None and response.status_code == 404
+
+
+def _page_is_missing(url: str, timeout: int, session: Session) -> bool:
+    try:
+        fetch_html(url, timeout, 1, 0, session=session)
+    except RuntimeError as exc:
+        return _is_not_found(exc)
+    return False
+
+
 def parse_catalog(
     story_url: str,
     timeout: int = 30,
@@ -223,10 +236,12 @@ def parse_catalog(
             try:
                 page_html = fetch_html(page_url, timeout, retries, retry_sleep, session=session)
             except RuntimeError as exc:
-                response = getattr(exc.__cause__, "response", None)
-                # The site can link one page past the real last page.
-                if page_url == page_urls[-1] and response is not None and response.status_code == 404:
-                    print(f"[INFO] truyenfull_today last catalog page does not exist: {page_url}")
+                # The site can link several pages past the real last one. A missing page
+                # is the end only if the last linked page is missing too.
+                if _is_not_found(exc) and (
+                    page_url == page_urls[-1] or _page_is_missing(page_urls[-1], timeout, session)
+                ):
+                    print(f"[INFO] truyenfull_today catalog ends before: {page_url}")
                     break
                 raise
             soups.append(BeautifulSoup(page_html, "html.parser"))
