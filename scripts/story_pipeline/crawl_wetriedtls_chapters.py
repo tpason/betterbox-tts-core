@@ -27,7 +27,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import requests
 from bs4 import BeautifulSoup
@@ -282,6 +282,35 @@ def enqueue_polish_job(*, story: dict[str, Any], db_chapter: dict[str, Any], slu
     )
 
 
+def chapter_exists(series_slug: str, number: int, session: Session, retries: int, retry_sleep: float) -> bool:
+    """False only for a confirmed missing chapter; anything else unreadable raises."""
+    url = f"{BASE_URL}/series/{series_slug}/chapter-{number}"
+    try:
+        html = fetch_html(url, timeout=15, retries=retries, retry_sleep=retry_sleep, session=session)
+    except RuntimeError as exc:
+        status = getattr(getattr(exc.__cause__, "response", None), "status_code", None)
+        if status in (404, 410):
+            return False
+        raise
+    if not extract_chapter_meta(html).get("chapter_name"):
+        raise RuntimeError(f"No chapter data while looking for the last chapter: {url}")
+    return True
+
+
+def last_existing_chapter(exists: Callable[[int], bool], limit: int = 20000) -> int:
+    """Largest number for which ``exists`` holds, for chapters numbered without holes."""
+    low, high = 0, 1
+    while high <= limit and exists(high):
+        low, high = high, high * 2
+    while high - low > 1:
+        middle = (low + high) // 2
+        if exists(middle):
+            low = middle
+        else:
+            high = middle
+    return low
+
+
 def crawl_chapters(story: dict[str, Any], metadata: dict[str, Any], args: argparse.Namespace, session: Session) -> dict[str, int]:
     from story_db.story_pipeline_db import repository as repo
 
@@ -395,19 +424,15 @@ def main() -> None:
         story = upsert_catalog_to_db(metadata)
         print(f"[DB] story_id={story['id']}", flush=True)
 
-    # If max_chapter unknown and to_chapter not specified, probe by fetching chapter 900 down
+    # max_chapter unknown and no --to-chapter: search for the last chapter that exists.
     if metadata["max_chapter"] == 0 and not args.to_chapter:
         print("[PROBE] max_chapter unknown — probing...", flush=True)
-        for probe in (900, 870, 861, 850, 830, 813, 800):
-            try:
-                probe_html = fetch_html(f"{BASE_URL}/series/{series_slug}/chapter-{probe}", timeout=15, retries=2, retry_sleep=1.0, session=session)
-                probe_meta = extract_chapter_meta(probe_html)
-                if probe_meta.get("chapter_name"):
-                    metadata["max_chapter"] = probe
-                    print(f"[PROBE] max_chapter={probe}", flush=True)
-                    break
-            except Exception:
-                pass
+        metadata["max_chapter"] = last_existing_chapter(
+            lambda number: chapter_exists(series_slug, number, session, args.retries, args.retry_sleep)
+        )
+        print(f"[PROBE] max_chapter={metadata['max_chapter']}", flush=True)
+        if not metadata["max_chapter"]:
+            raise SystemExit("Cannot find any chapter; pass --to-chapter.")
 
     if not args.download_text:
         print(f"[DONE] catalog upserted. Use --download-text to fetch chapters.", flush=True)

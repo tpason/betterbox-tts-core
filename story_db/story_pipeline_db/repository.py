@@ -2508,7 +2508,7 @@ _HAS_CHAPTERS_TO_FETCH_SQL = """(
         AND s.total_chapters > (
             SELECT count(*) FROM chapters c
             WHERE c.story_id = s.id
-              AND (c.is_locked OR (c.is_downloaded AND c.raw_text_content IS NOT NULL))
+              AND (c.is_locked OR (c.is_downloaded AND c.raw_text_content <> ''))
         )
     )
 )"""
@@ -2624,7 +2624,7 @@ def classify_crawl_failure(error: str | None) -> str:
         "not a story page",
     )
     # A missing catalog page or chapter says nothing about the story itself.
-    about_story = not re.search(r"https?://\S+/(?:trang|chuong|chapter)[-/]\d", text)
+    about_story = not re.search(r"https?://\S+(?:/(?:trang|chuong|chapter)[-/]|[?&]page=)\d", text)
     if about_story and any(marker in text for marker in permanent_markers):
         return "permanent"
     transient_markers = (

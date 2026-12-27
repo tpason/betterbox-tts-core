@@ -54,4 +54,5 @@ def test_backoff_exponential_capped():
 def test_missing_catalog_page_does_not_hide_the_story():
     error = "RuntimeError: Cannot fetch {0} | 404 Client Error: Not Found for url: {0}"
     assert classify_crawl_failure(error.format("https://truyenfull.live/x/trang-18/")) == "unknown"
+    assert classify_crawl_failure(error.format("https://a.com/novel/x/chapters/?page=3")) == "unknown"
     assert classify_crawl_failure(error.format("https://truyenfull.live/x/")) == "permanent"

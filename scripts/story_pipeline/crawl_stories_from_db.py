@@ -235,18 +235,12 @@ def parse_freewebnovel_catalog(story_row: dict[str, Any], args: argparse.Namespa
     soup = BeautifulSoup(html, "html.parser")
     title_node = soup.select_one("h1, h2, title")
     title = title_node.get_text(" ", strip=True) if title_node else slug.replace("-", " ").title()
-    latest_chapter = int(story_row.get("total_chapters") or 0)
-    if not latest_chapter:
-        latest_chapter = max(
-            [
-                parse_int(match.group(1))
-                for match in re.finditer(
-                    r"/chapter-(\d+)",
-                    " ".join(anchor.get("href") or "" for anchor in soup.select("a[href]")),
-                )
-            ],
-            default=0,
-        )
+    # This story's own links only: the page also links chapters of other novels.
+    listed = re.findall(
+        rf"/novel/{re.escape(slug)}/chapter-(\d+)",
+        " ".join(anchor.get("href") or "" for anchor in soup.select("a[href]")),
+    )
+    latest_chapter = max([int(story_row.get("total_chapters") or 0), *map(int, listed)])
     chapters = [
         {
             "number": number,
@@ -2911,10 +2905,10 @@ def main() -> None:
     parser.add_argument(
         "--max-consecutive-content-misses",
         type=int,
-        default=1,
+        default=3,
         help=(
             "Dừng crawl phần chapter còn lại của một story sau N lần liên tiếp không extract được content. "
-            "Mặc định 1 để tránh spam request với source có layout không hỗ trợ."
+            "Mặc định 3: một chapter hỏng không chặn các chapter sau, mà vẫn dừng sớm khi layout không hỗ trợ."
         ),
     )
     parser.add_argument("--overwrite", action="store_true")

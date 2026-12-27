@@ -237,10 +237,9 @@ def parse_catalog(
                 page_html = fetch_html(page_url, timeout, retries, retry_sleep, session=session)
             except RuntimeError as exc:
                 # The site can link several pages past the real last one. A missing page
-                # is the end only if the last linked page is missing too.
-                if _is_not_found(exc) and (
-                    page_url == page_urls[-1] or _page_is_missing(page_urls[-1], timeout, session)
-                ):
+                # is the end only if every later linked page is missing too.
+                later = page_urls[page_urls.index(page_url) + 1 :]
+                if _is_not_found(exc) and all(_page_is_missing(url, timeout, session) for url in reversed(later)):
                     print(f"[INFO] truyenfull_today catalog ends before: {page_url}")
                     break
                 raise

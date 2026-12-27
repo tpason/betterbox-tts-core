@@ -125,7 +125,7 @@ def test_truyenfull_catalog_tolerates_only_missing_pages_at_the_end(monkeypatch)
     from scripts.story_pipeline import crawl_truyenfull_today_chapters as tf
 
     base = "https://truyenfull.live/x/"
-    pages = "".join(f'<a href="{base}trang-{n}/">{n}</a>' for n in (2, 3))
+    pages = "".join(f'<a href="{base}trang-{n}/">{n}</a>' for n in (2, 3, 4))
 
     def fake_fetch(url, *args, missing, **kwargs):
         if url.endswith(tuple(f"trang-{n}/" for n in missing)):
@@ -135,10 +135,48 @@ def test_truyenfull_catalog_tolerates_only_missing_pages_at_the_end(monkeypatch)
         number = url.rstrip("/")[-1].replace("x", "1")
         return f'<h1>X</h1>{pages}<ul class="list-chapter"><a href="{base}chuong-{number}/">Chương {number}</a></ul>'
 
-    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(3,), **k))
-    assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1, 2]
-    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2,), **k))
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(4,), **k))
+    assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1, 2, 3]
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2, 4), **k))
     with pytest.raises(RuntimeError):
         tf.parse_catalog(base, retry_sleep=0)
-    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2, 3), **k))
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2, 3, 4), **k))
     assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1]
+
+
+def test_wetriedtls_finds_the_last_chapter_at_any_count():
+    from scripts.story_pipeline.crawl_wetriedtls_chapters import last_existing_chapter
+
+    for count in (0, 1, 7, 700, 950):
+        assert last_existing_chapter(lambda n: n <= count) == count
+
+
+def test_freewebnovel_sees_chapters_newer_than_the_stored_total(monkeypatch):
+    from scripts.story_pipeline import crawl_stories_from_db as crawl
+
+    page = '<h1>X</h1><a href="/novel/x/chapter-101">new</a><a href="/novel/other/chapter-900">other</a>'
+    monkeypatch.setattr(crawl, "fetch_public_en_html", lambda *a, **k: page)
+    row = {"source_url": "https://freewebnovel.com/novel/x", "total_chapters": 100}
+    args = argparse.Namespace(timeout=1, retries=1, retry_sleep=0)
+    assert crawl.parse_freewebnovel_catalog(row, args)["total_chapters"] == 101
+
+
+def test_wetriedtls_does_not_take_a_fetch_failure_for_the_last_chapter(monkeypatch):
+    import pytest
+    import requests
+
+    from scripts.story_pipeline import crawl_wetriedtls_chapters as wt
+
+    def answer(status):
+        def get(*args, **kwargs):
+            response = requests.Response()
+            response.status_code = status
+            response._content = b'<html></html>'
+            return response
+
+        return type("FakeSession", (), {"get": staticmethod(get)})()
+
+    assert wt.chapter_exists("x", 5, answer(404), 1, 0) is False
+    for status in (200, 403, 429, 503):
+        with pytest.raises(RuntimeError):
+            wt.chapter_exists("x", 5, answer(status), 1, 0)
