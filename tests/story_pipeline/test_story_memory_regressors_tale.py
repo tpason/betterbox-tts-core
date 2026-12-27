@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,7 +29,14 @@ MEMORY_DIR = (
 
 class RegressorsTaleMemoryTest(unittest.TestCase):
     def test_story_glossary_normalizes_known_literal_drift(self) -> None:
-        memory = load_story_memory(story_memory_dir=str(MEMORY_DIR))
+        # Own glossary: the real one is untracked data that keeps changing.
+        with tempfile.TemporaryDirectory() as directory:
+            glossary = [
+                {"canonical_vi": "Linh Căn", "kind": "technique", "priority": True, "wrong_translations": ["Rễ thần linh"]},
+                {"canonical_vi": "Kiếm Ti", "kind": "technique", "priority": True, "wrong_translations": ["lưỡi kiếm mềm"]},
+            ]
+            (Path(directory) / "glossary.json").write_text(json.dumps(glossary, ensure_ascii=False), encoding="utf-8")
+            memory = load_story_memory(story_memory_dir=directory)
         memory = apply_seed_glossary_replacements(memory, "korean_cultivation")
 
         text = (
@@ -37,7 +46,7 @@ class RegressorsTaleMemoryTest(unittest.TestCase):
 
         normalized = apply_story_memory_replacements(text, memory)
 
-        self.assertIn("Thăng Thiên Lộ", normalized)
+        self.assertIn("Đăng Tiên Chi Lộ", normalized)
         self.assertIn("Linh Căn", normalized)
         self.assertIn("Kiếm Ti", normalized)
         self.assertNotIn("Đường Thăng Thiên", normalized)

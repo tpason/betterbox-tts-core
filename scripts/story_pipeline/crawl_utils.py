@@ -342,6 +342,20 @@ def _matching_patterns(text: str, patterns: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(p for p in patterns if p in _CHAPTER_GATE_PATTERNS or p in tail)
 
 
+_COMPLETED_STATUSES = frozenset({
+    "hoàn thành", "đã hoàn thành", "full", "completed", "complete", "finished", "完结", "已完结", "完本",
+})
+
+
+def completed_from_status(status: Any) -> bool | None:
+    """Whether a source status means the story is finished; None when it has no status.
+
+    None leaves the stored value alone in ``repo.upsert_story``.
+    """
+    value = str(status or "").strip().casefold()
+    return value in _COMPLETED_STATUSES if value else None
+
+
 def looks_blocked(
     text: str,
     extra_patterns: tuple[str, ...] | list[str] = (),

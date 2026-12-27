@@ -42,7 +42,7 @@ for path in (ROOT, SCRIPT_DIR):
         sys.path.insert(0, str(path))
 
 from scripts.story_pipeline.crawl_stories_from_db import enqueue_polish_for_args, upsert_downloaded_chapter  # noqa: E402
-from scripts.story_pipeline.crawl_utils import clean_text, compact_text, safe_slug  # noqa: E402
+from scripts.story_pipeline.crawl_utils import completed_from_status, clean_text, compact_text, safe_slug  # noqa: E402
 from story_db.story_pipeline_db import repository as repo  # noqa: E402
 
 
@@ -254,7 +254,7 @@ def upsert_catalog_to_db(catalog: dict[str, Any]) -> dict[str, Any]:
             "description": catalog.get("description"),
             "cover_image_url": catalog.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": str(catalog.get("status") or "").lower() in {"completed", "complete", "finished"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 "slug": catalog.get("slug"),
                 "source": SOURCE_CODE,

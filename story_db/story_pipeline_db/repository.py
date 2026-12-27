@@ -2432,7 +2432,7 @@ def list_active_stories(
         query += " AND src.code = ANY(%s)"
         params.append(source_codes)
     if only_incomplete:
-        query += " AND s.is_completed = FALSE"
+        query += f" AND {_HAS_CHAPTERS_TO_FETCH_SQL}"
     if min_catalog_check_hours > 0:
         query += " AND (s.last_catalog_checked_at IS NULL OR s.last_catalog_checked_at <= now() - make_interval(hours => %s))"
         params.append(min_catalog_check_hours)
@@ -2498,6 +2498,22 @@ def list_stories_needing_alternate_source(
         return [dict(row) for row in rows]
 
 
+# "Completed" is what the source says. A finished story still needs crawling while
+# some of its chapters are neither stored nor known to be locked. Weekly: a source
+# that skips numbers or lost chapters never gets complete.
+_HAS_CHAPTERS_TO_FETCH_SQL = """(
+    s.is_completed = FALSE
+    OR (
+        (s.last_catalog_checked_at IS NULL OR s.last_catalog_checked_at <= now() - interval '7 days')
+        AND s.total_chapters > (
+            SELECT count(*) FROM chapters c
+            WHERE c.story_id = s.id
+              AND (c.is_locked OR (c.is_downloaded AND c.raw_text_content IS NOT NULL))
+        )
+    )
+)"""
+
+
 def claim_active_stories(
     *,
     worker_id: str,
@@ -2517,14 +2533,14 @@ def claim_active_stories(
     # 0 = never exclude by source_host_unavailable (always eligible to reclaim).
     host_unavailable_reprobe_hours = max(0, int(host_unavailable_reprobe_hours or 0))
     order_sql = story_priority_order_sql(prefer_vi=prefer_vi)
-    query = """
+    query = f"""
         WITH selected AS (
             SELECT s.id
             FROM stories s
             JOIN sources src ON src.id = s.source_id
             WHERE s.is_active = TRUE
               AND (%s::text[] IS NULL OR src.code = ANY(%s::text[]))
-              AND (%s = FALSE OR s.is_completed = FALSE)
+              AND (%s = FALSE OR {_HAS_CHAPTERS_TO_FETCH_SQL})
               AND (
                     %s = 0
                     OR s.last_catalog_checked_at IS NULL

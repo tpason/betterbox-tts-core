@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = ROOT / "scripts" / "story_pipeline"
 if str(SCRIPT_DIR) not in sys.path:
@@ -26,7 +28,12 @@ def test_issue_bucket_glossary_drift():
 
 
 def test_heavenly_demon_context_loaded():
-    ctx = load_story_context("55a98abd-8584-474b-8385-53e2823f9539")
+    try:
+        ctx = load_story_context("55a98abd-8584-474b-8385-53e2823f9539")
+    except SystemExit as exc:
+        if "story not found" not in str(exc):
+            raise
+        pytest.skip(f"needs the Heavenly Demon story in the database: {exc}")
     assert ctx.char_map_entries >= 50
     assert ctx.glossary_terms >= 50
     assert ctx.char_map_pronoun_conflicts == 0

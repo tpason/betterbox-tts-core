@@ -192,3 +192,57 @@ def test_recrawl_request_makes_stored_chapter_fetchable(rolled_back_db):
 def test_empty_status_from_source_keeps_stored_status(rolled_back_db):
     repo.upsert_story("docln", {**FULL, "status": "Ongoing"})
     assert repo.upsert_story("docln", {**FULL, "status": ""})["status"] == "Ongoing"
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [("Đã hoàn thành", True), ("Hoàn thành", True), ("Completed", True), ("已完结", True),
+     ("Đang tiến hành", False), ("Tạm ngưng", False), ("", None), (None, None)],
+)
+def test_completed_from_status(status, expected):
+    from scripts.story_pipeline.crawl_utils import completed_from_status
+
+    assert completed_from_status(status) is expected
+
+
+def test_completed_story_with_missing_chapters_is_still_crawled(rolled_back_db):
+    story_id = str(repo.upsert_story("docln", {**FULL, "total_chapters": 2})["id"])
+
+    def listed():
+        return story_id in {str(s["id"]) for s in repo.list_active_stories(source_codes=["docln"], only_incomplete=True)}
+
+    def add(number):
+        chapter = {"chapter_number": number, "title": "c", "source_url": f"{BASE}/c{number}"}
+        repo.upsert_chapter(story_id, chapter)
+        rolled_back_db.execute("UPDATE chapters SET is_downloaded = TRUE, raw_text_content = 'x' WHERE story_id = %s", (story_id,))
+
+    add(1)
+    assert listed() is False  # its catalog was read just now
+    rolled_back_db.execute("UPDATE stories SET last_catalog_checked_at = now() - interval '8 days' WHERE id = %s", (story_id,))
+    assert listed()
+    add(2)
+    assert not listed()
+
+
+@pytest.mark.parametrize(("anchor", "page"), [(1, 1), (201, 3), (351, 6), (901, 17)])
+def test_truyenfull_tail_starts_before_first_missing_chapter(anchor, page):
+    from scripts.story_pipeline.crawl_stories_from_db import _truyenfull_tail_min_page
+
+    assert _truyenfull_tail_min_page(anchor) == page
+    assert (page - 1) * 50 < anchor
+
+
+def test_max_chapters_counts_only_chapters_to_fetch():
+    from argparse import Namespace
+
+    from scripts.story_pipeline import crawl_stories_from_db as crawl
+
+    done = {"has_raw": True, "is_downloaded": True, "is_locked": False}
+    states = {n: done for n in range(1, 201)} | {10: {**done, "is_downloaded": False}, 50: {"is_locked": True}}
+    catalog = [{"number": n} for n in range(1, 301)]
+    args = Namespace(max_chapters=3, overwrite=False)
+    assert [c["number"] for c in crawl._chapters_to_fetch(catalog, states, args)] == [10, 50, 201]
+    paid = [{"number": 1, "need_pay": True}]
+    assert crawl._chapters_to_fetch(paid, {}, args) == paid
+    assert crawl._truyenfull_catalog_anchor(states) == 10
+    assert crawl._missing_ranges({1: done, 2: done, 5: done, 7: done}) == [(3, 4), (6, 6)]

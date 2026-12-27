@@ -33,7 +33,8 @@ def test_run_one_auto_repair_on_quality_gate() -> None:
             ):
                 with patch("quality_catchup.persist_quality_learnings", return_value=1):
                     run_one(job, args)
-    assert call_order == ["fail", "repair"]
+    # The repair is requested first: a soft_edit closes the job instead of failing it.
+    assert call_order == ["repair", "fail"]
     assert fail_mock.call_count == 1
 
 

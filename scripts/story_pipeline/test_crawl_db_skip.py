@@ -45,8 +45,8 @@ def test_truyenfull_tail_min_page():
     assert _truyenfull_tail_min_page(0) == 1
     assert _truyenfull_tail_min_page(25) == 1
     assert _truyenfull_tail_min_page(40) == 1
-    assert _truyenfull_tail_min_page(41) == 1
-    assert _truyenfull_tail_min_page(6973) == 347
+    assert _truyenfull_tail_min_page(151) == 2
+    assert _truyenfull_tail_min_page(6973) == 138
 
 
 def test_truyenfull_catalog_anchor_gap_pulls_earlier_page():
@@ -64,7 +64,7 @@ def test_truyenfull_catalog_anchor_contiguous_uses_tail():
     states = {n: {"is_downloaded": True, "has_raw": True} for n in range(1, 101)}
     assert _first_missing_chapter(states, through=100) is None
     assert _truyenfull_catalog_anchor(states) == 100
-    assert _truyenfull_tail_min_page(100) == 3
+    assert _truyenfull_tail_min_page(200) == 2
 
 
 def test_parse_status_ignores_site_menu():

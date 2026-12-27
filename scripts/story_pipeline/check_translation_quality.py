@@ -616,7 +616,11 @@ def _line_has_dialogue(line: str) -> bool:
     if re.match(r"^[-–—]\s+\S", s):
         return True
     for m in _INLINE_QUOTE_RE.finditer(s):
-        if _inline_quote_looks_like_speech(m.group(1)):
+        inner = m.group(1).rstrip()
+        # A sentence after a colon is speech however short (Anh ta nói: "Một.");
+        # a bare name is not (Tên kỹ năng: "Hỏa Cầu").
+        introduced = s[: m.start()].rstrip().endswith(":") and inner[-1:] in {".", "!", "?", "…"}
+        if introduced or _inline_quote_looks_like_speech(inner):
             return True
     return False
 

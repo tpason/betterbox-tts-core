@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import sys
-import types
 import unittest
 from pathlib import Path
 
@@ -10,8 +9,6 @@ SCRIPT_DIR = ROOT / "scripts" / "story_pipeline"
 for path in (ROOT, SCRIPT_DIR):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
-
-sys.modules.setdefault("requests", types.ModuleType("requests"))
 
 from polish_chapter_texts_ollama import find_addressing_quality_issues as polish_issues
 from translate_chapter_texts_ollama import find_addressing_quality_issues as translate_issues

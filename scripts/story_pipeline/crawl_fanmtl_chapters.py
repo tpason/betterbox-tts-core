@@ -45,7 +45,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from genre_prompts import find_char_map_file, resolve_genre_from_context  # noqa: E402
-from crawl_utils import looks_blocked  # noqa: E402
+from crawl_utils import completed_from_status, looks_blocked  # noqa: E402
 
 
 BASE_URL = "https://fanmtl.com"
@@ -358,7 +358,7 @@ def upsert_catalog_to_db(catalog: dict[str, Any]) -> dict[str, Any]:
             "description": catalog.get("description"),
             "cover_image_url": catalog.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": str(catalog.get("status") or "").lower() in {"completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 "slug": catalog.get("slug"),
                 "novel_id": catalog.get("novel_id"),

@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.story_pipeline.crawl_utils import (  # noqa: E402
+    completed_from_status,
     clean_text,
     compact_text,
     decode_hako_protected_content,
@@ -624,8 +625,7 @@ def import_catalog_to_db(
             "cover_image_url": catalog.get("cover_image_url") or None,
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
             "locked_chapters": sum(1 for c in (catalog.get("chapters") or []) if c.get("is_locked")),
-            "is_completed": (catalog.get("status") or "").lower()
-            in {"hoàn thành", "full", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "skip_dedup": skip_dedup,
             "metadata": {
                 "slug": slug,
