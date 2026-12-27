@@ -180,3 +180,17 @@ def test_wetriedtls_does_not_take_a_fetch_failure_for_the_last_chapter(monkeypat
     for status in (200, 403, 429, 503):
         with pytest.raises(RuntimeError):
             wt.chapter_exists("x", 5, answer(status), 1, 0)
+
+
+def test_wetriedtls_takes_the_chapter_text_not_the_page_code():
+    import json
+
+    from scripts.story_pipeline.crawl_wetriedtls_chapters import extract_chapter_content
+
+    def push(text):
+        return f"self.__next_f.push([1,{json.dumps(text)}])"
+
+    code = '0:{"P":null,"x":"<p>' + "z" * 400 + '"}'
+    body = "<p>" + "Real text. " * 40 + "</p>"
+    assert extract_chapter_content(push(code) + push(body)).startswith("Real text.")
+    assert extract_chapter_content(push(code)) == ""

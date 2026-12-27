@@ -57,6 +57,7 @@ DROP_PREFIXES = (
     "https://dsc.gg/",
     "Link to my ko-fi",
     "Join the Discord",
+    "Join our discord",
     "Support us",
     "Prev Chapter",
     "Next Chapter",
@@ -122,17 +123,16 @@ def extract_chapter_meta(html: str) -> dict[str, Any]:
 
 
 def extract_chapter_content(html: str) -> str:
-    """Extract and clean chapter body text from Next.js RSC HTML content."""
+    """Extract the chapter body: the longest pushed block that is itself HTML.
+
+    Other blocks are page code that can also contain "<p".
+    """
     pattern = r'self\.__next_f\.push\(\[1,"(.*?)"\]\)'
-    content_html = ""
-    for m in re.finditer(pattern, html, re.DOTALL):
-        decoded = _decode_next_script(m.group(1))
-        # Some chapters wrap body in <div class="chp_raw"> instead of leading <p>.
-        if len(decoded) > 300 and ("<p" in decoded or "chp_raw" in decoded):
-            content_html = decoded
-            break
-    if not content_html:
+    blocks = (_decode_next_script(m.group(1)).strip() for m in re.finditer(pattern, html, re.DOTALL))
+    bodies = [b for b in blocks if len(b) > 300 and re.match(r"<(?:p|div|h\d|blockquote|hr)\b", b)]
+    if not bodies:
         return ""
+    content_html = max(bodies, key=len)
     soup = BeautifulSoup(content_html, "html.parser")
     lines = [compact_text(line) for line in soup.get_text("\n").splitlines()]
     cleaned = []
@@ -417,22 +417,20 @@ def main() -> None:
     metadata["db_story_id"] = args.story_id or None
     if args.default_author and not metadata.get("author"):
         metadata["author"] = args.default_author
+    if not args.to_chapter:
+        # The series page links only a few chapters, so its highest number is not the last one.
+        last = last_existing_chapter(
+            lambda number: chapter_exists(series_slug, number, session, args.retries, args.retry_sleep)
+        )
+        metadata["max_chapter"] = max(last, metadata["max_chapter"])
+        if not metadata["max_chapter"]:
+            raise SystemExit("Cannot find any chapter; pass --to-chapter.")
     print(f"[META] title={metadata['title']!r} author={metadata.get('author')!r} max_chapter={metadata['max_chapter']}", flush=True)
 
     story: dict[str, Any] | None = None
     if args.upsert_db or args.download_text:
         story = upsert_catalog_to_db(metadata)
         print(f"[DB] story_id={story['id']}", flush=True)
-
-    # max_chapter unknown and no --to-chapter: search for the last chapter that exists.
-    if metadata["max_chapter"] == 0 and not args.to_chapter:
-        print("[PROBE] max_chapter unknown — probing...", flush=True)
-        metadata["max_chapter"] = last_existing_chapter(
-            lambda number: chapter_exists(series_slug, number, session, args.retries, args.retry_sleep)
-        )
-        print(f"[PROBE] max_chapter={metadata['max_chapter']}", flush=True)
-        if not metadata["max_chapter"]:
-            raise SystemExit("Cannot find any chapter; pass --to-chapter.")
 
     if not args.download_text:
         print(f"[DONE] catalog upserted. Use --download-text to fetch chapters.", flush=True)
