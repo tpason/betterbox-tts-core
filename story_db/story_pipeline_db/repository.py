@@ -543,6 +543,86 @@ def list_story_chapter_crawl_states(story_id: str) -> dict[int, dict[str, Any]]:
         }
 
 
+def downloaded_chapter_numbers(story_id: str) -> set[int]:
+    """Chapters a crawler must not fetch again unless asked to overwrite.
+
+    A recrawl request keeps the raw text but clears is_downloaded, so both are needed.
+    """
+    return {
+        number
+        for number, state in list_story_chapter_crawl_states(story_id).items()
+        if state["has_raw"] and state["is_downloaded"]
+    }
+
+
+def list_story_chapter_urls(story_id: str) -> dict[int, str]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT chapter_number, source_url FROM chapters WHERE story_id = %s", (story_id,)
+        ).fetchall()
+        return {int(row["chapter_number"]): row["source_url"] or "" for row in rows}
+
+
+def find_filled_url_twin(story: dict[str, Any]) -> dict[str, Any] | None:
+    """Row for the same page (URL differs only by a trailing slash) to crawl instead of this empty one.
+
+    If both are empty, the lower id wins so that only one of them gets the chapters.
+    """
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT o.id, o.title
+            FROM stories o
+            WHERE o.source_id = %(source_id)s
+              AND o.source_url IN (rtrim(%(url)s, '/'), rtrim(%(url)s, '/') || '/')
+              AND o.id <> %(id)s
+              AND (EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = o.id) OR (o.is_active AND o.id < %(id)s))
+              AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = %(id)s)
+            LIMIT 1
+            """,
+            {"source_id": story["source_id"], "url": story["source_url"], "id": story["id"]},
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def update_story_source_rank(
+    source_code: str, source_url: str, *, source_story_id: str, rank_name: str | None, rank_position: int | None
+) -> dict[str, Any] | None:
+    """Refresh only the source rank of a stored story. Returns None when the story is new."""
+    source = get_source(source_code)
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT id FROM stories
+            WHERE source_id = %s AND rtrim(source_url, '/') = rtrim(%s, '/')
+            ORDER BY is_active DESC, EXISTS (SELECT 1 FROM chapters c WHERE c.story_id = stories.id) DESC
+            LIMIT 1
+            """,
+            (source["id"], source_url),
+        ).fetchone()
+    if row is None and source_code in STABLE_SOURCE_STORY_ID_CODES:
+        row = find_story_by_source_story_id(str(source["id"]), source_story_id)
+    if row is None:
+        return None
+    with connect() as conn:
+        updated = conn.execute(
+            """
+            UPDATE stories
+            SET rank_name = COALESCE(%s, rank_name),
+                rank_position = COALESCE(%s, rank_position),
+                metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('discovery_updated_at', now()),
+                updated_at = now()
+            WHERE id = %s
+            RETURNING *
+            """,
+            (rank_name if rank_position else None, rank_position, row["id"]),
+        ).fetchone()
+        record_source_rank_snapshot(
+            conn, story_id=str(row["id"]), source_code=source_code, rank_name=rank_name, rank_position=rank_position
+        )
+        return dict(updated)
+
+
 def upsert_category(
     name: str,
     *,
@@ -800,24 +880,31 @@ def find_story_by_source_story_id(
     source_id: str,
     source_story_id: str,
 ) -> dict[str, Any] | None:
-    """Return the richest story row for (source_id, source_story_id), if any."""
+    """Return the richest story row for (source_id, source_story_id), if any.
+
+    Visible rows win: merged duplicates stay in the table with is_active = FALSE,
+    and crawling into one of those would hide the new chapters.
+    """
     sid = (source_story_id or "").strip()
     if not sid:
         return None
+    # Older Royal Road rows stored the slug as source_story_id; the number is only in the URL.
+    url_pattern = f"%royalroad.com/fiction/{sid}/%" if sid.isdigit() else None
     with connect() as conn:
         row = conn.execute(
             """
             SELECT s.*
             FROM stories s
             WHERE s.source_id = %s
-              AND s.source_story_id = %s
+              AND (s.source_story_id = %s OR s.source_url LIKE %s)
             ORDER BY
+              s.is_active DESC,
               (SELECT COUNT(*) FROM chapters c WHERE c.story_id = s.id AND c.is_downloaded) DESC,
               (SELECT COUNT(*) FROM chapters c WHERE c.story_id = s.id) DESC,
               s.created_at ASC
             LIMIT 1
             """,
-            (source_id, sid),
+            (source_id, sid, url_pattern),
         ).fetchone()
         return dict(row) if row is not None else None
 
@@ -965,7 +1052,38 @@ def _existing_story_for_admission(
     return None
 
 
+# Headings of bot-check pages that sites serve in place of the story page.
+# Kept narrow: a real novel may be called "Just a Moment", without the trailing dots.
+_BOT_CHECK_TITLE_RE = re.compile(
+    r"checking your (?:connection|browser)|^just a moment\s*(?:\.{3}|…)$|^attention required!?\s*\|\s*cloudflare",
+    re.IGNORECASE,
+)
+
+
+def is_bot_check_title(title: str | None) -> bool:
+    return bool(_BOT_CHECK_TITLE_RE.search((title or "").strip()))
+
+
+_EDITORIAL_FIELDS = ("title", "original_title", "author", "category", "description", "cover_image_url")
+
+
+def _has_chapters(story_id: str) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM chapters WHERE story_id = %s LIMIT 1", (story_id,)).fetchone() is not None
+
+
+def _keep_stored_details(stored: dict[str, Any], story: dict[str, Any], *, all_details: bool) -> dict[str, Any]:
+    """Titles, descriptions and covers are repaired or generated locally, so a re-crawl must not replace them."""
+    kept = {key: stored[key] for key in _EDITORIAL_FIELDS if all_details and stored.get(key)}
+    if (stored.get("cover_image_url") or "").startswith("/covers/"):
+        kept["cover_image_url"] = stored["cover_image_url"]
+    return {**story, **kept}
+
+
 def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
+    # The whole page was a bot check, so nothing parsed from it may replace stored data.
+    if is_bot_check_title(story.get("title")):
+        raise ValueError(f"Bot-check page instead of a story: {story.get('source_url')} | {story['title']}")
     source = get_source(source_code)
     touch_catalog_checked_at = story.get("touch_catalog_checked_at", True)
 
@@ -1034,15 +1152,26 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
     title_zh = story.get("title_zh") or (story["title"] if lang == "zh" else None)
 
     source_story_id = (story.get("source_story_id") or "").strip() or None
+    # A re-crawl passes the row it started from. Update exactly that row: matching by
+    # title or URL could redirect the new chapters into another story.
+    known_id = story.get("id")
     # Same-source durable id (e.g. Royal Road fiction id): update URL in place
     # instead of inserting a second row when the slug changes.
-    if (
+    if known_id or (
         source_story_id
         and source_code in STABLE_SOURCE_STORY_ID_CODES
         and not story.get("skip_dedup")
     ):
-        by_sid = find_story_by_source_story_id(str(source["id"]), source_story_id)
+        by_sid = (
+            get_story_by_id(str(known_id))
+            if known_id
+            else find_story_by_source_story_id(str(source["id"]), source_story_id or "")
+        )
         if by_sid is not None:
+            keep_details = _has_chapters(str(by_sid["id"]))
+            story = _keep_stored_details(by_sid, story, all_details=keep_details)
+            if keep_details:
+                title_en, title_ko, title_zh = (by_sid.get(k) for k in ("title_en", "title_ko", "title_zh"))
             new_url = (story.get("source_url") or "").strip() or None
             updated = _update_story_identity_fields(
                 str(by_sid["id"]),
@@ -1058,7 +1187,7 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
             for tag in metadata.get("tags") or []:
                 if isinstance(tag, str):
                     category_names.extend(split_category_names(tag))
-            if category_names:
+            if category_names and not (keep_details and by_sid.get("primary_category_id")):
                 with connect() as conn:
                     conn.execute(
                         """
@@ -1069,7 +1198,8 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                         """,
                         (Jsonb({"source_tags": list(dict.fromkeys(category_names))}), updated["id"]),
                     )
-            sync_story_categories(updated["id"], category_names, language=story.get("language"))
+                # Without tags the sync would move the story to the fallback category.
+                sync_story_categories(updated["id"], category_names, language=story.get("language"))
             return updated
 
     # Cross-source duplicate check using language-specific title columns + author match.
@@ -1118,19 +1248,19 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                 title = EXCLUDED.title,
                 original_title = EXCLUDED.original_title,
                 display_title = COALESCE(EXCLUDED.display_title, stories.display_title),
-                author = EXCLUDED.author,
-                category = EXCLUDED.category,
-                status = EXCLUDED.status,
-                catalog_url = EXCLUDED.catalog_url,
-                description = EXCLUDED.description,
+                author = COALESCE(EXCLUDED.author, stories.author),
+                category = COALESCE(EXCLUDED.category, stories.category),
+                status = COALESCE(EXCLUDED.status, stories.status),
+                catalog_url = COALESCE(EXCLUDED.catalog_url, stories.catalog_url),
+                description = COALESCE(EXCLUDED.description, stories.description),
                 cover_image_url = COALESCE(EXCLUDED.cover_image_url, stories.cover_image_url),
                 metadata = stories.metadata || EXCLUDED.metadata,
-                rank_name = EXCLUDED.rank_name,
-                rank_position = EXCLUDED.rank_position,
+                rank_name = COALESCE(EXCLUDED.rank_name, stories.rank_name),
+                rank_position = COALESCE(EXCLUDED.rank_position, stories.rank_position),
                 total_chapters = GREATEST(stories.total_chapters, EXCLUDED.total_chapters),
-                free_chapters = EXCLUDED.free_chapters,
-                locked_chapters = EXCLUDED.locked_chapters,
-                is_completed = EXCLUDED.is_completed,
+                free_chapters = COALESCE(%(free_chapters_update)s::int, stories.free_chapters),
+                locked_chapters = COALESCE(%(locked_chapters_update)s::int, stories.locked_chapters),
+                is_completed = COALESCE(%(is_completed_update)s::boolean, stories.is_completed),
                 last_catalog_checked_at = CASE
                     WHEN %(touch_catalog_checked_at)s THEN now()
                     ELSE stories.last_catalog_checked_at
@@ -1149,7 +1279,7 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                 "display_title": story.get("display_title"),
                 "author": story.get("author"),
                 "category": story.get("category"),
-                "status": story.get("status"),
+                "status": story.get("status") or None,
                 "language": lang,
                 "source_url": story["source_url"],
                 "catalog_url": story.get("catalog_url"),
@@ -1162,6 +1292,10 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
                 "free_chapters": story.get("free_chapters") or 0,
                 "locked_chapters": story.get("locked_chapters") or 0,
                 "is_completed": story.get("is_completed") or False,
+                # NULL when the caller did not send the field, so an update keeps the stored value.
+                "free_chapters_update": story.get("free_chapters"),
+                "locked_chapters_update": story.get("locked_chapters"),
+                "is_completed_update": story.get("is_completed"),
                 "touch_catalog_checked_at": touch_catalog_checked_at,
                 "title_en": title_en,
                 "title_ko": title_ko,
@@ -2470,7 +2604,7 @@ def list_active_stories(
         query += " AND src.code = ANY(%s)"
         params.append(source_codes)
     if only_incomplete:
-        query += " AND s.is_completed = FALSE"
+        query += f" AND {_HAS_CHAPTERS_TO_FETCH_SQL}"
     if min_catalog_check_hours > 0:
         query += " AND (s.last_catalog_checked_at IS NULL OR s.last_catalog_checked_at <= now() - make_interval(hours => %s))"
         params.append(min_catalog_check_hours)
@@ -2536,6 +2670,22 @@ def list_stories_needing_alternate_source(
         return [dict(row) for row in rows]
 
 
+# "Completed" is what the source says. A finished story still needs crawling while
+# some of its chapters are neither stored nor known to be locked. Weekly: a source
+# that skips numbers or lost chapters never gets complete.
+_HAS_CHAPTERS_TO_FETCH_SQL = """(
+    s.is_completed = FALSE
+    OR (
+        (s.last_catalog_checked_at IS NULL OR s.last_catalog_checked_at <= now() - interval '7 days')
+        AND s.total_chapters > (
+            SELECT count(*) FROM chapters c
+            WHERE c.story_id = s.id
+              AND (c.is_locked OR (c.is_downloaded AND c.raw_text_content <> ''))
+        )
+    )
+)"""
+
+
 def claim_active_stories(
     *,
     worker_id: str,
@@ -2555,14 +2705,14 @@ def claim_active_stories(
     # 0 = never exclude by source_host_unavailable (always eligible to reclaim).
     host_unavailable_reprobe_hours = max(0, int(host_unavailable_reprobe_hours or 0))
     order_sql = story_priority_order_sql(prefer_vi=prefer_vi)
-    query = """
+    query = f"""
         WITH selected AS (
             SELECT s.id
             FROM stories s
             JOIN sources src ON src.id = s.source_id
             WHERE s.is_active = TRUE
               AND (%s::text[] IS NULL OR src.code = ANY(%s::text[]))
-              AND (%s = FALSE OR s.is_completed = FALSE)
+              AND (%s = FALSE OR {_HAS_CHAPTERS_TO_FETCH_SQL})
               AND (
                     %s = 0
                     OR s.last_catalog_checked_at IS NULL
@@ -2645,7 +2795,9 @@ def classify_crawl_failure(error: str | None) -> str:
         "resolves to search",
         "not a story page",
     )
-    if any(marker in text for marker in permanent_markers):
+    # A missing catalog page or chapter says nothing about the story itself.
+    about_story = not re.search(r"https?://\S+(?:/(?:trang|chuong|chapter)[-/]|[?&]page=)\d", text)
+    if about_story and any(marker in text for marker in permanent_markers):
         return "permanent"
     transient_markers = (
         "502",

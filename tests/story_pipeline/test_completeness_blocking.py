@@ -77,6 +77,7 @@ def test_run_full_quality_check_promotes_dialogue_drift(monkeypatch) -> None:
 
 def test_inline_vi_dialogue_not_counted_as_zero() -> None:
     assert _line_has_dialogue('Anh ta nói: "Xin chào các ngươi."')
+    assert not _line_has_dialogue('Tên kỹ năng: "Hỏa Cầu"')
     assert _count_dialogue_lines('Anh ta nói: "Một."\nCô ta đáp: "Hai."') == 2
 
 

@@ -56,7 +56,7 @@ def test_judge_error_blocks_when_novel_engine():
                 _GOOD_VI,
                 source_text=source,
                 genre="western_fantasy",
-                args=_args(llm_judge="warn"),
+                args=_args(llm_judge=""),  # unset: the novel engine defaults to block
                 novel_engine=True,
             )
     assert any("judge_error" in b for b in exc.value.blocking)

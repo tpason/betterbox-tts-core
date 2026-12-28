@@ -22,6 +22,8 @@ Postgres and recorded in `schema_migrations`.
 | Rule | Why |
 |---|---|
 | Ship SQL in **root** `story_db/migrations/` and deploy stack (or ensure files are on VPS) **before**/with reader features that need them | Reader CI only applies SQL already on the VPS |
+| Migrations 040 + 041 (`stories.reading_language`) must be on the VPS before the Vietnamese-first reader | Reader CI stops before replacing the running image if the column is missing |
+| Migration 042 (`reader_error_events`) should reach the VPS with the same stack deploy | Without it the reader still works, but errors only go to the container log |
 | Do not rely on `apply_migrations.py` re-running the full history on prod | Some older SQL is not idempotent |
 | Fresh empty DB only: `BOOTSTRAP_EXISTING=0 bash docker/scripts/apply_public_migrations.sh` | Default bootstrap assumes an already-migrated public DB |
 

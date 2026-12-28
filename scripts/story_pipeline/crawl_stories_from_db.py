@@ -84,7 +84,7 @@ from scripts.story_pipeline.download_qidian_public_chapters import (
     fetch_html as fetch_qidian_html,
     safe_slug as qidian_slug,
 )
-from scripts.story_pipeline.crawl_utils import looks_blocked, looks_blocked_royalroad
+from scripts.story_pipeline.crawl_utils import completed_from_status, looks_blocked, looks_blocked_royalroad
 from scripts.story_pipeline.crawl_fanmtl_chapters import (
     fetch_chapter_text as fetch_fanmtl_text,
     parse_catalog as crawl_fanmtl_catalog,
@@ -235,18 +235,12 @@ def parse_freewebnovel_catalog(story_row: dict[str, Any], args: argparse.Namespa
     soup = BeautifulSoup(html, "html.parser")
     title_node = soup.select_one("h1, h2, title")
     title = title_node.get_text(" ", strip=True) if title_node else slug.replace("-", " ").title()
-    latest_chapter = int(story_row.get("total_chapters") or 0)
-    if not latest_chapter:
-        latest_chapter = max(
-            [
-                parse_int(match.group(1))
-                for match in re.finditer(
-                    r"/chapter-(\d+)",
-                    " ".join(anchor.get("href") or "" for anchor in soup.select("a[href]")),
-                )
-            ],
-            default=0,
-        )
+    # This story's own links only: the page also links chapters of other novels.
+    listed = re.findall(
+        rf"/novel/{re.escape(slug)}/chapter-(\d+)",
+        " ".join(anchor.get("href") or "" for anchor in soup.select("a[href]")),
+    )
+    latest_chapter = max([int(story_row.get("total_chapters") or 0), *map(int, listed)])
     chapters = [
         {
             "number": number,
@@ -570,27 +564,51 @@ def _chapter_state_skip(
     state = states.get(number) or {}
     if state.get("is_locked") or chapter.get("is_locked") or chapter.get("need_pay"):
         return "locked"
-    if not overwrite and (state.get("has_raw") or state.get("is_downloaded")):
+    if not overwrite and _is_stored(state):
         return "downloaded"
     return None
 
 
+def _is_stored(state: dict[str, Any]) -> bool:
+    # A recrawl request keeps the raw text but clears is_downloaded.
+    return bool(state.get("has_raw") and state.get("is_downloaded"))
+
+
+def _chapters_to_fetch(
+    chapters: list[dict[str, Any]],
+    states: dict[int, dict[str, Any]],
+    args: argparse.Namespace,
+) -> list[dict[str, Any]]:
+    """Catalog chapters not stored yet. --max-chapters counts these, not the stored ones.
+
+    Locked chapters stay in: each crawler decides whether to record, retry or skip them.
+    """
+    numbered = [{**chapter, "number": int(chapter.get("number") or i)} for i, chapter in enumerate(chapters, start=1)]
+    todo = [c for c in numbered if args.overwrite or not _is_stored(states.get(c["number"]) or {})]
+    return todo[: args.max_chapters] if args.max_chapters else todo
+
+
+def _missing_ranges(states: dict[int, dict[str, Any]]) -> list[tuple[int, int]]:
+    """Number ranges before the last chapter that are neither stored nor locked."""
+    ranges: list[tuple[int, int]] = []
+    previous = 0
+    for number in sorted(n for n, state in states.items() if n > 0 and (_is_stored(state) or state.get("is_locked"))):
+        if number > previous + 1:
+            ranges.append((previous + 1, number - 1))
+        previous = number
+    return ranges
+
+
 def _max_downloaded_chapter(states: dict[int, dict[str, Any]]) -> int:
-    downloaded = [
-        number
-        for number, state in states.items()
-        if state.get("has_raw") or state.get("is_downloaded")
-    ]
-    return max(downloaded) if downloaded else 0
+    # Any known chapter counts: one waiting for a recrawl must not hide the ones before it.
+    return max((n for n, state in states.items() if state.get("has_raw") or state.get("is_downloaded")), default=0)
 
 
 def _first_missing_chapter(states: dict[int, dict[str, Any]], *, through: int) -> int | None:
-    """First chapter in 1..through without raw/downloaded, else None if contiguous."""
-    if through <= 0:
-        return None
+    """First chapter in 1..through that still has to be fetched, else None."""
     for number in range(1, through + 1):
         state = states.get(number) or {}
-        if not (state.get("has_raw") or state.get("is_downloaded")):
+        if not (_is_stored(state) or state.get("is_locked")):
             return number
     return None
 
@@ -607,7 +625,7 @@ def _truyenfull_catalog_anchor(states: dict[int, dict[str, Any]]) -> int:
 def _truyenfull_tail_min_page(
     anchor_chapter: int,
     *,
-    chapters_per_page: int = 20,
+    chapters_per_page: int = 50,
     page_overlap: int = 2,
 ) -> int:
     """First catalog page to fetch when story already has raw chapters in DB."""
@@ -617,6 +635,55 @@ def _truyenfull_tail_min_page(
     overlap = max(0, int(page_overlap or 0))
     first_page = (anchor_chapter - 1) // per_page + 1
     return max(1, first_page - overlap)
+
+
+def _chapter_key(url: str | None) -> str:
+    """Site's own chapter id, which survives slug renames."""
+    path = urlparse(url or "").path.rstrip("/")
+    match = re.search(r"/chapter/(\d+)", path) or re.search(r"/(c\d+)(?:-[^/]*)?$", path)
+    return match.group(1) if match else path
+
+
+def _align_numbers_with_db(
+    chapters: list[dict[str, Any]], stored_urls: dict[int, str], label: str
+) -> list[dict[str, Any]]:
+    """Give catalog chapters the numbers they already have in the DB.
+
+    DocLN and Royal Road number chapters by position in the table of contents, so one
+    chapter added or removed in the middle shifts all later ones. Stored chapters keep
+    their number, new ones continue after the last stored chapter or fill an exact gap.
+    Other new chapters in the middle are left out, because their number is a guess.
+    """
+    if not stored_urls:
+        return chapters
+    by_key = {_chapter_key(url): number for number, url in stored_urls.items() if url}
+    known = [by_key.get(_chapter_key(ch.get("url"))) for ch in chapters]
+    if not any(number is not None for number in known):
+        print(f"[ALIGN] {label}: no catalog chapter matches the DB; story left unchanged", flush=True)
+        return []
+    last_known = max(i for i, number in enumerate(known) if number is not None)
+    next_free = max(stored_urls) + 1
+    aligned: list[dict[str, Any]] = []
+    left_out = 0
+    for index, (chapter, number) in enumerate(zip(chapters, known)):
+        if number is None and index > last_known:
+            number = next_free
+            next_free += 1
+        elif number is None:
+            start = index
+            while start and known[start - 1] is None:
+                start -= 1
+            end = next(i for i in range(index, len(known)) if known[i] is not None)
+            before = known[start - 1] if start else 0
+            number = before + 1 + index - start
+            # Only an exact fit tells which chapter belongs to which missing number.
+            if known[end] - before - 1 != end - start or number in stored_urls:
+                left_out += 1
+                continue
+        aligned.append({**chapter, "number": number})
+    if left_out:
+        print(f"[ALIGN] {label}: {left_out} chapter(s) inserted mid-story, not saved", flush=True)
+    return aligned
 
 
 def _chapter_fetch_eligible(
@@ -643,6 +710,7 @@ def crawl_hako_story(story_row: dict[str, Any], args: argparse.Namespace) -> Non
     story = repo.upsert_story(
         "hako",
         {
+            "id": story_row.get("id"),
             "source_story_id": slug,
             "title": catalog.get("title") or story_row["title"],
             "author": catalog.get("author") or story_row.get("author"),
@@ -661,8 +729,11 @@ def crawl_hako_story(story_row: dict[str, Any], args: argparse.Namespace) -> Non
     chapters = catalog.get("chapters") or []
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for index, chapter in enumerate(chapters, start=1):
         number = int(chapter.get("number") or index)
+        if number in stored and not args.overwrite:
+            continue
         raw_path = chapter_path(Path(args.text_output_root), slug, number)
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
@@ -726,6 +797,7 @@ def crawl_wattpad_story(story_row: dict[str, Any], args: argparse.Namespace) -> 
     story = repo.upsert_story(
         "wattpad_vn",
         {
+            "id": story_row.get("id"),
             "source_story_id": slug,
             "title": story_row["title"] or slug,
             "author": story_row.get("author"),
@@ -749,7 +821,10 @@ def crawl_wattpad_story(story_row: dict[str, Any], args: argparse.Namespace) -> 
 
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for index, chapter in enumerate(chapters, start=1):
+        if index in stored and not args.overwrite:
+            continue
         raw_path = chapter_path(Path(args.text_output_root), slug, index)
         if raw_path.exists() and not args.overwrite:
             db_chapter = upsert_downloaded_chapter(
@@ -809,12 +884,20 @@ def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Names
         retry_sleep=args.retry_sleep,
         min_page=min_page,
     )
+    first_listed = min((int(c.get("number") or 0) for c in catalog.get("chapters") or []), default=0)
+    if min_page > 1 and not 0 < first_listed <= catalog_anchor:
+        # The tail starts after the first missing chapter: that gap would never be filled.
+        print(f"[TF] tail starts at ch={first_listed}, after ch={catalog_anchor}; reading the full catalog", flush=True)
+        catalog = crawl_truyenfull_today_catalog(
+            story_url, timeout=args.timeout, retries=args.retries, retry_sleep=args.retry_sleep, min_page=1
+        )
     slug = catalog.get("slug") or Path(story_url).name
     canonical_url = normalize_truyenfull_url(catalog.get("story_url") or story_url)
     repo.upsert_source("truyenfull_today", "TruyenFull", TRUYENFULL_BASE_URL)
     story = repo.upsert_story(
         "truyenfull_today",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -828,8 +911,7 @@ def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Names
             "description": catalog.get("description") or story_row.get("description"),
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
-            in {"hoàn thành", "full", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "slug": slug,
@@ -842,8 +924,7 @@ def crawl_truyenfull_today_story(story_row: dict[str, Any], args: argparse.Names
     write_if_needed(manifest_path, json.dumps(catalog, ensure_ascii=False, indent=2), args.overwrite_catalog)
 
     chapters = catalog.get("chapters") or []
-    if args.max_chapters:
-        chapters = chapters[: args.max_chapters]
+    chapters = _chapters_to_fetch(chapters, states, args)
     _text_root = Path(args.text_output_root)
     prefetched = _prefetch_chapters(
         chapters,
@@ -921,6 +1002,7 @@ def crawl_truyenyy_story(story_row: dict[str, Any], args: argparse.Namespace) ->
     story = repo.upsert_story(
         "truyenyy",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -932,8 +1014,7 @@ def crawl_truyenyy_story(story_row: dict[str, Any], args: argparse.Namespace) ->
             "description": catalog.get("description") or story_row.get("description"),
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
-            in {"hoàn thành", "full", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "slug": slug,
@@ -1027,6 +1108,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
     story = repo.upsert_story(
         "docln",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1039,8 +1121,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
             "locked_chapters": sum(1 for chapter in catalog.get("chapters") or [] if chapter.get("is_locked")),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
-            in {"hoàn thành", "full", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "slug": slug,
@@ -1059,6 +1140,7 @@ def crawl_docln_story(story_row: dict[str, Any], args: argparse.Namespace) -> No
             "Story metadata was updated, but chapter download is skipped."
         )
         return
+    chapters = _align_numbers_with_db(chapters, repo.list_story_chapter_urls(story["id"]), f"docln {slug}")
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _text_root = Path(args.text_output_root)
@@ -1166,6 +1248,7 @@ def crawl_manhwatv_story(story_row: dict[str, Any], args: argparse.Namespace) ->
     story = repo.upsert_story(
         "manhwatv",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1179,8 +1262,7 @@ def crawl_manhwatv_story(story_row: dict[str, Any], args: argparse.Namespace) ->
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
             "locked_chapters": catalog.get("locked_chapters")
             or sum(1 for chapter in catalog.get("chapters") or [] if chapter.get("is_locked")),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
-            in {"hoàn thành", "full", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "slug": slug,
@@ -1315,6 +1397,7 @@ def crawl_generic_vn_story(
     story = repo.upsert_story(
         source_code,
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "author": catalog.get("author") or story_row.get("author"),
@@ -1326,8 +1409,7 @@ def crawl_generic_vn_story(
             "description": catalog.get("description") or story_row.get("description"),
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
-            in {"hoàn thành", "full", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "slug": slug,
@@ -1346,17 +1428,17 @@ def crawl_generic_vn_story(
             "Story metadata was updated, but chapter download is skipped."
         )
         return
-    if args.max_chapters:
-        chapters = chapters[: args.max_chapters]
+    # main: skip chapters already fetched (and apply --max-chapters) via crawl states.
+    chapters = _chapters_to_fetch(chapters, repo.list_story_chapter_crawl_states(story["id"]), args)
     # P1-B: classify each fetch; only a HOST-level failure stops the run. Chapter-level
     # failures skip the chapter and continue, so a bad chapter N never hides N+1..end.
+    # (This outcome policy supersedes main's consecutive-content-miss early-stop here.)
     from scripts.story_pipeline.chapter_fetch_outcome import (
         HOST_ERROR,
         LOCKED,
         SKIP_CONTINUE,
         classify_chapter_outcome,
     )
-
     _text_root = Path(args.text_output_root)
     prefetched = _prefetch_chapters(
         chapters,
@@ -1472,6 +1554,7 @@ def crawl_qidian_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     story = repo.upsert_story(
         "qidian",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("book_id"),
             "title": catalog.get("title") or story_row["title"],
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1482,7 +1565,7 @@ def crawl_qidian_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
             "free_chapters": catalog.get("free_chapters") or 0,
             "locked_chapters": catalog.get("vip_chapters") or 0,
-            "is_completed": (story_row.get("status") or "").lower() in {"完结", "completed", "full", "hoàn thành"},
+            "is_completed": completed_from_status(story_row.get("status")) or None,
             "metadata": {**(story_row.get("metadata") or {}), "book_id": catalog.get("book_id"), "slug": slug},
         },
     )
@@ -1492,9 +1575,12 @@ def crawl_qidian_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     chapters = catalog.get("chapters") or []
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for chapter in chapters:
         number = int(chapter.get("position") or 0)
         if not number:
+            continue
+        if number in stored and not args.overwrite:
             continue
         raw_path = chapter_path(Path(args.raw_zh_output_root), slug, number)
         if chapter.get("is_vip") and not args.include_qidian_vip_marked:
@@ -1567,6 +1653,7 @@ def crawl_fanqie_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
     story = repo.upsert_story(
         "fanqie",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("book_id") or slug,
             "title": catalog.get("title") or story_row["title"],
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1578,8 +1665,7 @@ def crawl_fanqie_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
             "locked_chapters": catalog.get("locked_chapters") or 0,
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower()
-            in {"已完结", "完结", "completed", "complete", "full", "hoàn thành"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "book_id": catalog.get("book_id"),
@@ -1599,9 +1685,12 @@ def crawl_fanqie_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
         cookie_file=getattr(args, "fanqie_cookie_file", "") or "",
         cookie_header=getattr(args, "fanqie_cookie_header", "") or "",
     )
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for chapter in chapters:
         number = int(chapter.get("number") or chapter.get("position") or 0)
         if not number:
+            continue
+        if number in stored and not args.overwrite:
             continue
         raw_path = chapter_path(Path(args.raw_zh_output_root), slug, number)
         is_locked = bool(chapter.get("is_locked") or chapter.get("need_pay"))
@@ -1683,6 +1772,7 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
     story = repo.upsert_story(
         "royalroad",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id"),
             "title": catalog.get("title") or story_row["title"],
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1695,7 +1785,7 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
             "description": catalog.get("description") or story_row.get("description"),
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower() in {"completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {**(story_row.get("metadata") or {}), "slug": slug, "source": "royalroad", "tags": catalog.get("tags") or []},
         },
     )
@@ -1703,6 +1793,7 @@ def crawl_royalroad_story(story_row: dict[str, Any], args: argparse.Namespace) -
     write_if_needed(manifest_path, json.dumps(catalog, ensure_ascii=False, indent=2), args.overwrite_catalog)
 
     chapters = catalog.get("chapters") or []
+    chapters = _align_numbers_with_db(chapters, repo.list_story_chapter_urls(story["id"]), f"royalroad {slug}")
     if args.max_chapters:
         chapters = chapters[: args.max_chapters]
     _en_root = Path(args.raw_en_output_root)
@@ -1816,6 +1907,7 @@ def crawl_lightnovelpub_story(story_row: dict[str, Any], args: argparse.Namespac
     story = repo.upsert_story(
         "lightnovelpub",
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1828,7 +1920,7 @@ def crawl_lightnovelpub_story(story_row: dict[str, Any], args: argparse.Namespac
             "description": source_description,
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower() in {"completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **existing_metadata,
                 "slug": slug,
@@ -1850,8 +1942,7 @@ def crawl_lightnovelpub_story(story_row: dict[str, Any], args: argparse.Namespac
             "Story metadata was updated, but chapter download is skipped."
         )
         return
-    if args.max_chapters:
-        chapters = chapters[: args.max_chapters]
+    chapters = _chapters_to_fetch(chapters, repo.list_story_chapter_crawl_states(story["id"]), args)
     _en_root = Path(args.raw_en_output_root)
     prefetched = _prefetch_chapters(
         chapters,
@@ -1958,6 +2049,7 @@ def crawl_english_public_story(
     story = repo.upsert_story(
         source_code,
         {
+            "id": story_row.get("id"),
             "source_story_id": catalog.get("source_story_id") or slug,
             "title": catalog.get("title") or story_row["title"] or slug,
             "original_title": catalog.get("title") or story_row.get("original_title"),
@@ -1970,7 +2062,7 @@ def crawl_english_public_story(
             "description": catalog.get("description") or story_row.get("description"),
             "cover_image_url": catalog.get("cover_image_url") or story_row.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": (catalog.get("status") or story_row.get("status") or "").lower() in {"completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 **(story_row.get("metadata") or {}),
                 "slug": slug,
@@ -1991,8 +2083,7 @@ def crawl_english_public_story(
             "Story metadata was updated, but chapter download is skipped."
         )
         return
-    if args.max_chapters:
-        chapters = chapters[: args.max_chapters]
+    chapters = _chapters_to_fetch(chapters, repo.list_story_chapter_crawl_states(story["id"]), args)
     _en_root = Path(args.raw_en_output_root)
     prefetched = _prefetch_chapters(
         chapters,
@@ -2113,7 +2204,7 @@ def crawl_skydemonorder_story(story_row: dict[str, Any], args: argparse.Namespac
         args.raw_en_output_root,
         "--polished-output-root",
         args.polished_output_root,
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
         "--vi-model",
         args.vi_model,
         "--translate-model",
@@ -2146,7 +2237,7 @@ def crawl_fanmtl_story(story_row: dict[str, Any], args: argparse.Namespace) -> N
         max_chapters=args.max_chapters,
     )
     slug = catalog.get("slug") or fanmtl_safe_slug(catalog.get("title") or story_row["title"])
-    story = fanmtl_upsert_story(catalog)
+    story = fanmtl_upsert_story({**catalog, "db_story_id": story_row.get("id")})
     fanmtl_upsert_chapters(story, catalog)
 
     manifest_path = Path(args.catalog_output_root) / "fanmtl" / slug / "chapters.json"
@@ -2244,7 +2335,7 @@ def crawl_novelfire_story(story_row: dict[str, Any], args: argparse.Namespace) -
         "--polish-max-attempts", str(args.polish_max_attempts),
         "--post-translate", args.post_translate,
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2262,6 +2353,7 @@ def crawl_jadescrolls_story(story_row: dict[str, Any], args: argparse.Namespace)
         sys.executable,
         str(ROOT / "scripts/story_pipeline/crawl_jadescrolls_chapters.py"),
         "--story-url", story_row["source_url"],
+        "--story-id", str(story_row["id"]),
         "--timeout", str(args.timeout),
         "--retries", str(args.retries),
         "--retry-sleep", str(args.retry_sleep),
@@ -2278,7 +2370,7 @@ def crawl_jadescrolls_story(story_row: dict[str, Any], args: argparse.Namespace)
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2310,7 +2402,7 @@ def crawl_scribblehub_story(story_row: dict[str, Any], args: argparse.Namespace)
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2344,6 +2436,8 @@ def crawl_wetriedtls_story(story_row: dict[str, Any], args: argparse.Namespace) 
         str(ROOT / "scripts/story_pipeline/crawl_wetriedtls_chapters.py"),
         "--series-slug",
         series_slug,
+        "--story-id",
+        str(story_row["id"]),
         "--timeout",
         str(args.timeout),
         "--retries",
@@ -2402,7 +2496,7 @@ def crawl_hostednovel_story(story_row: dict[str, Any], args: argparse.Namespace)
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2434,7 +2528,7 @@ def crawl_fenrirealm_story(story_row: dict[str, Any], args: argparse.Namespace) 
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
         "--no-catalog-file",
     ]
     if args.max_chapters:
@@ -2468,7 +2562,7 @@ def crawl_novelight_story(story_row: dict[str, Any], args: argparse.Namespace) -
         "--post-translate", args.post_translate,
         "--upsert-db",
         "--download-text",
-        "--enqueue-polish",
+        *([] if getattr(args, "no_enqueue_polish", False) else ["--enqueue-polish"]),
     ]
     if args.max_chapters:
         command.extend(["--max-chapters", str(args.max_chapters)])
@@ -2524,6 +2618,11 @@ def process_story(
                 # Do not mark every sibling story needs_alternate — only the story
                 # that actually failed should get the persistent flag.
                 return source_code, "skipped", None
+
+    twin = repo.find_filled_url_twin(story)
+    if twin is not None:
+        print(f"\n[SKIP] empty duplicate of story {twin['id']}: {story['source_url']}")
+        return source_code, "skipped", None
 
     print(f"\n[STORY] {source_code}: {story['title']} | {story['source_url']}")
     try:
@@ -2614,6 +2713,11 @@ def process_story(
         else:
             print(f"[SKIP] unsupported source: {source_code}")
             return source_code, "unsupported", None
+        gaps = _missing_ranges(repo.list_story_chapter_crawl_states(story["id"]))
+        if gaps:
+            shown = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in gaps[:8])
+            total = sum(b - a + 1 for a, b in gaps)
+            print(f"[GAP] {source_code}: {story['title']} | {total} numbers not stored: {shown}")
         return source_code, "ok", None
     except Exception as exc:
         print(
@@ -2846,10 +2950,10 @@ def main() -> None:
     parser.add_argument(
         "--max-consecutive-content-misses",
         type=int,
-        default=1,
+        default=3,
         help=(
             "Dừng crawl phần chapter còn lại của một story sau N lần liên tiếp không extract được content. "
-            "Mặc định 1 để tránh spam request với source có layout không hỗ trợ."
+            "Mặc định 3: một chapter hỏng không chặn các chapter sau, mà vẫn dừng sớm khi layout không hỗ trợ."
         ),
     )
     parser.add_argument("--overwrite", action="store_true")

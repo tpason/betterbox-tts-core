@@ -1,14 +1,51 @@
 """Smoke tests for Docker pipeline DB paths and writable runtime files."""
 
+from contextlib import contextmanager
 from pathlib import Path
 
+import psycopg
 import pytest
+from psycopg.rows import dict_row
 
 from scripts.story_pipeline.discover_hot_stories import UrlSkipCache, write_discovery_snapshot
 from story_db.story_pipeline_db import repository as repo
+from story_db.story_pipeline_db.db import connect as committed_connect, database_url
 
 
 WORKER = "pytest-docker-runtime"
+
+
+@pytest.fixture(autouse=True)
+def rolled_back_db(monkeypatch):
+    """Run every repo call in one transaction that is always rolled back.
+
+    The default database is the live one: a committed claim takes a real job
+    out of the queue and nothing ever finishes it.
+    """
+    opened = []
+
+    @contextmanager
+    def shared_connection():
+        if not opened:
+            opened.append(psycopg.connect(database_url(), row_factory=dict_row))
+        yield opened[0]
+
+    monkeypatch.setattr(repo, "connect", shared_connection)
+    yield
+    for conn in opened:
+        conn.rollback()
+        conn.close()
+
+
+def test_claims_are_not_committed():
+    rows = repo.claim_story_jobs("polish_chapter", worker_id=f"{WORKER}-rollback", limit=1)
+    with committed_connect() as conn:
+        found = conn.execute(
+            "SELECT count(*) AS n FROM story_jobs WHERE locked_by = %s",
+            (f"{WORKER}-rollback",),
+        ).fetchone()
+    assert found["n"] == 0
+    assert all(row["locked_by"] == f"{WORKER}-rollback" for row in rows)
 
 
 @pytest.mark.parametrize(

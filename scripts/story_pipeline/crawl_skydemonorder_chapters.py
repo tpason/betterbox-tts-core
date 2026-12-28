@@ -614,6 +614,11 @@ def main() -> None:
                 if len(content) < args.min_text_chars:
                     skipped += 1
                     print(f"[SKIP] short chapter={number} chars={len(content)} url={page.url}", flush=True)
+                elif target_story and not (args.overwrite or args.overwrite_translation) and number in (
+                    repo.downloaded_chapter_numbers(target_story["id"])
+                ):
+                    skipped += 1
+                    print(f"[SKIP] already stored chapter={number}", flush=True)
                 elif looks_blocked(content):
                     skipped += 1
                     print(f"[SKIP] locked/paywall chapter={number} url={page.url}", flush=True)

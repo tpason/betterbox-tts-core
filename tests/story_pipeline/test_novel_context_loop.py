@@ -27,7 +27,7 @@ def test_load_story_context_includes_catchup_and_voice(tmp_path: Path) -> None:
         json.dumps(
             {
                 "version": 1,
-                "replacements": {"Hồi Quy": "Trọng Sinh"},
+                "replacements": {"Hồi Quy": "Trọng Sinh", "Kiếm Mềm": "Kiếm Ti"},
                 "prompt_rules": [
                     {"rule": "Không dùng 'hồi phục' — dùng 'Hồi Quy'", "hits": 3, "last_chapter": 1},
                 ],
@@ -47,7 +47,9 @@ def test_load_story_context_includes_catchup_and_voice(tmp_path: Path) -> None:
     block = ctx.learning_prompt_block()
     assert "hồi phục" in block or "Hồi Quy" in block
     assert ctx.catchup_prompt_block
-    assert any(e.source == "Hồi Quy" and e.target_vi == "Trọng Sinh" for e in ctx.glossary)
+    assert any(e.source == "Kiếm Mềm" and e.target_vi == "Kiếm Ti" for e in ctx.glossary)
+    # Known-poisoned pair: dropped on load, never taught to the translator.
+    assert not any(e.source == "Hồi Quy" for e in ctx.glossary)
 
 
 def test_translator_prompt_includes_learning_block(tmp_path: Path) -> None:

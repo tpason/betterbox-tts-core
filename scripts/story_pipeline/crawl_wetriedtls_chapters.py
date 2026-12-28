@@ -27,7 +27,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import requests
 from bs4 import BeautifulSoup
@@ -57,6 +57,7 @@ DROP_PREFIXES = (
     "https://dsc.gg/",
     "Link to my ko-fi",
     "Join the Discord",
+    "Join our discord",
     "Support us",
     "Prev Chapter",
     "Next Chapter",
@@ -122,17 +123,16 @@ def extract_chapter_meta(html: str) -> dict[str, Any]:
 
 
 def extract_chapter_content(html: str) -> str:
-    """Extract and clean chapter body text from Next.js RSC HTML content."""
+    """Extract the chapter body: the longest pushed block that is itself HTML.
+
+    Other blocks are page code that can also contain "<p".
+    """
     pattern = r'self\.__next_f\.push\(\[1,"(.*?)"\]\)'
-    content_html = ""
-    for m in re.finditer(pattern, html, re.DOTALL):
-        decoded = _decode_next_script(m.group(1))
-        # Some chapters wrap body in <div class="chp_raw"> instead of leading <p>.
-        if len(decoded) > 300 and ("<p" in decoded or "chp_raw" in decoded):
-            content_html = decoded
-            break
-    if not content_html:
+    blocks = (_decode_next_script(m.group(1)).strip() for m in re.finditer(pattern, html, re.DOTALL))
+    bodies = [b for b in blocks if len(b) > 300 and re.match(r"<(?:p|div|h\d|blockquote|hr)\b", b)]
+    if not bodies:
         return ""
+    content_html = max(bodies, key=len)
     soup = BeautifulSoup(content_html, "html.parser")
     lines = [compact_text(line) for line in soup.get_text("\n").splitlines()]
     cleaned = []
@@ -215,6 +215,7 @@ def upsert_catalog_to_db(metadata: dict[str, Any]) -> dict[str, Any]:
     return repo.upsert_story(
         "wetriedtls",
         {
+            "id": metadata.get("db_story_id"),
             "source_story_id": metadata["source_story_id"],
             "title": metadata["title"],
             "original_title": metadata["title"],
@@ -281,6 +282,35 @@ def enqueue_polish_job(*, story: dict[str, Any], db_chapter: dict[str, Any], slu
     )
 
 
+def chapter_exists(series_slug: str, number: int, session: Session, retries: int, retry_sleep: float) -> bool:
+    """False only for a confirmed missing chapter; anything else unreadable raises."""
+    url = f"{BASE_URL}/series/{series_slug}/chapter-{number}"
+    try:
+        html = fetch_html(url, timeout=15, retries=retries, retry_sleep=retry_sleep, session=session)
+    except RuntimeError as exc:
+        status = getattr(getattr(exc.__cause__, "response", None), "status_code", None)
+        if status in (404, 410):
+            return False
+        raise
+    if not extract_chapter_meta(html).get("chapter_name"):
+        raise RuntimeError(f"No chapter data while looking for the last chapter: {url}")
+    return True
+
+
+def last_existing_chapter(exists: Callable[[int], bool], limit: int = 20000) -> int:
+    """Largest number for which ``exists`` holds, if ``exists`` stays true up to it."""
+    low, high = 0, 1
+    while high <= limit and exists(high):
+        low, high = high, high * 2
+    while high - low > 1:
+        middle = (low + high) // 2
+        if exists(middle):
+            low = middle
+        else:
+            high = middle
+    return low
+
+
 def crawl_chapters(story: dict[str, Any], metadata: dict[str, Any], args: argparse.Namespace, session: Session) -> dict[str, int]:
     from story_db.story_pipeline_db import repository as repo
 
@@ -291,7 +321,11 @@ def crawl_chapters(story: dict[str, Any], metadata: dict[str, Any], args: argpar
     if args.max_chapters:
         chapter_range = range(chapter_range.start, min(chapter_range.stop, chapter_range.start + args.max_chapters))
 
+    stored = repo.downloaded_chapter_numbers(story["id"])
     for number in chapter_range:
+        if number in stored and not args.overwrite:
+            skipped += 1
+            continue
         url = f"{BASE_URL}/series/{slug}/chapter-{number}"
 
         try:
@@ -362,6 +396,7 @@ def main() -> None:
     parser.add_argument("--download-text", action="store_true")
     parser.add_argument("--no-write-files", action="store_true", help="Lưu text vào DB, không ghi file ra disk.")
     parser.add_argument("--raw-en-output-root", default="story_data/raw_en")
+    parser.add_argument("--story-id", default="", help="Existing DB story UUID to update.")
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--stop-on-error", action="store_true")
     parser.add_argument("--enqueue-polish", action="store_true")
@@ -379,28 +414,27 @@ def main() -> None:
     print(f"[FETCH] series page: {series_url}", flush=True)
     series_html = fetch_html(series_url, timeout=args.timeout, retries=args.retries, retry_sleep=args.retry_sleep, session=session)
     metadata = extract_story_metadata(series_html, series_slug)
+    metadata["db_story_id"] = args.story_id or None
     if args.default_author and not metadata.get("author"):
         metadata["author"] = args.default_author
+    if not args.to_chapter:
+        # The series page links only a few chapters, so its highest number is not the last one.
+        last = last_existing_chapter(
+            # The source skips numbers (807 and 808 on one story), so look a little further.
+            lambda number: any(
+                chapter_exists(series_slug, number + ahead, session, args.retries, args.retry_sleep)
+                for ahead in range(5)
+            )
+        )
+        metadata["max_chapter"] = max(last, metadata["max_chapter"])
+        if not metadata["max_chapter"]:
+            raise SystemExit("Cannot find any chapter; pass --to-chapter.")
     print(f"[META] title={metadata['title']!r} author={metadata.get('author')!r} max_chapter={metadata['max_chapter']}", flush=True)
 
     story: dict[str, Any] | None = None
     if args.upsert_db or args.download_text:
         story = upsert_catalog_to_db(metadata)
         print(f"[DB] story_id={story['id']}", flush=True)
-
-    # If max_chapter unknown and to_chapter not specified, probe by fetching chapter 900 down
-    if metadata["max_chapter"] == 0 and not args.to_chapter:
-        print("[PROBE] max_chapter unknown — probing...", flush=True)
-        for probe in (900, 870, 861, 850, 830, 813, 800):
-            try:
-                probe_html = fetch_html(f"{BASE_URL}/series/{series_slug}/chapter-{probe}", timeout=15, retries=2, retry_sleep=1.0, session=session)
-                probe_meta = extract_chapter_meta(probe_html)
-                if probe_meta.get("chapter_name"):
-                    metadata["max_chapter"] = probe
-                    print(f"[PROBE] max_chapter={probe}", flush=True)
-                    break
-            except Exception:
-                pass
 
     if not args.download_text:
         print(f"[DONE] catalog upserted. Use --download-text to fetch chapters.", flush=True)

@@ -146,16 +146,12 @@ def collect_story_page_urls(soup: BeautifulSoup, story_url: str, max_pages: int)
     return urls
 
 
-def _extract_total_chapters_from_text(page_text: str) -> int | None:
-    for pattern in (
-        r"(\d[\d.,]*)\s*chương",
-        r"chương\s*:\s*(\d[\d.,]*)",
-        r"(\d[\d.,]*)\s*chapter",
-    ):
-        match = re.search(pattern, page_text, flags=re.IGNORECASE)
-        if match:
-            return int(match.group(1).replace(".", "").replace(",", ""))
-    return None
+def parse_status(page_text: str) -> str:
+    """Read the "Trạng thái:" field only. Every page says "Truyện Full" in its title and menu."""
+    match = re.search(r"Trạng thái\s*:\s*(full|hoàn thành|trọn bộ|đang ra)", page_text, flags=re.IGNORECASE)
+    if not match:
+        return ""
+    return "Đang ra" if match.group(1).lower() == "đang ra" else "Hoàn thành"
 
 
 def _catalog_page_number(story_url: str, page_url: str) -> int:
@@ -163,6 +159,19 @@ def _catalog_page_number(story_url: str, page_url: str) -> int:
         return 1
     match = re.search(r"/trang-(\d+)/?", urlparse(page_url).path)
     return int(match.group(1)) if match else 1
+
+
+def _is_not_found(exc: RuntimeError) -> bool:
+    response = getattr(exc.__cause__, "response", None)
+    return response is not None and response.status_code == 404
+
+
+def _page_is_missing(url: str, timeout: int, session: Session) -> bool:
+    try:
+        fetch_html(url, timeout, 1, 0, session=session)
+    except RuntimeError as exc:
+        return _is_not_found(exc)
+    return False
 
 
 def parse_catalog(
@@ -209,7 +218,7 @@ def parse_catalog(
         description = clean_text(description_node.get_text(" ", strip=True)) if description_node else ""
 
         page_text = clean_text(first_soup.get_text(" ", strip=True))
-        status = "Hoàn thành" if re.search(r"\b(full|hoàn thành|trọn bộ)\b", page_text, flags=re.IGNORECASE) else ""
+        status = parse_status(page_text)
 
         cover_node = first_soup.select_one("img")
         cover_image_url = ""
@@ -226,12 +235,17 @@ def parse_catalog(
         ]
         soups = [first_soup]
         for page_url in tail_page_urls:
-            soups.append(
-                BeautifulSoup(
-                    fetch_html(page_url, timeout, retries, retry_sleep, session=session),
-                    "html.parser",
-                )
-            )
+            try:
+                page_html = fetch_html(page_url, timeout, retries, retry_sleep, session=session)
+            except RuntimeError as exc:
+                # The site can link several pages past the real last one. A missing page
+                # is the end only if every later linked page is missing too.
+                later = page_urls[page_urls.index(page_url) + 1 :]
+                if _is_not_found(exc) and all(_page_is_missing(url, timeout, session) for url in reversed(later)):
+                    print(f"[INFO] truyenfull_today catalog ends before: {page_url}")
+                    break
+                raise
+            soups.append(BeautifulSoup(page_html, "html.parser"))
             time.sleep(retry_sleep)
 
         chapters: list[TruyenFullChapter] = []
@@ -258,8 +272,8 @@ def parse_catalog(
                 )
 
         chapters.sort(key=lambda item: item.number)
-        listed_total = _extract_total_chapters_from_text(page_text)
-        total_chapters = listed_total or len(chapters)
+        # Not the page text: its menu has "Dưới 100 chương" on every story.
+        total_chapters = max((chapter.number for chapter in chapters), default=0)
         return {
             "source": "truyenfull_today",
             "source_story_id": parse_story_id(story_url),

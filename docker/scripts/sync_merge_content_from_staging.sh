@@ -127,6 +127,14 @@ FROM (
     CASE
       WHEN column_name = 'id' THEN
         format('%I = %I.%I', column_name, '${table}', column_name)
+      WHEN column_name = 'is_active' THEN
+        -- A story hidden locally (merged duplicate) stays hidden until the push hides it on the VPS too.
+        'is_active = stories.is_active AND EXCLUDED.is_active'
+      WHEN column_name = 'author' THEN
+        'author = COALESCE(EXCLUDED.author, stories.author)'
+      WHEN column_name IN ('title', 'original_title', 'display_title', 'title_en') THEN
+        -- The VPS may still hold bot-check headings that were repaired locally.
+        format('%I = CASE WHEN EXCLUDED.%I ILIKE ''%%checking your connection%%'' THEN stories.%I ELSE EXCLUDED.%I END', column_name, column_name, column_name, column_name)
       WHEN column_name = 'metadata' THEN
         'metadata = COALESCE(EXCLUDED.metadata, ''{}''::jsonb) || COALESCE(stories.metadata, ''{}''::jsonb)'
       WHEN column_name = 'cover_image_url' THEN
@@ -203,9 +211,69 @@ FROM (
 SQL
 }
 
+# A story's source_url can change in place on one host (Royal Road slug rename).
+# The staged row then has the same id as a live row but another URL, so the upsert
+# misses (source_id, source_url) and dies on stories_pkey. Move the live row to the
+# staged URL first; it keeps its id, so chapters and reader data stay attached.
+# If another live story owns that URL, skip the staged story and everything under
+# it: merging into the owner would reuse chapter ids of the old row (chapters_pkey)
+# and could delete the owner's chapters. Needs shadow source_id already remapped.
+align_live_story_urls() {
+  echo "[merge] ${MERGE_MODE}: align live stories.source_url for same-id stories"
+  psql_live -v ON_ERROR_STOP=1 -qtA <<'SQL'
+BEGIN;
+CREATE TEMP TABLE _moved ON COMMIT DROP AS
+SELECT live.id, live.source_id, live.source_url AS old_url, ss.source_url AS new_url
+FROM _sync_merge_stories ss
+JOIN public.stories live ON live.id = ss.id AND live.source_id = ss.source_id
+WHERE live.source_url <> ss.source_url;
+
+-- Repeat: moving one row can free the URL that another row is waiting for.
+DO $$
+BEGIN
+  LOOP
+    UPDATE public.stories live
+    SET source_url = m.new_url
+    FROM _moved m
+    WHERE live.id = m.id
+      AND live.source_url <> m.new_url
+      AND NOT EXISTS (
+        SELECT 1 FROM public.stories o
+        WHERE o.source_id = m.source_id AND o.source_url = m.new_url
+      );
+    EXIT WHEN NOT FOUND;
+  END LOOP;
+END $$;
+
+SELECT format('[merge] aligned story %s: %s -> %s', m.id, m.old_url, m.new_url)
+FROM _moved m JOIN public.stories live ON live.id = m.id
+WHERE live.source_url = m.new_url
+ORDER BY m.id;
+
+CREATE TEMP TABLE _blocked ON COMMIT DROP AS
+SELECT m.*, o.id AS owner_id
+FROM _moved m
+JOIN public.stories live ON live.id = m.id AND live.source_url <> m.new_url
+JOIN public.stories o ON o.source_id = m.source_id AND o.source_url = m.new_url;
+
+SELECT format('[merge] WARN: skipped story %s (live url %s): staged url %s belongs to live story %s; not synced until the duplicate is resolved',
+              id, old_url, new_url, owner_id)
+FROM _blocked ORDER BY id;
+
+DELETE FROM _sync_merge_chapter_audio_segments WHERE story_id IN (SELECT id FROM _blocked);
+DELETE FROM _sync_merge_chapter_quality_reports WHERE story_id IN (SELECT id FROM _blocked);
+DELETE FROM _sync_merge_story_source_rank_snapshots WHERE story_id IN (SELECT id FROM _blocked);
+DELETE FROM _sync_merge_story_categories WHERE story_id IN (SELECT id FROM _blocked);
+DELETE FROM _sync_merge_chapters WHERE story_id IN (SELECT id FROM _blocked);
+DELETE FROM _sync_merge_stories WHERE id IN (SELECT id FROM _blocked);
+COMMIT;
+SQL
+}
+
 # Stage/live may share natural keys with different UUIDs. Point shadow FKs at
 # live ids before upsert so inserts do not violate unique(code/slug/url) or FKs.
-# Order: source/category on stories → story_id dependents → chapter_id dependents.
+# Order: source/category on stories → align live story URLs → story_id dependents
+# → chapter_id dependents.
 remap_shadow_fks_to_live() {
   echo "[merge] remap shadow FKs → live ids (sources/categories/stories/chapters natural keys)"
   psql_live -v ON_ERROR_STOP=1 <<'SQL'
@@ -231,7 +299,11 @@ JOIN public.categories live ON live.slug = parent.slug
 WHERE child.parent_id IS NOT NULL
   AND child.parent_id = parent.id
   AND child.parent_id IS DISTINCT FROM live.id;
+SQL
 
+  align_live_story_urls
+
+  psql_live -v ON_ERROR_STOP=1 <<'SQL'
 -- After source_id remap, align story-owned rows to live story UUIDs.
 UPDATE _sync_merge_story_categories scj
 SET story_id = live.id

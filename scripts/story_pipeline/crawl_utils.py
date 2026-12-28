@@ -338,6 +338,49 @@ ROYALROAD_LOCK_PATTERNS: tuple[str, ...] = (
 )
 
 
+# Gate wording that names the chapter itself; trusted at any text length.
+_CHAPTER_GATE_PATTERNS: frozenset[str] = frozenset({
+    "chương này bị khóa",
+    "chương đã bị khóa",
+    "mở khóa chương",
+    "subscribe to read",
+    "premium chapter",
+    "unlock this episode",
+    "chapter locked",
+    "this chapter is locked",
+    "to read this chapter",
+    "log in to purchase",
+    "log in to subscribe",
+    "章节锁定",
+})
+# Lock notices are short. In a full chapter, "earn points", "unlock for" or
+# "dùng linh thạch" is story prose, not a paywall.
+_FULL_CHAPTER_CHARS = 3000
+# A paywalled preview ends with its notice, so every pattern still applies there.
+_GATE_TAIL_CHARS = 200
+
+
+def _matching_patterns(text: str, patterns: tuple[str, ...]) -> tuple[str, ...]:
+    if len(text) < _FULL_CHAPTER_CHARS:
+        return patterns
+    tail = text[-_GATE_TAIL_CHARS:].casefold()
+    return tuple(p for p in patterns if p in _CHAPTER_GATE_PATTERNS or p in tail)
+
+
+_COMPLETED_STATUSES = frozenset({
+    "hoàn thành", "đã hoàn thành", "full", "completed", "complete", "finished", "完结", "已完结", "完本",
+})
+
+
+def completed_from_status(status: Any) -> bool | None:
+    """Whether a source status means the story is finished; None when it has no status.
+
+    None leaves the stored value alone in ``repo.upsert_story``.
+    """
+    value = str(status or "").strip().casefold()
+    return value in _COMPLETED_STATUSES if value else None
+
+
 def looks_blocked(
     text: str,
     extra_patterns: tuple[str, ...] | list[str] = (),
@@ -348,7 +391,7 @@ def looks_blocked(
     story prose like ``unlocked house`` is not treated as a paywall.
     """
     lowered = text.casefold()
-    all_patterns = COMMON_LOCK_PATTERNS + tuple(extra_patterns)
+    all_patterns = _matching_patterns(text, COMMON_LOCK_PATTERNS + tuple(extra_patterns))
     for pattern in all_patterns:
         if " " not in pattern and pattern.isascii() and len(pattern) <= 16:
             if re.search(rf"(?<![a-z0-9]){re.escape(pattern)}(?![a-z0-9])", lowered):
@@ -361,4 +404,4 @@ def looks_blocked(
 def looks_blocked_royalroad(text: str) -> bool:
     """Royal Road lock gate — strict patterns only (no bare 'locked')."""
     lowered = text.casefold()
-    return any(p in lowered for p in ROYALROAD_LOCK_PATTERNS)
+    return any(p in lowered for p in _matching_patterns(text, ROYALROAD_LOCK_PATTERNS))

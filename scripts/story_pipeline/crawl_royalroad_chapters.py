@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from story_db.story_pipeline_db.repository import is_bot_check_title  # noqa: E402
 from scripts.story_pipeline.crawl_utils import (  # noqa: E402
     compact_text as clean_text,
     fetch_html as _fetch_html_base,
@@ -90,6 +91,10 @@ def parse_catalog(story_url: str, timeout: int = 30, retries: int = 3, retry_sle
 
     title_node = soup.select_one("h1") or soup.select_one(".fic-title")
     title = clean_text(title_node.get_text(" ", strip=True)) if title_node else story_slug(story_url)
+    page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    if is_bot_check_title(title) or is_bot_check_title(page_title):
+        # Wording matches the "host unavailable" markers in crawl_stories_from_db.
+        raise RuntimeError(f"Cloudflare bot check instead of story page: {story_url}")
 
     author_node = (
         soup.select_one("h4 a[href*='/profile/']")

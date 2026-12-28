@@ -16,7 +16,7 @@ from scripts.story_pipeline.crawl_stories_from_db import (
 )
 from scripts.story_pipeline.crawl_truyenfull_today_chapters import (
     _catalog_page_number,
-    _extract_total_chapters_from_text,
+    parse_status,
 )
 
 
@@ -45,8 +45,8 @@ def test_truyenfull_tail_min_page():
     assert _truyenfull_tail_min_page(0) == 1
     assert _truyenfull_tail_min_page(25) == 1
     assert _truyenfull_tail_min_page(40) == 1
-    assert _truyenfull_tail_min_page(41) == 1
-    assert _truyenfull_tail_min_page(6973) == 347
+    assert _truyenfull_tail_min_page(151) == 2
+    assert _truyenfull_tail_min_page(6973) == 138
 
 
 def test_truyenfull_catalog_anchor_gap_pulls_earlier_page():
@@ -64,12 +64,14 @@ def test_truyenfull_catalog_anchor_contiguous_uses_tail():
     states = {n: {"is_downloaded": True, "has_raw": True} for n in range(1, 101)}
     assert _first_missing_chapter(states, through=100) is None
     assert _truyenfull_catalog_anchor(states) == 100
-    assert _truyenfull_tail_min_page(100) == 3
+    assert _truyenfull_tail_min_page(200) == 2
 
 
-def test_extract_total_chapters_from_text():
-    assert _extract_total_chapters_from_text("Truyện có 7.196 chương") == 7196
-    assert _extract_total_chapters_from_text("no count here") is None
+def test_parse_status_ignores_site_menu():
+    menu = "Truyện - Đọc Truyện Full | TruyenFull Truyện Full Dưới 100 chương "
+    assert parse_status(menu + "Trạng thái: Đang ra") == "Đang ra"
+    assert parse_status(menu + "Trạng thái: Full Ngày đăng") == "Hoàn thành"
+    assert parse_status(menu) == ""
 
 
 def test_catalog_page_number():
@@ -114,3 +116,81 @@ def test_chapter_fetch_eligible_respects_states():
         args,
         states=states,
     )
+
+
+def test_truyenfull_catalog_tolerates_only_missing_pages_at_the_end(monkeypatch):
+    import pytest
+    import requests
+
+    from scripts.story_pipeline import crawl_truyenfull_today_chapters as tf
+
+    base = "https://truyenfull.live/x/"
+    pages = "".join(f'<a href="{base}trang-{n}/">{n}</a>' for n in (2, 3, 4))
+
+    def fake_fetch(url, *args, missing, **kwargs):
+        if url.endswith(tuple(f"trang-{n}/" for n in missing)):
+            response = requests.Response()
+            response.status_code = 404
+            raise RuntimeError("404") from requests.HTTPError(response=response)
+        number = url.rstrip("/")[-1].replace("x", "1")
+        return f'<h1>X</h1>{pages}<ul class="list-chapter"><a href="{base}chuong-{number}/">Chương {number}</a></ul>'
+
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(4,), **k))
+    assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1, 2, 3]
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2, 4), **k))
+    with pytest.raises(RuntimeError):
+        tf.parse_catalog(base, retry_sleep=0)
+    monkeypatch.setattr(tf, "fetch_html", lambda *a, **k: fake_fetch(*a, missing=(2, 3, 4), **k))
+    assert [c["number"] for c in tf.parse_catalog(base, retry_sleep=0)["chapters"]] == [1]
+
+
+def test_wetriedtls_finds_the_last_chapter_at_any_count():
+    from scripts.story_pipeline.crawl_wetriedtls_chapters import last_existing_chapter
+
+    for count in (0, 1, 7, 700, 950):
+        assert last_existing_chapter(lambda n: n <= count) == count
+
+
+def test_freewebnovel_sees_chapters_newer_than_the_stored_total(monkeypatch):
+    from scripts.story_pipeline import crawl_stories_from_db as crawl
+
+    page = '<h1>X</h1><a href="/novel/x/chapter-101">new</a><a href="/novel/other/chapter-900">other</a>'
+    monkeypatch.setattr(crawl, "fetch_public_en_html", lambda *a, **k: page)
+    row = {"source_url": "https://freewebnovel.com/novel/x", "total_chapters": 100}
+    args = argparse.Namespace(timeout=1, retries=1, retry_sleep=0)
+    assert crawl.parse_freewebnovel_catalog(row, args)["total_chapters"] == 101
+
+
+def test_wetriedtls_does_not_take_a_fetch_failure_for_the_last_chapter(monkeypatch):
+    import pytest
+    import requests
+
+    from scripts.story_pipeline import crawl_wetriedtls_chapters as wt
+
+    def answer(status):
+        def get(*args, **kwargs):
+            response = requests.Response()
+            response.status_code = status
+            response._content = b'<html></html>'
+            return response
+
+        return type("FakeSession", (), {"get": staticmethod(get)})()
+
+    assert wt.chapter_exists("x", 5, answer(404), 1, 0) is False
+    for status in (200, 403, 429, 503):
+        with pytest.raises(RuntimeError):
+            wt.chapter_exists("x", 5, answer(status), 1, 0)
+
+
+def test_wetriedtls_takes_the_chapter_text_not_the_page_code():
+    import json
+
+    from scripts.story_pipeline.crawl_wetriedtls_chapters import extract_chapter_content
+
+    def push(text):
+        return f"self.__next_f.push([1,{json.dumps(text)}])"
+
+    code = '0:{"P":null,"x":"<p>' + "z" * 400 + '"}'
+    body = "<p>" + "Real text. " * 40 + "</p>"
+    assert extract_chapter_content(push(code) + push(body)).startswith("Real text.")
+    assert extract_chapter_content(push(code)) == ""

@@ -35,6 +35,8 @@ def _install(monkeypatch, fetch_fn, *, n=5, host_detect=None):
     monkeypatch.setattr(m, "crawl_generic_vn_catalog", lambda *a, **k: catalog)
     monkeypatch.setattr(m.repo, "upsert_source", lambda *a, **k: None)
     monkeypatch.setattr(m.repo, "upsert_story", lambda *a, **k: {"id": "sid"})
+    # merged code consults crawl states to skip already-fetched chapters; no DB here.
+    monkeypatch.setattr(m.repo, "list_story_chapter_crawl_states", lambda *a, **k: {})
     monkeypatch.setattr(m, "write_if_needed", lambda *a, **k: True)
     monkeypatch.setattr(m, "_prefetch_chapters", lambda *a, **k: {})
     monkeypatch.setattr(m, "enqueue_polish_for_args", lambda *a, **k: None)

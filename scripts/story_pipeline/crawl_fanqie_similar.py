@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
 
 from story_db.story_pipeline_db import repository as repo
 from scripts.story_pipeline.crawl_fanqie_catalog import parse_catalog
+from scripts.story_pipeline.crawl_utils import completed_from_status
 from scripts.story_pipeline.fanqie_mirror_api import (
     book_page_url,
     fetch_book_detail,
@@ -111,7 +112,7 @@ def register_fanqie_story(book_id: str, *, timeout: int, retries: int, retry_sle
             "description": catalog.get("description") or "",
             "cover_image_url": catalog.get("cover_image_url") or "",
             "total_chapters": catalog.get("total_chapters") or 0,
-            "is_completed": (catalog.get("status") or "").lower() in {"已完结", "完结", "completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 "fanqie_book_id": book_id,
                 "slug": catalog.get("slug"),

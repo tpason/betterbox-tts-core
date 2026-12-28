@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.story_pipeline.crawl_utils import looks_blocked  # noqa: E402
+from scripts.story_pipeline.crawl_utils import completed_from_status, looks_blocked  # noqa: E402
 from scripts.story_pipeline.genre_prompts import find_char_map_file, resolve_genre_from_context  # noqa: E402
 from scripts.story_pipeline.crawl_stories_from_db import enqueue_polish_for_args, upsert_downloaded_chapter  # noqa: E402
 from story_db.story_pipeline_db import repository as repo  # noqa: E402
@@ -308,7 +308,7 @@ def upsert_story_to_db(catalog: dict[str, Any]) -> dict[str, Any]:
             "description": catalog.get("description"),
             "cover_image_url": catalog.get("cover_image_url"),
             "total_chapters": catalog.get("total_chapters") or len(catalog.get("chapters") or []),
-            "is_completed": str(catalog.get("status") or "").lower() in {"completed", "complete"},
+            "is_completed": completed_from_status(catalog.get("status")),
             "metadata": {
                 "slug": catalog.get("slug"),
                 "source": "novelfire",
@@ -451,7 +451,11 @@ def run_crawl(args: argparse.Namespace) -> None:
 
         # Step 4: Download chapter text
         imported = skipped = failed = 0
+        stored = repo.downloaded_chapter_numbers(story["id"]) if story else set()
         for ch in chapters:
+            if ch.number in stored and not args.overwrite:
+                skipped += 1
+                continue
             raw_path = chapter_path(output_dir, slug, ch.number)
             if raw_path.exists() and raw_path.stat().st_size > 0 and not args.overwrite:
                 skipped += 1
