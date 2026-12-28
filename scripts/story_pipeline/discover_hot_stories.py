@@ -525,7 +525,33 @@ def apply_filters(
     min_chapters: int,
 ) -> list[StoryCandidate]:
     accepted: list[StoryCandidate] = []
+    # P1-A discovery admission guard (env-gated; default off → no-op). A candidate whose
+    # title was captured from a challenge/interstitial page is dropped (enforce) or only
+    # logged (shadow). High-precision on the TITLE (proven 0 FP on real data) — never a
+    # short-title / missing-author / length filter.
+    import os as _os
+
+    _adm = (_os.environ.get("DISCOVERY_ADMISSION", "off") or "off").strip().lower()
+    _adm_sources = {
+        s.strip().lower()
+        for s in (_os.environ.get("DISCOVERY_ADMISSION_SOURCES") or "").replace(",", " ").split()
+        if s.strip()
+    }
+    _admission_on = _adm in ("shadow", "enforce")
+    if _admission_on:
+        from scripts.story_pipeline.raw_content_validator import looks_like_challenge_title
     for candidate in candidates:
+        if _admission_on and looks_like_challenge_title(getattr(candidate, "title", "")):
+            _src = (getattr(candidate, "source_code", "") or "").lower()
+            _enforce_here = _adm == "enforce" and (not _adm_sources or _src in _adm_sources)
+            print(
+                f"[DISCOVERY_ADMISSION] mode={_adm} source={_src} enforce_here={_enforce_here} "
+                f"drop challenge candidate title={getattr(candidate, 'title', '')!r} "
+                f"url={getattr(candidate, 'source_url', None)}",
+                flush=True,
+            )
+            if _enforce_here:
+                continue
         text = candidate_search_text(candidate)
         exclude_text = candidate_exclude_text(candidate)
         candidate.matched_include_keywords = [

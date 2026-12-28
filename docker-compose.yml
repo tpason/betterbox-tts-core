@@ -545,6 +545,12 @@ services:
       POLISH_CHAPTER_QUALITY_RETRIES: ${POLISH_CHAPTER_QUALITY_RETRIES:-2}
       POLISH_LLM_JUDGE: ${POLISH_LLM_JUDGE:-off}
       POLISH_NUM_CTX: ${POLISH_NUM_CTX:-}
+      # Stable Translation V1 polish fixes (default OFF = legacy). Enable per controlled canary only.
+      POLISH_SAFE_REGISTER_MOP: ${POLISH_SAFE_REGISTER_MOP:-}
+      POLISH_SAFE_TERMINOLOGY_MOP: ${POLISH_SAFE_TERMINOLOGY_MOP:-}
+      POLISH_SAFE_DEDUP: ${POLISH_SAFE_DEDUP:-}
+      POLISH_SAFE_PRONOUN_PIN: ${POLISH_SAFE_PRONOUN_PIN:-}
+      POLISH_SAFE_SEAM_TRIM: ${POLISH_SAFE_SEAM_TRIM:-}
     extra_hosts: *host-gateway
     volumes:
       - .:/app

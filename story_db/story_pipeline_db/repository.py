@@ -1031,6 +1031,27 @@ def _update_story_identity_fields(
         return dict(row)
 
 
+def _existing_story_for_admission(
+    source: dict[str, Any], source_code: str, story: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Best-effort lookup of an already-stored row for the challenge-title guard."""
+    ssid = (story.get("source_story_id") or "").strip() or None
+    if ssid and source_code in STABLE_SOURCE_STORY_ID_CODES:
+        found = find_story_by_source_story_id(str(source["id"]), ssid)
+        if found is not None:
+            return found
+    url = (story.get("source_url") or "").strip() or None
+    if url:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM stories WHERE source_id = %s AND source_url = %s",
+                (source["id"], url),
+            ).fetchone()
+            if row is not None:
+                return dict(row)
+    return None
+
+
 # Headings of bot-check pages that sites serve in place of the story page.
 # Kept narrow: a real novel may be called "Just a Moment", without the trailing dots.
 _BOT_CHECK_TITLE_RE = re.compile(
@@ -1065,6 +1086,62 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Bot-check page instead of a story: {story.get('source_url')} | {story['title']}")
     source = get_source(source_code)
     touch_catalog_checked_at = story.get("touch_catalog_checked_at", True)
+
+    # P1-A discovery admission guard (env-gated; default off → no-op). A title captured
+    # from a challenge/interstitial page must never overwrite a known-good stored title.
+    # DISCOVERY_ADMISSION = off | shadow | enforce. Shadow only logs; enforce substitutes
+    # the existing good title (both the stable-id update path and the INSERT ON CONFLICT
+    # path then persist that title, not the challenge string). is_active is left untouched
+    # — real stories are preserved, never quarantined.
+    import os as _os
+
+    _adm = (_os.environ.get("DISCOVERY_ADMISSION", "off") or "off").strip().lower()
+    _adm_sources = {
+        s.strip().lower()
+        for s in (_os.environ.get("DISCOVERY_ADMISSION_SOURCES") or "").replace(",", " ").split()
+        if s.strip()
+    }
+    _adm_enforce_here = _adm == "enforce" and (
+        not _adm_sources or (source_code or "").lower() in _adm_sources
+    )
+    from scripts.story_pipeline.raw_content_validator import looks_like_challenge_title
+
+    _hold_new_challenge = False  # force a brand-new challenge-title story inactive post-insert
+    if _adm in ("shadow", "enforce") and looks_like_challenge_title(story.get("title")):
+        try:
+            _existing = _existing_story_for_admission(source, source_code, story)
+        except Exception:
+            _existing = None
+        print(
+            f"[DISCOVERY_ADMISSION] mode={_adm} source={source_code} enforce_here={_adm_enforce_here} "
+            f"challenge_title={story.get('title')!r} existing={'yes' if _existing else 'no'}",
+            flush=True,
+        )
+        if _adm_enforce_here:
+            from datetime import datetime, timezone
+
+            if _existing and _existing.get("title"):
+                # Existing story: preserve the known-good title, never overwrite with the
+                # challenge string. is_active untouched (real story, never quarantined).
+                _md = dict(story.get("metadata") or {})
+                _md["ingest_title_challenge_blocked_at"] = datetime.now(timezone.utc).isoformat()
+                story = {
+                    **story,
+                    "title": _existing["title"],
+                    "original_title": _existing.get("original_title") or _existing["title"],
+                    "title_en": _existing.get("title_en"),
+                    "title_ko": _existing.get("title_ko"),
+                    "title_zh": _existing.get("title_zh"),
+                    "metadata": _md,
+                }
+            elif not _existing:
+                # Brand-new story whose ONLY title is a challenge string: a direct repo
+                # insert must NOT create an active story (defense-in-depth beyond
+                # discover_hot_stories.apply_filters). Hold it inactive post-insert.
+                _hold_new_challenge = True
+                _md = dict(story.get("metadata") or {})
+                _md["ingest_challenge_title_held_at"] = datetime.now(timezone.utc).isoformat()
+                story = {**story, "metadata": _md}
 
     # Auto-derive language-specific title fields if caller doesn't provide them.
     # Callers may override by passing title_en/title_ko/title_zh explicitly.
@@ -1227,6 +1304,16 @@ def upsert_story(source_code: str, story: dict[str, Any]) -> dict[str, Any]:
         ).fetchone()
         assert row is not None
         story_row = dict(row)
+        if _hold_new_challenge and story_row.get("is_new_insert"):
+            conn.execute(
+                "UPDATE stories SET is_active = FALSE, updated_at = now() WHERE id = %s",
+                (story_row["id"],),
+            )
+            story_row["is_active"] = False
+            print(
+                f"[DISCOVERY_ADMISSION] held new challenge-title story inactive id={story_row['id']}",
+                flush=True,
+            )
         if story.get("rank_position"):
             record_source_rank_snapshot(
                 conn,
@@ -1284,6 +1371,85 @@ def upsert_chapter(story_id: str, chapter: dict[str, Any]) -> dict[str, Any]:
                     (int(by_url["chapter_number"]), story_id),
                 )
                 return dict(by_url)
+
+        # --- P1-A: raw-content validation gate (env-gated; default off → no-op) ---
+        # CRAWL_RAW_VALIDATION = off | shadow | enforce ; CRAWL_RAW_VALIDATION_SOURCES
+        # = canary allow-list. Shadow only logs; enforce blocks INVALID content by
+        # dropping the new raw (COALESCE keeps last-good) and not marking downloaded.
+        # NOTE: is_downloaded uses `chapters.is_downloaded OR EXCLUDED.is_downloaded`
+        # below, so an existing TRUE is NEVER flipped to FALSE by a rejected write.
+        # The decision is surfaced on the returned row (_raw_validation) so callers can
+        # suppress success broadcasts/counters for a rejected write.
+        import os as _os
+
+        _rv_result: dict[str, Any] | None = None
+        _rv_mode = (_os.environ.get("CRAWL_RAW_VALIDATION", "off") or "off").strip().lower()
+        _rv_src = str(chapter.get("source_code") or "").lower()
+        _rv_canary = {
+            s.strip().lower()
+            for s in (_os.environ.get("CRAWL_RAW_VALIDATION_SOURCES") or "").replace(",", " ").split()
+            if s.strip()
+        }
+        # Whether a rejection/error at THIS write should actually block (enforce + the
+        # source is in the canary, or no canary list set).
+        _rv_enforce_here = _rv_mode == "enforce" and (not _rv_canary or _rv_src in _rv_canary)
+        if (
+            _rv_mode in ("shadow", "enforce")
+            and chapter.get("raw_text_content")
+            and chapter.get("is_downloaded")
+        ):
+            try:
+                from scripts.story_pipeline.raw_content_validator import (
+                    decide_download_policy,
+                )
+
+                _pol = decide_download_policy(
+                    raw_text_content=chapter.get("raw_text_content"),
+                    is_downloaded=bool(chapter.get("is_downloaded")),
+                    source_code=_rv_src,
+                    mode=_rv_mode,
+                    canary_sources=_os.environ.get("CRAWL_RAW_VALIDATION_SOURCES"),
+                )
+                if _pol.log_line:
+                    print(_pol.log_line, flush=True)
+                _rv_result = {
+                    "status": _pol.status,
+                    "reason": _pol.reason,
+                    "enforced": _pol.enforced,
+                    "accepted_new_raw": not _pol.enforced,
+                }
+                if _pol.enforced:
+                    chapter = {
+                        **chapter,
+                        "raw_text_content": _pol.raw_text_content,
+                        "is_downloaded": _pol.is_downloaded,
+                    }
+            except Exception as _rv_exc:
+                # Never let the gate crash a write. But for an ENFORCED source a validator
+                # failure must FAIL CLOSED: an unverified raw must not be promoted. Drop
+                # the new raw (COALESCE keeps last-good), do not mark downloaded, and record
+                # the error so the chapter can be retried/reviewed. For off/shadow and
+                # non-canary enforce, leave the write unchanged (fail-open, logged).
+                print(
+                    f"[RAW_VALIDATION] ERROR validator_failed mode={_rv_mode} "
+                    f"source={_rv_src or '?'} enforce_here={_rv_enforce_here}: {_rv_exc!r}",
+                    flush=True,
+                )
+                if _rv_enforce_here:
+                    chapter = {**chapter, "raw_text_content": None, "is_downloaded": False}
+                    _rv_result = {
+                        "status": "error",
+                        "reason": f"validator_failed: {_rv_exc!r}",
+                        "enforced": True,
+                        "accepted_new_raw": False,
+                    }
+                else:
+                    _rv_result = {
+                        "status": "error",
+                        "reason": f"validator_failed: {_rv_exc!r}",
+                        "enforced": False,
+                        "accepted_new_raw": True,
+                    }
 
         params = {
             "story_id": story_id,
@@ -1403,7 +1569,10 @@ def upsert_chapter(story_id: str, chapter: dict[str, Any]) -> dict[str, Any]:
                 """,
                 (int(row["chapter_number"]), story_id),
             )
-            return dict(row)
+            _r = dict(row)
+            if _rv_result is not None:
+                _r["_raw_validation"] = _rv_result
+            return _r
 
         assert row is not None
         conn.execute(
@@ -1415,7 +1584,10 @@ def upsert_chapter(story_id: str, chapter: dict[str, Any]) -> dict[str, Any]:
             """,
             (chapter_number, story_id),
         )
-        return dict(row)
+        _r = dict(row)
+        if _rv_result is not None:
+            _r["_raw_validation"] = _rv_result
+        return _r
 
 
 def update_story_display_title(

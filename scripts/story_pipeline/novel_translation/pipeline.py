@@ -1050,6 +1050,31 @@ def translate_chapter(
         all_lines.extend(cr.polished_lines)
     polished_text = reconstruct_text(all_lines, segment_kinds=segment_kinds)
 
+    # TP P1-Beta.1: binding-aware register normalization (stable-ID semantic sidecar).
+    # OFF by default (POLISH_BINDING_AWARE_REGISTER). When ON, the resolver's per-segment
+    # binding decides register per line (ALLOW hostile-bound dialogue / UNKNOWN preserve /
+    # REJECT log) and the legacy whole-chapter register mop then runs in preserve mode
+    # (safe_register_mop_enabled() couples to this flag), so 2nd-person coarsening has exactly
+    # one responsible site. When OFF this block is a no-op → baseline is byte-identical.
+    try:
+        from .binding_aware_register import (
+            apply_binding_aware_register,
+            binding_aware_register_enabled,
+            build_line_binding_map,
+        )
+
+        if binding_aware_register_enabled() and all_lines:
+            _bmap = build_line_binding_map(chunks_to_process)
+            all_lines, _breg_stats = apply_binding_aware_register(all_lines, _bmap)
+            polished_text = reconstruct_text(all_lines, segment_kinds=segment_kinds)
+            log.info(
+                "[BINDING_REGISTER] ch=%d allow=%d unknown=%d reject=%d coarsened=%d",
+                chapter_number, _breg_stats.allow, _breg_stats.unknown,
+                _breg_stats.reject, _breg_stats.coarsened_lines,
+            )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("[BINDING_REGISTER] skipped: %s", exc)
+
     # Strip notices that slipped through translation (VI watermarks).
     try:
         from scripts.story_pipeline.platform_notice_strip import strip_platform_notices
@@ -1566,6 +1591,28 @@ def translate_chapter(
             "[FINAL_QA] verdict=%s violations=%d",
             final_qa.verdict, len(final_qa.violations),
         )
+
+    # TP P1-Alpha: conservative semantic delta guard (feature-gated, OFF by default).
+    # Runs AFTER every mutating stage; compares the final polish against the translated
+    # baseline and repairs only high-confidence narrative-person corruptions (never a
+    # whole-chapter rollback, never discards resolver/patcher/term-alignment fixes).
+    try:
+        from polish_delta_guard import (
+            apply_semantic_delta_guard,
+            semantic_delta_guard_enabled,
+        )
+
+        if semantic_delta_guard_enabled() and polished_text and translated_text:
+            polished_text, _guard_rep = apply_semantic_delta_guard(translated_text, polished_text)
+            if _guard_rep.changed or _guard_rep.shadow_unknown:
+                log.info(
+                    "[DELTA_GUARD] ch=%d repaired_self=%d restored_flip=%d unknown=%d fallback_rate=%.3f",
+                    chapter_number, _guard_rep.repaired_self_pronoun,
+                    _guard_rep.restored_person_flip, _guard_rep.shadow_unknown,
+                    _guard_rep.fallback_rate,
+                )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("[DELTA_GUARD] skipped: %s", exc)
 
     total = time.monotonic() - t_start
     log.info("[PIPELINE] ch=%d done in %.1fs", chapter_number, total)

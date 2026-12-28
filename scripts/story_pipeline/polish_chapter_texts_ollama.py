@@ -29,6 +29,8 @@ try:
         BLOCKING_QUALITY_ISSUES,
         check_polished_quality as _ext_check_quality,
         issue_to_repair_hint,
+        safe_seam_trim_enabled,
+        strip_echoed_preceding,
     )
     _QUALITY_RETRY_AVAILABLE = True
 except ImportError:
@@ -36,6 +38,8 @@ except ImportError:
     _QUALITY_RETRY_AVAILABLE = False
     def _ext_check_quality(*args, **kwargs): return []  # type: ignore[misc]
     def issue_to_repair_hint(issue: str) -> str: return issue  # type: ignore[misc]
+    def safe_seam_trim_enabled() -> bool: return False  # type: ignore[misc]
+    def strip_echoed_preceding(output, preceding): return output, 0  # type: ignore[misc]
 from ollama_context import (
     OllamaContextMetrics,
     OllamaContextTracker,
@@ -1059,6 +1063,10 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
                 print(f"  [{label}] sub-chunk {si} still bad; using raw sub-chunk")
                 parts.append(sub)
             else:
+                if safe_seam_trim_enabled() and sub_preceding:
+                    sub_polished, n_trim = strip_echoed_preceding(sub_polished, sub_preceding)
+                    if n_trim:
+                        print(f"  [{label}] SEAM_TRIM sub-chunk {si}: dropped {n_trim} echoed sentence(s)")
                 parts.append(sub_polished)
             sub_preceding = _tail_context(parts[-1])
         return "\n\n".join(parts)
@@ -1112,9 +1120,16 @@ def polish_file(input_path: Path, output_path: Path, args: argparse.Namespace) -
                 polished = attempt
                 break
 
-            polished_chunks.append(polished or "")
+            chunk_out = polished or ""
+            # TP D3: strip any leading sentences that verbatim-echo the carried
+            # preceding context (prevents chunk-boundary duplication at the seam).
+            if safe_seam_trim_enabled() and preceding_context and chunk_out:
+                chunk_out, n_trim = strip_echoed_preceding(chunk_out, preceding_context)
+                if n_trim:
+                    print(f"[SEAM_TRIM] chunk {idx}/{len(chunks)}: dropped {n_trim} echoed sentence(s)")
+            polished_chunks.append(chunk_out)
             # Cập nhật preceding context từ kết quả vừa polish
-            preceding_context = _tail_context(polished or "")
+            preceding_context = _tail_context(chunk_out)
 
     final_text = "\n\n".join(polished_chunks)
     final_text, polish_corrections = apply_story_memory_replacements_tracked(final_text, story_memory)

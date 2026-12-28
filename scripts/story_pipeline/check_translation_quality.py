@@ -421,6 +421,335 @@ def _normalize_paragraph(p: str) -> str:
     return _NORMALIZE_PARA_RE.sub(" ", p.lower()).strip()
 
 
+# ── TP D1: safe de-dup extension (chunk-boundary repeats) ───────────────────
+# The paragraph-level dedup below catches whole-paragraph dups and >=3-paragraph
+# runs, but misses two chunk-boundary signatures observed on repolished chapters:
+#   (1) prefix echo  — a standalone paragraph that is the verbatim prefix of the
+#       adjacent paragraph ("A" then "A + continuation"); the length ratio fails
+#       the near-dup pre-filter so it slips through.
+#   (2) sentence repeat — an exact verbatim sentence repeated a few sentences
+#       later, living inside larger paragraphs (never compared as a unit).
+# Both passes are deterministic and gated behind POLISH_SAFE_DEDUP (OFF default)
+# so historical behavior is byte-identical until a controlled canary enables it.
+
+_SAFE_DEDUP_MIN_PREFIX = 60       # min normalized chars for a prefix-echo drop
+_SAFE_DEDUP_MIN_SENT = 40         # min normalized chars for a sentence-repeat drop
+_SAFE_DEDUP_SENT_WINDOW = 8       # look-back window (sentences) for exact repeats
+_SAFE_DEDUP_SENT_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
+
+
+def safe_dedup_enabled() -> bool:
+    """TP D1 flag. OFF unless POLISH_SAFE_DEDUP is truthy.
+
+    When ON, dedupe_polished_repeats() gains the prefix-echo and sentence-repeat
+    passes described above, and the guarded save path (commit_guarded_chapter_outputs)
+    runs dedupe before persisting. Default OFF -> zero behavior change in production.
+    """
+    return os.environ.get("POLISH_SAFE_DEDUP", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _dedupe_prefix_echoes(paragraphs: list[str]) -> tuple[list[str], int]:
+    """Drop a paragraph that is the verbatim prefix of its neighbour.
+
+    Keeps the superset paragraph (the one that continues the narrative) and drops
+    the standalone echo. The prefix must end on a word boundary so partial-word
+    coincidences are never removed.
+    """
+    out: list[str] = []
+    removed = 0
+    i = 0
+    n = len(paragraphs)
+    while i < n:
+        cur = paragraphs[i]
+        if i + 1 < n:
+            a = _normalize_paragraph(cur)
+            b = _normalize_paragraph(paragraphs[i + 1])
+            if (
+                len(a) >= _SAFE_DEDUP_MIN_PREFIX
+                and a != b
+                and b.startswith(a)
+                and b[len(a):len(a) + 1] in (" ", "")
+            ):
+                removed += 1
+                i += 1  # drop standalone echo, keep superset neighbour
+                continue
+            if (
+                len(b) >= _SAFE_DEDUP_MIN_PREFIX
+                and a != b
+                and a.startswith(b)
+                and a[len(b):len(b) + 1] in (" ", "")
+            ):
+                removed += 1
+                out.append(cur)
+                i += 2  # drop echo-of-cur neighbour
+                continue
+        out.append(cur)
+        i += 1
+    return out, removed
+
+
+def _dedupe_sentence_repeats(
+    text: str, *, window: int = _SAFE_DEDUP_SENT_WINDOW
+) -> tuple[str, int]:
+    """Drop an exact verbatim sentence (>= _SAFE_DEDUP_MIN_SENT norm chars) that
+    repeats within `window` preceding sentences. The first occurrence is always
+    kept.
+
+    Structure is preserved: blank-line paragraph breaks AND single-newline line
+    breaks inside a paragraph both survive. A physical line is reflowed only when
+    a duplicate sentence is actually dropped from it; a line whose sentences are
+    all dropped (e.g. a duplicated heading on its own line) is removed. Lines that
+    lose nothing keep their exact text, so de-dup never silently reparagraphs the
+    chapter (which would disturb reader_formatted_text_content / TTS segmentation).
+    """
+    paras = re.split(r"\n\s*\n", text or "")
+    # (paragraph index, line index within paragraph, sentence)
+    flat: list[tuple[int, int, str]] = []
+    for pi, p in enumerate(paras):
+        for li, line in enumerate(p.split("\n")):
+            for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(line):
+                if s.strip():
+                    flat.append((pi, li, s.strip()))
+    norms = [_normalize_paragraph(s) for _, _, s in flat]
+    keep: list[tuple[int, int, str]] = []
+    removed = 0
+    for idx, (pi, li, s) in enumerate(flat):
+        nrm = norms[idx]
+        if len(nrm) >= _SAFE_DEDUP_MIN_SENT and any(
+            idx - b >= 0 and norms[idx - b] == nrm for b in range(1, window + 1)
+        ):
+            removed += 1
+            continue
+        keep.append((pi, li, s))
+    if not removed:
+        return text, 0
+    # rebuild preserving paragraph- and line-structure
+    paras_out: dict[int, dict[int, list[str]]] = {}
+    order: list[int] = []
+    for pi, li, s in keep:
+        if pi not in paras_out:
+            paras_out[pi] = {}
+            order.append(pi)
+        paras_out[pi].setdefault(li, []).append(s)
+    rebuilt_paras: list[str] = []
+    for pi in order:
+        lines = paras_out[pi]
+        rebuilt_paras.append("\n".join(" ".join(lines[li]) for li in sorted(lines)))
+    return "\n\n".join(rebuilt_paras).strip(), removed
+
+
+def _apply_safe_dedup_passes(text: str) -> tuple[str, int]:
+    """Run both TP D1 passes. Caller decides whether the flag is on."""
+    paras = [p for p in re.split(r"\n\s*\n", text) if p.strip()]
+    paras, n_prefix = _dedupe_prefix_echoes(paras)
+    text = "\n\n".join(paras).strip()
+    text, n_sent = _dedupe_sentence_repeats(text)
+    return text, n_prefix + n_sent
+
+
+# ── TP D3: chunk-seam echo trim (ROOT-CAUSE of chunk-boundary duplication) ──
+# translate/polish process a chapter chunk-by-chunk, feeding the tail of the
+# previous chunk's output (_tail_context, <=1200 chars) into the next chunk's
+# prompt as "preceding context" for continuity. The model is told not to
+# re-translate it, but sometimes re-emits that context verbatim at the START of
+# its output, so the joined chapter contains the seam sentences twice. TP D1
+# de-dup is the post-hoc CURE; this is the PREVENTION: before a chunk's output
+# is appended, strip any LEADING sentences that verbatim-echo the carried
+# preceding context. Only the leading seam is touched (never interior content),
+# only exact normalized sentence matches >= _SAFE_DEDUP_MIN_SENT, and never the
+# whole output. Gated behind POLISH_SAFE_SEAM_TRIM (OFF default).
+
+def safe_seam_trim_enabled() -> bool:
+    """TP D3 flag. OFF unless POLISH_SAFE_SEAM_TRIM is truthy."""
+    return os.environ.get("POLISH_SAFE_SEAM_TRIM", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def strip_echoed_preceding(output: str, preceding: str) -> tuple[str, int]:
+    """Trim leading sentences of `output` that verbatim-echo `preceding`.
+
+    Returns (trimmed_output, n_sentences_dropped). Caller decides whether the
+    flag is on. Safe by construction:
+      - only a contiguous run of leading sentences is removed (the seam);
+      - each removed sentence must normalize-equal a sentence in `preceding`
+        and be >= _SAFE_DEDUP_MIN_SENT normalized chars (short echoes ignored);
+      - never removes the entire output (if every sentence matches, no-op).
+    """
+    if not output or not output.strip() or not preceding or not preceding.strip():
+        return output, 0
+    prec_sents = {
+        n
+        for n in (
+            _normalize_paragraph(s)
+            for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(preceding)
+            if s.strip()
+        )
+        if len(n) >= _SAFE_DEDUP_MIN_SENT
+    }
+    if not prec_sents:
+        return output, 0
+    para_list = re.split(r"\n\s*\n", output)
+    flat: list[tuple[int, str]] = []
+    for pi, p in enumerate(para_list):
+        for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(p):
+            if s.strip():
+                flat.append((pi, s.strip()))
+    if not flat:
+        return output, 0
+    drop = 0
+    for _pi, s in flat:
+        nrm = _normalize_paragraph(s)
+        if len(nrm) >= _SAFE_DEDUP_MIN_SENT and nrm in prec_sents:
+            drop += 1
+        else:
+            break
+    if drop == 0 or drop >= len(flat):
+        return output, 0  # nothing to trim, or would remove the whole output
+    kept = flat[drop:]
+    rebuilt: dict[int, list[str]] = {}
+    order: list[int] = []
+    for pi, s in kept:
+        if pi not in rebuilt:
+            rebuilt[pi] = []
+            order.append(pi)
+        rebuilt[pi].append(s)
+    return "\n\n".join(" ".join(rebuilt[pi]) for pi in order).strip(), drop
+
+
+# ── TP D2: first-person pronoun pin (narration tôi/ta consistency) ──────────
+# A first-person narrator drifts between "tôi" and "ta" across chapters (17/33 on
+# the Regressor audit). This normalizes the minority first-person form to the story's
+# dominant one, but ONLY in narration and ONLY for genuinely first-person chapters.
+# "ta" is ambiguous, so every one of these guards is load-bearing:
+#   - quotes/brackets masked (dialogue + system/entity messages excluded)
+#   - 3rd-person suffix + plural heads excluded (anh/cô/ông ta, chúng/người ta)
+#   - any paragraph that addresses a 2nd person (mày/ngươi/mi) is skipped wholesale
+#     (it is almost certainly someone speaking; their "ta" is an in-character voice)
+#   - a 1st-person-story gate: fire only when narration first-person is frequent, so
+#     3rd-person stories (no narrator "tôi"/"ta") are never touched.
+# Gated behind POLISH_SAFE_PRONOUN_PIN (OFF default) -> byte-identical legacy behavior.
+
+_PRONOUN_PIN_BLOCK = frozenset({
+    "chúng", "người", "các", "bọn", "tụi",          # plural / idiom heads
+    "anh", "chị", "cô", "ông", "bà", "hắn", "gã",    # 3rd-person suffix heads
+    "lão", "y", "nó", "mụ", "thằng", "con", "đứa", "ngài", "cậu", "ẻm",
+})
+_PRONOUN_QUOTE_SPAN_RE = re.compile(r'“[^”]*”|"[^"]*"|«[^»]*»|‘[^’]*’|\[[^\]]*\]|【[^】]*】')
+_PRONOUN_WORD_BEFORE_RE = re.compile(r"([A-Za-zÀ-ỹĐđ]+)\s*$")
+_PRONOUN_SECOND_PERSON_RE = re.compile(
+    r"\b(mày|ngươi|mi|bay|các ngươi|các người|bọn mày|chúng mày|bọn ngươi|nhà ngươi)\b",
+    re.IGNORECASE,
+)
+_TA_WORD_RE = re.compile(r"\bta\b", re.IGNORECASE)
+_TOI_WORD_RE = re.compile(r"\btôi\b", re.IGNORECASE)
+
+
+def safe_pronoun_pin_enabled() -> bool:
+    """TP D2 flag. OFF unless POLISH_SAFE_PRONOUN_PIN is truthy. Default OFF -> no change."""
+    return os.environ.get("POLISH_SAFE_PRONOUN_PIN", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _pronoun_mask_quotes(seg: str) -> list[tuple[str, bool]]:
+    """Split a line into (text, is_narration) spans; quoted/bracketed spans are not narration."""
+    out: list[tuple[str, bool]] = []
+    last = 0
+    for m in _PRONOUN_QUOTE_SPAN_RE.finditer(seg):
+        if m.start() > last:
+            out.append((seg[last:m.start()], True))
+        out.append((m.group(0), False))
+        last = m.end()
+    if last < len(seg):
+        out.append((seg[last:], True))
+    return out
+
+
+def _pronoun_para_skipped(para: str) -> bool:
+    """True for em-dash dialogue lines or any line that addresses a 2nd person."""
+    head = para.lstrip()[:1]
+    if head in ("—", "–", "-"):
+        return True
+    return bool(_PRONOUN_SECOND_PERSON_RE.search(para))
+
+
+def _count_narration_first_person(text: str) -> tuple[int, int]:
+    """Count guarded narration 'tôi' and first-person 'ta' (excludes 3rd-person/plural)."""
+    toi = ta = 0
+    for para in re.split(r"\n", text or ""):
+        if _pronoun_para_skipped(para):
+            continue
+        for seg, is_narr in _pronoun_mask_quotes(para):
+            if not is_narr:
+                continue
+            toi += len(_TOI_WORD_RE.findall(seg))
+            for m in _TA_WORD_RE.finditer(seg):
+                wm = _PRONOUN_WORD_BEFORE_RE.search(seg[:m.start()])
+                if (wm.group(1).lower() if wm else "") not in _PRONOUN_PIN_BLOCK:
+                    ta += 1
+    return toi, ta
+
+
+def _pronoun_story_gate(text: str, toi: int, ta: int) -> bool:
+    """Fire only for genuinely first-person chapters (enough narration first-person)."""
+    total = toi + ta
+    return total >= max(20, len(text or "") // 800)
+
+
+def pin_first_person_pronoun(text: str) -> tuple[str, int]:
+    """Normalize the minority first-person pronoun to the dominant one, in narration only.
+
+    No-op (returns text unchanged, 0) when the 1st-person-story gate fails. Deterministic.
+    """
+    if not text:
+        return text, 0
+    toi, ta = _count_narration_first_person(text)
+    if not _pronoun_story_gate(text, toi, ta):
+        return text, 0
+    pin = "tôi" if toi >= ta else "ta"
+    src_re = _TA_WORD_RE if pin == "tôi" else _TOI_WORD_RE
+    changes = 0
+
+    def repl(m: "re.Match[str]") -> str:
+        nonlocal changes
+        seg = m.string
+        if pin == "tôi":
+            wm = _PRONOUN_WORD_BEFORE_RE.search(seg[:m.start()])
+            if (wm.group(1).lower() if wm else "") in _PRONOUN_PIN_BLOCK:
+                return m.group(0)
+        changes += 1
+        word = m.group(0)
+        if pin == "tôi":
+            return "Tôi" if word[0].isupper() else "tôi"
+        return "Ta" if word[0].isupper() else "ta"
+
+    new_paras: list[str] = []
+    for para in re.split(r"\n", text):
+        if _pronoun_para_skipped(para):
+            new_paras.append(para)
+            continue
+        pieces = [
+            (src_re.sub(repl, seg) if is_narr else seg)
+            for seg, is_narr in _pronoun_mask_quotes(para)
+        ]
+        new_paras.append("".join(pieces))
+    if not changes:
+        return text, 0
+    return "\n".join(new_paras), changes
+
+
+def _has_pronoun_drift(text: str, *, min_total: int = 20, min_minority: float = 0.30) -> bool:
+    """Detector: a first-person chapter whose narration mixes tôi/ta (minority >= 30%)."""
+    toi, ta = _count_narration_first_person(text)
+    total = toi + ta
+    if total < min_total or not _pronoun_story_gate(text, toi, ta):
+        return False
+    return (min(toi, ta) / total) >= min_minority
+
+
 def _has_repeated_content(
     text: str, min_block: int = 60, near_dup_ratio: float = 0.92, window: int = 8
 ) -> bool:
@@ -432,6 +761,11 @@ def _has_repeated_content(
     raw_paras = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
     if _find_repeated_paragraph_runs(raw_paras, min_run=3):
         return True
+    if safe_dedup_enabled():
+        # TP D1: also surface prefix-echo and sentence-level verbatim repeats.
+        _, n_safe = _apply_safe_dedup_passes("\n\n".join(raw_paras))
+        if n_safe:
+            return True
     paragraphs = [
         _normalize_paragraph(p)
         for p in raw_paras
@@ -532,10 +866,14 @@ def dedupe_polished_repeats(
             continue
         kept_norm.append(norm)
         kept.append(paragraph)
+    cleaned = "\n\n".join(kept).strip()
     total = removed_runs + removed
+    if safe_dedup_enabled():
+        cleaned, n_safe = _apply_safe_dedup_passes(cleaned)
+        total += n_safe
     if not total:
         return text, 0
-    return "\n\n".join(kept).strip(), total
+    return cleaned, total
 
 
 # ── Completeness / structure checks (warning-only until calibrated) ─────────
@@ -761,7 +1099,20 @@ def check_polished_quality(
         issues.append(f"untranslated_slang:{','.join(slang_found[:8])}")
 
     # Check 7b/7c: soft-voice pack (EN titles + stiff calques + style smells)
-    issues.extend(soft_voice_quality_issues(text, genre=genre))
+    soft_issues = soft_voice_quality_issues(text, genre=genre)
+    # Share the golden terminology flag policy. "hồi phục" is an ordinary
+    # healing/recovery surface in safe mode, so do not make it a chunk-retry
+    # trigger. Keep every other stiff-calque finding intact.
+    try:
+        from golden_term_checklist import safe_terminology_mop_enabled
+        if safe_terminology_mop_enabled():
+            soft_issues = [
+                issue for issue in soft_issues
+                if not (issue.startswith("stiff_calque:") and "hồi phục" in issue.lower())
+            ]
+    except ImportError:
+        pass
+    issues.extend(soft_issues)
 
     # Check 8: completeness vs source (warning-only)
     if source_text:
@@ -1336,23 +1687,68 @@ def is_strict_quality_gate(args: argparse.Namespace | None) -> bool:
     return str(getattr(args, "quality_gate", "block") or "block").lower() == "strict"
 
 
-_WESTERN_REGISTER_WORD_FIXES = (
+# 2nd-person address COARSENING. These need speaker/addressee/register binding, which is
+# NOT available at this chapter-wide text mop: ngươi/mi are register-neutral archaic 2nd
+# person, "mày" is coarse/hostile. Applying them unconditionally corrupts narration — the
+# TP P1-Alpha.2 root cause (fix_western_register introduced 23/24 narration "mày" on the
+# regressor). Gated OFF by POLISH_SAFE_REGISTER_MOP (default): preserved below when safe.
+_SEMANTIC_ADDRESS_FIXES = (
     # Order: multi-word first so "các ngươi" does not become stiff "các mày".
     (re.compile(r"\bcác\s+ngươi\b", re.IGNORECASE), "chúng mày"),
     (re.compile(r"\bngươi\b", re.IGNORECASE), "mày"),
     (re.compile(r"\bmi\b", re.IGNORECASE), "mày"),
+)
+# Archaic 1st-person self-reference → neutral "ta". NOTE (GPT review, TP P1-Alpha.2): this is a
+# SEMANTIC register transformation, not purely lexical — bổn tọa/lão tử carry status/age/arrogance
+# nuance that "ta" erases. Kept applied in both modes for now (no refactor this milestone);
+# flagged in the semantic-mutation backlog for future binding-aware handling.
+_LEXICAL_SELF_FIXES = (
     (re.compile(r"\bbổn tọa\b", re.IGNORECASE), "ta"),
     (re.compile(r"\blão tử\b", re.IGNORECASE), "ta"),
 )
+# Back-compat: full ordered table (semantic address first, as the historical mop applied).
+_WESTERN_REGISTER_WORD_FIXES = _SEMANTIC_ADDRESS_FIXES + _LEXICAL_SELF_FIXES
 _DIALOGUE_BAN_RE = re.compile(r'"([^"\n]{0,400})"')
 
 
 def fix_western_register_in_text(text: str) -> tuple[str, int]:
-    """Deterministic western_fantasy register cleanup before quality gate."""
+    """Deterministic register cleanup before quality gate.
+
+    Default (POLISH_SAFE_REGISTER_MOP off): historical behavior — coarsens archaic 2nd-person
+    ngươi/mi → mày and các ngươi → chúng mày, normalizes archaic self-reference, softens
+    'bạn' → 'cậu' inside quotes.
+
+    TP P1-Alpha.2 safe mode (flag on): the 2nd-person COARSENING is skipped because the mop
+    has no speaker/addressee/register binding here and corrupts narration; the archaic forms
+    are PRESERVED and the count logged UNKNOWN. Lexical self-reference and in-quote softening
+    are unchanged. OFF by default → identical output to the historical mop.
+    """
     if not text:
         return text, 0
+    try:
+        from genre_prompts import safe_register_mop_enabled
+
+        safe = safe_register_mop_enabled()
+    except Exception:  # noqa: BLE001
+        safe = False
+
     total = 0
-    for pat, repl in _WESTERN_REGISTER_WORD_FIXES:
+    if safe:
+        preserved = sum(len(pat.findall(text)) for pat, _ in _SEMANTIC_ADDRESS_FIXES)
+        if preserved:
+            import logging
+
+            logging.getLogger(__name__).info(
+                "[REGISTER_MOP] safe mode: preserved %d unbound 2nd-person address form(s) "
+                "(ngươi/mi/các ngươi) as UNKNOWN — not coarsened to mày",
+                preserved,
+            )
+    else:
+        for pat, repl in _SEMANTIC_ADDRESS_FIXES:
+            text, n = pat.subn(repl, text)
+            total += n
+
+    for pat, repl in _LEXICAL_SELF_FIXES:
         text, n = pat.subn(repl, text)
         total += n
 

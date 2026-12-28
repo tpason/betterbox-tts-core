@@ -62,6 +62,34 @@ Output strict JSON:
 """
 
 
+_CONSERVATIVE_REGISTER_ADDENDUM = """\
+
+ADDITIONAL HARD CONSTRAINTS (register integrity — do not violate):
+- Forms of address follow the ESTABLISHED speaker→addressee relationship and the source,
+  NOT the scene's emotion. A tense, combat, argument or death scene does not by itself
+  change who says mày/tao vs anh/cậu/bạn/tôi.
+- PRESERVE NARRATIVE PERSON: if a passage is first-person narration, keep the narrator's
+  self-pronoun as the translation chose it (e.g. "tôi"); never roughen "tôi" → "tao" and
+  never flip 1st↔3rd person of a reference (e.g. "mẹ anh" must not become "mẹ tôi").
+- Only use hostile pronouns (mày/tao/thằng kia) when BOTH the source and the established
+  relationship are genuinely hostile; keep friendly/ally address even in heated scenes.
+- Do not ban or globally replace any pronoun. Change address only with clear support.
+"""
+
+
+def _append_conservative_register(system_prompt: str) -> str:
+    """TP P1-Alpha: add register-integrity hard constraints to the polish prompt when
+    POLISH_CONSERVATIVE_REGISTER is on. Genre-agnostic (helps korean_cultivation narration
+    too, where the western genre rule does not apply). No-op otherwise."""
+    try:
+        from genre_prompts import conservative_register_enabled
+    except Exception:  # noqa: BLE001
+        return system_prompt
+    if not conservative_register_enabled():
+        return system_prompt
+    return system_prompt + _CONSERVATIVE_REGISTER_ADDENDUM
+
+
 def _build_protected_tokens(ctx: StoryContext, chunk: Chunk) -> tuple[list[str], list[str]]:
     """Return (protected_names, protected_pronouns) for this chunk."""
     rel_glossary = ctx.relevant_glossary(chunk.source_text)
@@ -132,6 +160,7 @@ def _build_polisher_prompt(
     names, pronouns = _build_protected_tokens(ctx, chunk)
 
     system = _SYSTEM_POLISHER.format(genre_note=_genre_note(ctx.genre, ctx))
+    system = _append_conservative_register(system)
     lines_json = json.dumps(translation_lines, ensure_ascii=False, indent=2)
 
     parts = [

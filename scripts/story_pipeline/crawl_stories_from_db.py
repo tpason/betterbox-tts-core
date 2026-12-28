@@ -444,6 +444,7 @@ def upsert_downloaded_chapter(
     volume: str | None = None,
     is_locked: bool = False,
     lock_reason: str | None = None,
+    source_code: str = "",
 ) -> dict[str, Any]:
     title_fallback = f"chapter{chapter_number:04d}"
     db_chapter = repo.upsert_chapter(
@@ -460,9 +461,16 @@ def upsert_downloaded_chapter(
             "raw_text_path": None,
             "raw_text_content": raw_text_content,
             "is_downloaded": bool(raw_text_content),
+            # P1-A: source hint for the raw-validation canary (safe default "").
+            "source_code": source_code or (story.get("source_code") or ""),
         },
     )
-    if raw_text_content and story.get("id"):
+    # Suppress the reader broadcast when the raw-validation gate rejected this write
+    # (enforce + INVALID): nothing new was stored, so it is not a chapter update.
+    # When validation is off/shadow, `_raw_validation` is absent → unchanged behavior.
+    _rv = (db_chapter or {}).get("_raw_validation") or {}
+    _rejected = bool(_rv.get("enforced")) and not _rv.get("accepted_new_raw", True)
+    if raw_text_content and story.get("id") and not _rejected:
         broadcast_chapter_update(story_id=str(story["id"]), chapter_number=chapter_number)
     return db_chapter
 
@@ -1420,9 +1428,17 @@ def crawl_generic_vn_story(
             "Story metadata was updated, but chapter download is skipped."
         )
         return
+    # main: skip chapters already fetched (and apply --max-chapters) via crawl states.
     chapters = _chapters_to_fetch(chapters, repo.list_story_chapter_crawl_states(story["id"]), args)
-    consecutive_content_misses = 0
-    max_content_misses = max(1, int(getattr(args, "max_consecutive_content_misses", 1) or 1))
+    # P1-B: classify each fetch; only a HOST-level failure stops the run. Chapter-level
+    # failures skip the chapter and continue, so a bad chapter N never hides N+1..end.
+    # (This outcome policy supersedes main's consecutive-content-miss early-stop here.)
+    from scripts.story_pipeline.chapter_fetch_outcome import (
+        HOST_ERROR,
+        LOCKED,
+        SKIP_CONTINUE,
+        classify_chapter_outcome,
+    )
     _text_root = Path(args.text_output_root)
     prefetched = _prefetch_chapters(
         chapters,
@@ -1434,7 +1450,6 @@ def crawl_generic_vn_story(
         number = int(chapter.get("number") or index)
         raw_path = chapter_path(_text_root, slug, number)
         if raw_path.exists() and not args.overwrite:
-            consecutive_content_misses = 0
             db_chapter = upsert_downloaded_chapter(
                 story,
                 source_chapter_id=str(chapter.get("source_chapter_id") or number),
@@ -1444,36 +1459,73 @@ def crawl_generic_vn_story(
                 raw_language="vi",
                 raw_path=raw_path,
                 raw_text_content=raw_path.read_text(encoding="utf-8"),
+                source_code=source_code,
             )
             enqueue_polish_for_args(source_code, story, db_chapter, slug, raw_path, "vi", args)
             continue
 
         try:
             chapter_url = chapter.get("url") or ""
+            content: str | None = None
+            fetch_exc: Exception | None = None
             if chapter_url in prefetched:
                 _r = prefetched[chapter_url]
                 if isinstance(_r, Exception):
-                    raise _r
-                content = _r
+                    fetch_exc = _r
+                else:
+                    content = _r
             else:
-                content = fetch_generic_vn_text(
-                    chapter_url,
-                    timeout=args.timeout,
-                    retries=args.retries,
-                    retry_sleep=args.retry_sleep,
-                )
-            if not content or len(content) < args.min_text_chars:
-                print(f"[SKIP] empty {source_code} {slug}/chapter{number:04d}")
-                consecutive_content_misses += 1
-                if consecutive_content_misses >= max_content_misses:
-                    print(
-                        f"[SKIP] stop {source_code} {slug}: "
-                        f"{consecutive_content_misses} consecutive chapter content misses "
-                        f"at chapter{number:04d}"
+                try:
+                    content = fetch_generic_vn_text(
+                        chapter_url,
+                        timeout=args.timeout,
+                        retries=args.retries,
+                        retry_sleep=args.retry_sleep,
                     )
-                    return
+                except Exception as _e:
+                    fetch_exc = _e
+
+            outcome = classify_chapter_outcome(
+                content=content,
+                error=fetch_exc,
+                min_chars=args.min_text_chars,
+                source_code=source_code,
+                host_unavailable=bool(fetch_exc and is_source_unavailable_error(fetch_exc)),
+            )
+
+            if outcome == HOST_ERROR:
+                # Host is blocking/unavailable: stop THIS story's run (the scheduler's
+                # per-story backoff retries it later). Do not keep hammering the host.
+                print(f"[STOP] host-level failure {source_code} {slug} at chapter{number:04d}: {fetch_exc}")
+                return
+            if outcome in SKIP_CONTINUE:
+                # Chapter-level miss (transient/invalid/parser): skip this chapter only.
+                print(
+                    f"[SKIP] {outcome} {source_code} {slug}/chapter{number:04d}"
+                    + (f": {fetch_exc}" if fetch_exc else "")
+                )
+                if not prefetched:
+                    time.sleep(args.chapter_delay)
                 continue
-            consecutive_content_misses = 0
+            if outcome == LOCKED:
+                upsert_downloaded_chapter(
+                    story,
+                    source_chapter_id=str(chapter.get("source_chapter_id") or number),
+                    chapter_number=number,
+                    title=chapter.get("title") or f"Chương {number}",
+                    source_url=chapter_url,
+                    raw_language="vi",
+                    raw_path=raw_path,
+                    raw_text_content=None,
+                    is_locked=True,
+                    lock_reason="locked_at_source",
+                    source_code=source_code,
+                )
+                if not prefetched:
+                    time.sleep(args.chapter_delay)
+                continue
+
+            # STORE / SHORT_VALID → persist real content.
             title = chapter.get("title") or f"Chương {number}"
             text = f"{title}\n\n{content}".strip() + "\n"
             write_if_needed(raw_path, text, args.overwrite, persist=not getattr(args, "no_persist_files", False))
@@ -1486,19 +1538,12 @@ def crawl_generic_vn_story(
                 raw_language="vi",
                 raw_path=raw_path,
                 raw_text_content=text,
+                source_code=source_code,
             )
             enqueue_polish_for_args(source_code, story, db_chapter, slug, raw_path, "vi", args)
         except Exception as exc:
+            # Unexpected chapter-level error: skip this chapter, never stop the story.
             print(f"[WARN] {source_code} skip {chapter.get('url')}: {exc}")
-            if "Cannot find VN chapter content" in str(exc):
-                consecutive_content_misses += 1
-                if consecutive_content_misses >= max_content_misses:
-                    print(
-                        f"[SKIP] stop {source_code} {slug}: "
-                        f"{consecutive_content_misses} consecutive chapter content misses "
-                        f"at chapter{number:04d}"
-                    )
-                    return
         if not prefetched:
             time.sleep(args.chapter_delay)
 

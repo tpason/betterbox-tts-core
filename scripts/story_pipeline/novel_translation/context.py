@@ -660,6 +660,7 @@ def load_story_context(
             _enrich_voice_from_char_map(ctx)
         _enrich_author_voice_from_db(ctx)
         _merge_relation_pronoun_matrix(ctx, memory_dir=None)
+        _maybe_handoff_seed_bound_context(ctx)
         return ctx
 
     mem_path = Path(memory_dir)
@@ -719,6 +720,33 @@ def _merge_relation_pronoun_matrix(ctx: StoryContext, memory_dir: Path | None = 
         except ImportError:
             return
     merge_matrix_into_story_context(ctx, memory_dir=memory_dir)
+
+
+def _maybe_handoff_seed_bound_context(ctx: StoryContext) -> None:
+    """TP P1-Beta.2 Task B: feature-gated seed-bound context hand-off (flag OFF → no-op).
+
+    Only runs when POLISH_SEED_CONTEXT_HANDOFF is on; only fills ctx.characters when it is empty
+    (DB-only mode leaves it empty today). Feeds the resolver's predictive context; enforcement
+    stays gated behind the separate verified-contract adapter."""
+    try:
+        from seed_context_handoff import (
+            enrich_context_from_seed_bound,
+            seed_context_handoff_enabled,
+        )
+    except ImportError:
+        try:
+            from .seed_context_handoff import (  # type: ignore
+                enrich_context_from_seed_bound,
+                seed_context_handoff_enabled,
+            )
+        except ImportError:
+            return
+    if not seed_context_handoff_enabled():
+        return
+    try:
+        enrich_context_from_seed_bound(ctx)
+    except Exception:
+        pass
 
 
 def _enrich_voice_from_char_map(ctx: StoryContext) -> None:

@@ -48,6 +48,8 @@ try:
         BLOCKING_QUALITY_ISSUES as _TRANS_BLOCKING,
         check_polished_quality as _trans_check_quality,
         issue_to_repair_hint as _trans_repair_hint,
+        safe_seam_trim_enabled,
+        strip_echoed_preceding,
     )
     _TRANS_QUALITY_AVAILABLE = True
 except ImportError:
@@ -55,6 +57,8 @@ except ImportError:
     _TRANS_BLOCKING: frozenset = frozenset()
     def _trans_check_quality(*a, **k): return []  # type: ignore[misc]
     def _trans_repair_hint(i: str) -> str: return i  # type: ignore[misc]
+    def safe_seam_trim_enabled() -> bool: return False  # type: ignore[misc]
+    def strip_echoed_preceding(output, preceding): return output, 0  # type: ignore[misc]
 
 
 CHAPTER_PATTERN = re.compile(r"chapter(\d+)\.txt$", re.IGNORECASE)
@@ -765,6 +769,11 @@ def translate_file(input_path: Path, output_path: Path, args: argparse.Namespace
                             continue
                 break
 
+            # TP D3: strip leading sentences that verbatim-echo the carried context.
+            if safe_seam_trim_enabled() and preceding_context and translated:
+                translated, n_trim = strip_echoed_preceding(translated, preceding_context)
+                if n_trim:
+                    print(f"[SEAM_TRIM] translate chunk {idx}/{len(chunks)}: dropped {n_trim} echoed sentence(s)")
             translated_chunks.append(translated)
             preceding_context = _tail_context(translated)
 
@@ -1032,6 +1041,10 @@ def _single_pass_call_with_fallback(
                 f"({sub_nws}/{sub_src_nws} nws-chars, threshold={_EN_TO_VI_MIN_RATIO}) — "
                 f"job will be requeued (worker will retry with same chunk size)"
             )
+        if safe_seam_trim_enabled() and sub_preceding and sub_out:
+            sub_out, n_trim = strip_echoed_preceding(sub_out, sub_preceding)
+            if n_trim:
+                print(f"[SEAM_TRIM] single-pass sub {chunk_idx}/{total_chunks}: dropped {n_trim} echoed sentence(s)")
         sub_outputs.append(sub_out)
         sub_preceding = _tail_context(sub_out)
 
@@ -1136,6 +1149,11 @@ def single_pass_translate_polish_file(
                 num_ctx=num_ctx,
             )
             output = apply_story_memory_replacements(output, story_memory)
+            # TP D3: strip leading sentences that verbatim-echo the carried context.
+            if safe_seam_trim_enabled() and preceding_vi_context and output:
+                output, n_trim = strip_echoed_preceding(output, preceding_vi_context)
+                if n_trim:
+                    print(f"[SEAM_TRIM] single-pass chunk {idx}/{len(chunks)}: dropped {n_trim} echoed sentence(s)")
             polished_chunks.append(output)
             preceding_vi_context = _tail_context(output)
 

@@ -600,6 +600,81 @@ def _genre_tokens(genre: str) -> list[str]:
     return [g.strip() for g in (genre or "").replace(",", " ").split() if g.strip()]
 
 
+# --- Conservative register (TP P1-Alpha, env-gated, OFF by default) ----------
+# The legacy western_fantasy rule drove forms of address from SCENE EMOTION
+# ("hostile scene → mày/tao"), which over-fires: it rewrites 1st-person narration to
+# "tao" and flips friendly/ally dialogue to "mày". When POLISH_CONSERVATIVE_REGISTER is
+# on, that rule is replaced by a relationship/source-anchored one. Applied to the combined
+# addendum text so translate, polish and translate-EN prompts all get the corrected rule.
+
+_CONSERVATIVE_REGISTER_VI = (
+    "- Xưng hô trong thoại theo QUAN HỆ speaker–addressee đã thiết lập và theo nguồn, "
+    "KHÔNG theo cảm xúc cảnh; cảnh căng/chiến đấu/cãi vã/chết chóc tự nó KHÔNG đổi cách "
+    "xưng hô. Chỉ dùng \"mày/tao/tên kia/thằng kia\" khi nguồn VÀ quan hệ thực sự thù địch "
+    "(địch rõ ràng, sỉ nhục thật); người quen/đồng đội/thân thiện giữ \"anh/cậu/bạn\" ngay "
+    "cả trong cảnh căng. Giữ nguyên ngôi kể — narration ngôi 1 \"tôi\" KHÔNG đổi thành "
+    "\"tao\". Không ép, không cấm hay thay đại từ hàng loạt. Tuyệt đối không \"ngươi/mi\" "
+    "(khẩu khí tiên hiệp, không hợp Tây)."
+)
+
+_CONSERVATIVE_REGISTER_EN = (
+    "FORMS OF ADDRESS in dialogue follow the established speaker–addressee relationship and "
+    "the source, NOT the scene's emotion: a tense, combat, argument or death scene does not "
+    "by itself change address. Use 'mày/tao/tên kia/thằng kia' only when BOTH the source and "
+    "the established relationship are genuinely hostile (clear enemy, real insult); keep "
+    "'anh/cậu/bạn' for acquaintances, allies and friends even in tense scenes. Preserve "
+    "narrative person — a first-person narrator's 'tôi' must NOT become 'tao'. Do not force, "
+    "ban or replace pronouns wholesale. Never use 'ngươi/mi' (xianxia register, wrong for "
+    "Western setting). "
+)
+
+_HOSTILE_RULE_VI_RE = re.compile(r"^- Lời thoại thù địch[^\n]*", re.MULTILINE)
+_HOSTILE_RULE_EN_RE = re.compile(
+    r"HOSTILE DIALOGUE.*?wrong for Western setting\)\.\s*", re.DOTALL
+)
+
+
+def conservative_register_enabled() -> bool:
+    """TP P1-Alpha flag. OFF unless POLISH_CONSERVATIVE_REGISTER is truthy."""
+    import os
+
+    return os.environ.get("POLISH_CONSERVATIVE_REGISTER", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def safe_register_mop_enabled() -> bool:
+    """TP P1-Alpha.2 flag. OFF unless POLISH_SAFE_REGISTER_MOP is truthy.
+
+    When ON, the deterministic register mop (fix_western_register_in_text) stops
+    coarsening 2nd-person address (ngươi/mi → mày, các ngươi → chúng mày) because that
+    substitution has no speaker/addressee/register binding at the mop call site and
+    corrupts narration. Unbound semantic address is preserved + logged UNKNOWN instead.
+    Lexical/self-reference normalization (bổn tọa/lão tử → ta) is unaffected.
+    Default OFF → zero behavior change in production.
+
+    TP P1-Beta.1: also returns True when POLISH_BINDING_AWARE_REGISTER is on, because the
+    binding-aware pass is then the SINGLE responsible site for 2nd-person coarsening (GPT
+    condition 3) — the legacy whole-chapter flat mop must preserve, not re-coarsen."""
+    import os
+
+    truthy = {"1", "true", "yes", "on"}
+    return (
+        os.environ.get("POLISH_SAFE_REGISTER_MOP", "").strip().lower() in truthy
+        or os.environ.get("POLISH_BINDING_AWARE_REGISTER", "").strip().lower() in truthy
+    )
+
+
+def apply_conservative_register(text: str) -> str:
+    """Replace the scene-emotion hostile-address rule with the relationship-anchored one.
+    No-op when the flag is off or the rule is absent."""
+    if not text or not conservative_register_enabled():
+        return text
+    text = _HOSTILE_RULE_VI_RE.sub(_CONSERVATIVE_REGISTER_VI, text)
+    text = _HOSTILE_RULE_EN_RE.sub(_CONSERVATIVE_REGISTER_EN, text)
+    return text
+
+
 def _combine_genre_addendums(mapping: dict[str, str], genre: str) -> str:
     parts: list[str] = []
     seen: set[str] = set()
@@ -608,7 +683,7 @@ def _combine_genre_addendums(mapping: dict[str, str], genre: str) -> str:
         if block and block not in seen:
             seen.add(block)
             parts.append(block)
-    return "\n\n".join(parts)
+    return apply_conservative_register("\n\n".join(parts))
 
 
 def _needs_unknown_cultivation_fallback(genre: str) -> bool:
