@@ -298,7 +298,7 @@ def chapter_exists(series_slug: str, number: int, session: Session, retries: int
 
 
 def last_existing_chapter(exists: Callable[[int], bool], limit: int = 20000) -> int:
-    """Largest number for which ``exists`` holds, for chapters numbered without holes."""
+    """Largest number for which ``exists`` holds, if ``exists`` stays true up to it."""
     low, high = 0, 1
     while high <= limit and exists(high):
         low, high = high, high * 2
@@ -420,7 +420,11 @@ def main() -> None:
     if not args.to_chapter:
         # The series page links only a few chapters, so its highest number is not the last one.
         last = last_existing_chapter(
-            lambda number: chapter_exists(series_slug, number, session, args.retries, args.retry_sleep)
+            # The source skips numbers (807 and 808 on one story), so look a little further.
+            lambda number: any(
+                chapter_exists(series_slug, number + ahead, session, args.retries, args.retry_sleep)
+                for ahead in range(5)
+            )
         )
         metadata["max_chapter"] = max(last, metadata["max_chapter"])
         if not metadata["max_chapter"]:
