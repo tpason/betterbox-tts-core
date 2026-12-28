@@ -494,35 +494,50 @@ def _dedupe_sentence_repeats(
     text: str, *, window: int = _SAFE_DEDUP_SENT_WINDOW
 ) -> tuple[str, int]:
     """Drop an exact verbatim sentence (>= _SAFE_DEDUP_MIN_SENT norm chars) that
-    repeats within `window` preceding sentences. Paragraph breaks are preserved;
-    the first occurrence is always kept."""
+    repeats within `window` preceding sentences. The first occurrence is always
+    kept.
+
+    Structure is preserved: blank-line paragraph breaks AND single-newline line
+    breaks inside a paragraph both survive. A physical line is reflowed only when
+    a duplicate sentence is actually dropped from it; a line whose sentences are
+    all dropped (e.g. a duplicated heading on its own line) is removed. Lines that
+    lose nothing keep their exact text, so de-dup never silently reparagraphs the
+    chapter (which would disturb reader_formatted_text_content / TTS segmentation).
+    """
     paras = re.split(r"\n\s*\n", text or "")
-    flat: list[tuple[int, str]] = []
+    # (paragraph index, line index within paragraph, sentence)
+    flat: list[tuple[int, int, str]] = []
     for pi, p in enumerate(paras):
-        for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(p):
-            if s.strip():
-                flat.append((pi, s.strip()))
-    norms = [_normalize_paragraph(s) for _, s in flat]
-    keep: list[tuple[int, str]] = []
+        for li, line in enumerate(p.split("\n")):
+            for s in _SAFE_DEDUP_SENT_SPLIT_RE.split(line):
+                if s.strip():
+                    flat.append((pi, li, s.strip()))
+    norms = [_normalize_paragraph(s) for _, _, s in flat]
+    keep: list[tuple[int, int, str]] = []
     removed = 0
-    for idx, (pi, s) in enumerate(flat):
+    for idx, (pi, li, s) in enumerate(flat):
         nrm = norms[idx]
         if len(nrm) >= _SAFE_DEDUP_MIN_SENT and any(
             idx - b >= 0 and norms[idx - b] == nrm for b in range(1, window + 1)
         ):
             removed += 1
             continue
-        keep.append((pi, s))
+        keep.append((pi, li, s))
     if not removed:
         return text, 0
-    rebuilt: dict[int, list[str]] = {}
+    # rebuild preserving paragraph- and line-structure
+    paras_out: dict[int, dict[int, list[str]]] = {}
     order: list[int] = []
-    for pi, s in keep:
-        if pi not in rebuilt:
-            rebuilt[pi] = []
+    for pi, li, s in keep:
+        if pi not in paras_out:
+            paras_out[pi] = {}
             order.append(pi)
-        rebuilt[pi].append(s)
-    return "\n\n".join(" ".join(rebuilt[pi]) for pi in order).strip(), removed
+        paras_out[pi].setdefault(li, []).append(s)
+    rebuilt_paras: list[str] = []
+    for pi in order:
+        lines = paras_out[pi]
+        rebuilt_paras.append("\n".join(" ".join(lines[li]) for li in sorted(lines)))
+    return "\n\n".join(rebuilt_paras).strip(), removed
 
 
 def _apply_safe_dedup_passes(text: str) -> tuple[str, int]:

@@ -136,5 +136,51 @@ def test_keeps_first_occurrence_order(flag):
     assert out.count("Câu mở đầu giữ nguyên vị trí đầu tiên") == 1
 
 
+# ---- Structure preservation: de-dup must not reparagraph untouched lines --------
+# Real ch1 signature: a duplicated chapter heading followed by a multi-line block
+# (narration + SFX on their own lines). Dropping the duplicate heading must NOT
+# collapse the single-newline line breaks of the untouched block — otherwise
+# reader_formatted_text_content / TTS segmentation is disturbed on write-back.
+HEADING_PLUS_SFX = (
+    "Chương 1: Ngày đầu tiên của người hồi quy\n\n"
+    "Chương 1: Ngày đầu tiên của người hồi quy\n\n"
+    "Mình nên hòa thuận với anh ấy.\n"
+    "Xoẹt!\n"
+    "Bỗng Trưởng phòng Jeon quạt một cái vào mặt tôi."
+)
+
+
+def test_on_drops_duplicate_heading_preserves_line_breaks(flag):
+    flag(True)
+    out, n = ctq.dedupe_polished_repeats(HEADING_PLUS_SFX)
+    assert n >= 1
+    # the duplicated heading is gone (kept once)
+    assert out.count("Chương 1: Ngày đầu tiên của người hồi quy") == 1
+    # the untouched block keeps its three separate physical lines (no reflow)
+    assert (
+        "Mình nên hòa thuận với anh ấy.\nXoẹt!\n"
+        "Bỗng Trưởng phòng Jeon quạt một cái vào mặt tôi." in out
+    )
+
+
+def test_on_reflows_only_the_line_that_loses_a_duplicate(flag):
+    flag(True)
+    # Two physical lines in one paragraph. The 2nd sentence of line 2 duplicates
+    # line 1. De-dup drops that one sentence; line 1 stays on its own line.
+    text = (
+        "Đây là một câu tường thuật dài đủ để vượt ngưỡng loại trùng lặp nhé.\n"
+        "Một câu khác mở đầu dòng thứ hai ở đây. "
+        "Đây là một câu tường thuật dài đủ để vượt ngưỡng loại trùng lặp nhé."
+    )
+    out, n = ctq.dedupe_polished_repeats(text)
+    assert n == 1
+    assert out.count("Đây là một câu tường thuật dài đủ để vượt ngưỡng loại trùng lặp nhé") == 1
+    # line 1 untouched and still ends with its own newline break
+    assert out.startswith(
+        "Đây là một câu tường thuật dài đủ để vượt ngưỡng loại trùng lặp nhé.\n"
+    )
+    assert "Một câu khác mở đầu dòng thứ hai ở đây." in out
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
